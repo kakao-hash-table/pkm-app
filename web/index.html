@@ -743,6 +743,13 @@ a.ql,.tcard a.ql{color:var(--primary);font-weight:600;text-decoration:underline;
 .tcard[draggable="true"]{cursor:grab}
 .tcard.t-ai{box-shadow:inset 3px 0 0 var(--primary),0 1px 2px rgba(0,0,0,.04)}
 .kind.k-ai{background:var(--primary-weak);color:var(--on-primary-weak)}
+/* 우선순위 — 높음·보통·낮음 세 단계. 칸 안에서 높은 카드가 위로 온다 */
+.kind.k-hi{background:var(--danger-bg);color:var(--danger)}
+.prio{display:inline-flex;gap:2px;margin-left:auto}
+.prio button{width:28px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--text-3);font:inherit;font-size:.6875rem;line-height:1;cursor:pointer}
+.prio button:hover:not(:disabled){background:var(--fill);color:var(--text)}
+.prio button:disabled{opacity:.3;cursor:default}
+@media (pointer:coarse){.prio button{width:44px;height:36px;font-size:.8125rem}}
 .tgroup>details{background:var(--surface);border-radius:var(--r-md);box-shadow:0 1px 2px rgba(0,0,0,.04)}
 .tgroup summary{list-style:none;cursor:pointer;padding:12px 14px 10px 16px;display:flex;flex-direction:column;gap:6px;border-radius:var(--r-md)}
 .tgroup summary::-webkit-details-marker{display:none}
@@ -2239,6 +2246,22 @@ function waitText(t){
   if (t.status !== '기다림') return '';
   const d = t.waitSince ? dayDiff(TODAY, t.waitSince) : 0;
   return `<span class="wait">${t.waitOn ? esc(t.waitOn) + ' · ' : ''}${d ? d + '일째 기다림' : '오늘부터 기다림'}</span>`;
+}
+/* 우선순위: 1 높음 · 0 보통 · -1 낮음. 보드의 칸 안에서 높은 것이 위, 같으면 마감이 가까운 것이 위 */
+const P_NAME = { 1:'높음', 0:'보통', '-1':'낮음' };
+const prioOf = t => Math.max(-1, Math.min(1, Number(t.priority) || 0));
+const byPrio = (a, b) => prioOf(b) - prioOf(a) || (a.due || '9999').localeCompare(b.due || '9999');
+const prioBadge = t => { const p = prioOf(t); return p ? `<span class="kind${p > 0 ? ' k-hi' : ''}">우선순위 ${P_NAME[p]}</span>` : ''; };
+function prioBtns(t){
+  const p = prioOf(t), btn = (d, label, mark) => `<button type="button" data-act="task-prio" data-id="${t.id}" data-d="${d}" aria-label="${esc(t.title)} 우선순위 ${label}" title="우선순위 ${label}" ${p === d ? 'disabled' : ''}>${mark}</button>`;
+  return `<span class="prio">${btn(1, '높이기', '▲')}${btn(-1, '낮추기', '▼')}</span>`;
+}
+function bumpPrio(id, d){
+  const t = find('tasks', id); if (!t) return;
+  const prev = t.priority, p = Math.max(-1, Math.min(1, prioOf(t) + d)); if (p === prioOf(t)) return;
+  t.priority = p; render();
+  focusEl($(`.tcard[data-id="${id}"] [data-act="task-prio"]:not(:disabled)[data-d="${d}"]`) || $(`.tcard[data-id="${id}"] [data-act="task-prio"]:not(:disabled)`));
+  toast(`우선순위를 ${P_NAME[p]}으로 바꿨어요`, { label:'되돌리기', fn:() => { t.priority = prev; render(); } }, 'task-prio');
 }
 /* 상태별 버튼: 다음 단계는 주 버튼 하나, 갈래는 보조 버튼, 나머지는 ⋯ */
 const moreBtn = t => `<button class="btn btn-text btn-sm more-btn" type="button" data-act="task-more" data-id="${t.id}" aria-label="${esc(t.title)} 상태 바꾸기·삭제">⋯</button>`;
@@ -4049,11 +4072,11 @@ function vAction(board){
     else body = `<div class="stab" role="group" aria-label="상태별 보기">${T_STATUS.map(s => `<button type="button" data-act="short-tab" data-to="${s}" aria-pressed="${S.shortTab === s}">${s} <span class="num">${D.tasks.filter(t => t.status === s && !t.archived).length}</span></button>`).join('')}</div>
       <div class="board">${T_STATUS.map(s => {
       let arr = D.tasks.filter(t => t.status === s && !t.archived);   // 보관한 완료는 보드에서 빠지고 보관함에서 본다
-      if (s !== '완료') arr = arr.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
+      if (s !== '완료') arr = arr.sort(byPrio);
       const shown = s === '완료' ? arr.slice(0, 3) : arr, rest = s === '완료' ? arr.slice(3) : [];
       const card = (t, inGroup) => { const w = whoOf(t), full = inGroup ? shortTitle(t) : t.title, q = qlOf(full), name = q && q.rest ? q.rest : full;
         return `<li class="tcard${w.aiOnly ? ' t-ai' : ''}" data-id="${t.id}">${q && q.rest ? `<div class="t-key">${qlA(q)}</div>` : ''}<div class="t-head"><a href="#/action/short/${t.id}" ${name !== t.title ? `aria-label="${esc(t.title)}"` : ''}>${esc(name)}</a>${q && !q.rest ? qlA(q) : ''}${t.status === '완료' ? `<button class="btn btn-text btn-sm" type="button" data-act="task-archive" data-id="${t.id}" aria-label="${esc(t.title)} 보관하기">보관</button>` : ''}${moreBtn(t)}</div>
-          <div class="meta">${w.aiOnly ? '<span class="kind k-ai">AI가 진행</span>' : w.me ? `<span class="kind">내 할 일 ${w.me}</span>` : ''}${waitText(t)}${dueText(t.due, t.status)}${t.area && !inGroup ? `<span>${esc(t.area)}</span>` : ''}</div>
+          <div class="meta">${w.aiOnly ? '<span class="kind k-ai">AI가 진행</span>' : w.me ? `<span class="kind">내 할 일 ${w.me}</span>` : ''}${t.status !== '완료' ? prioBadge(t) : ''}${waitText(t)}${dueText(t.due, t.status)}${t.area && !inGroup ? `<span>${esc(t.area)}</span>` : ''}${t.status !== '완료' ? prioBtns(t) : ''}</div>
           ${chCardActs(t)}</li>`; };
       const cards = list => groupCards(list, s).map(g => g.pid ? tgroup(g, s, card) : card(g.t)).join('');
       return `<section class="col col-${s} ${S.shortTab === s ? 'on' : ''}" data-status="${s}" aria-labelledby="col-${s}"><h2 id="col-${s}">${statusBadge(s)}<span class="num">${arr.length}</span></h2>
@@ -7260,6 +7283,7 @@ document.addEventListener('click', e => {
     case 'ai-recall-check': { const p = find('perms', id), line = (String(p.body).match(new RegExp(`^- \\(${TODAY}\\) (.*)$`, 'm')) || [])[1] || '';
       aiAsk('recall-check:' + id, `내가 노트를 보지 않고 떠올려 쓴 한 줄을 원래 노트와 맞춰 봐 줘. 맞게 떠올린 것, 빠진 핵심, 틀린 것을 각각 한 줄로. 칭찬이나 점수는 빼고 짧게 한국어로.\n\n떠올린 한 줄: ${line}\n\n원래 노트 — ${p.title}\n${p.body.split(RECALL_H)[0].slice(0, 2000)}`); break; }
     case 'task-move': moveTask(id, b.dataset.to); break;
+    case 'task-prio': bumpPrio(id, +b.dataset.d); break;
     case 'copy-task-id': copyText(id, `ID ${id}를 복사했어요`); break;
     case 'task-archive': { const t = find('tasks', id); if (!t) break; const nx = b.closest('li') && (b.closest('li').nextElementSibling || b.closest('li').previousElementSibling); t.archived = TODAY; render(); focusEl(nx && $(`[data-id="${nx.dataset.id}"] a`) || $('#col-완료'));
       // 연달아 보관하면 토스트 하나로 모으고, 되돌리기는 모은 것을 한꺼번에

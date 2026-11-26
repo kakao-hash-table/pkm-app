@@ -187,6 +187,22 @@ test('단기의 보관(archived)은 프런트매터로 왕복한다', () => {
   assert.equal(MD.parse(files).db.tasks[0].archived, '2026-10-31');
 });
 
+test('단기의 우선순위(priority)는 high·low로 왕복하고 보통은 적지 않는다', () => {
+  const task = (id, title, priority) => ({ id, title, status:'진행', priority, area:'', due:'', estimate:null, result:'', doneAt:'', archived:'', created:'2026-10-01', todos:[], done:[], memo:'' });
+  const db = Object.assign(MD.emptyDb(), { tasks:[task('t1', '급한 일', 1), task('t2', '보통 일', 0), task('t3', '미룰 일', -1)] });
+  const files = MD.serialize({ db, settings });
+  const of = name => Object.entries(files).find(([p]) => p.includes(name))[1];
+  assert.match(of('급한 일'), /^priority: high$/m);
+  assert.doesNotMatch(of('보통 일'), /^priority:/m);
+  assert.match(of('미룰 일'), /^priority: low$/m);
+  const back = MD.parse(files).db.tasks;
+  assert.deepEqual(['t1', 't2', 't3'].map(id => back.find(t => t.id === id).priority), [1, 0, -1]);
+  // 손으로 적은 값: 대소문자·숫자도 받고, 모르는 말은 보통
+  const doc = v => `---\ntype: project\nid: tp1\ntitle: 손으로\nstatus: todo\npriority: ${v}\n---\n\n# 할 일\n\n# 완료 조건\n\n# 메모\n`;
+  const read = v => MD.parse({ '03_행동/단기보드/손으로.md': doc(v) }).db.tasks[0].priority;
+  assert.deepEqual(['High', '2', '-1', '아무말', ''].map(read), [1, 1, -1, 0, 0]);
+});
+
 test('단기 id는 카드마다 하나 — 없거나 겹치면 새 id를 주고 다시 쓸 목록(reid)에 올린다', () => {
   const doc = (id, title) => `---\ntype: project\n${id ? `id: ${id}\n` : ''}title: ${title}\nstatus: todo\n---\n\n# 할 일\n\n# 완료 조건\n\n# 메모\n`;
   const files = { '03_행동/단기보드/나.md': doc('tsame1', '나'), '03_행동/단기보드/가.md': doc('tsame1', '가'), '03_행동/단기보드/다.md': doc(null, '다'), '03_행동/단기보드/라.md': doc('tkeep1', '라') };

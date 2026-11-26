@@ -7,6 +7,7 @@
   /* ---------- 값 사전: 화면 이름 ↔ 저장 키 ---------- */
   const pair = o => ({ k2v: o, v2k: Object.fromEntries(Object.entries(o).map(([k, v]) => [v, k])) });
   const STATUS = pair({ todo:'대기', doing:'진행', waiting:'기다림', done:'완료' });
+  const PRIO = { high:1, low:-1 };   // 단기 우선순위 — 보통(0)은 적지 않는다
   const RSTATUS = pair({ to_read:'읽을것', reading:'읽는중', processed:'정리완료' });
   const FORMAT = pair({ book:'책', article:'아티클', video:'영상' });
   const UNIT = pair({ hours:'시간', books:'권', times:'회', entries:'기록만' });   // 그 밖의 값은 사용자가 직접 적은 단위(이름 그대로)
@@ -214,7 +215,7 @@
     sortById(D.tasks).forEach(t => {
       const from = t.from && byId(D.meetings, t.from);
       files[place(F.project, t.title, t.id)] = writeDoc({
-        type:'project', id:t.id, title:t.title, status:toKey(STATUS, t.status), area:t.area ? link(t.area) : null, due:t.due || null,
+        type:'project', id:t.id, title:t.title, status:toKey(STATUS, t.status), priority:t.priority > 0 ? 'high' : t.priority < 0 ? 'low' : undefined, area:t.area ? link(t.area) : null, due:t.due || null,
         estimate:t.estimate || null, result:t.result || undefined, done_at:t.doneAt || undefined, archived:t.archived || undefined, created:t.created || null,
         waiting_on:t.waitOn || undefined, waiting_since:t.waitSince || undefined, from:from ? linkIn(((D.kinds || []).find(k => k.id === (from.kind || 'meeting')) || {}).folder || `02_시간/${clean(((D.kinds || []).find(k => k.id === (from.kind || 'meeting')) || { name:'기록' }).name)}`, recName(from)) : undefined
       }, [['할 일', (t.todos || []).map(x => `- [${x.d ? 'x' : ' '}] ${x.t}`).join('\n')], ['완료 조건', (t.done || []).filter(Boolean).map(x => `- ${x}`).join('\n')], ['메모', t.memo]]);
@@ -356,7 +357,7 @@
       else if (type === 'project'){
         const own = id != null && keeper[id] === d.path, tid = own ? id : freshTaskId();
         if (!own) reid.push(tid);
-        const t = { id:tid, title:String(f.title || base(d.path)), status:toVal(STATUS, f.status || 'todo'), area:unlink(f.area), due:f.due ? String(f.due) : '', estimate:f.estimate ? Number(f.estimate) : null,
+        const t = { id:tid, title:String(f.title || base(d.path)), status:toVal(STATUS, f.status || 'todo'), priority:PRIO[String(f.priority || '').trim().toLowerCase()] || Math.sign(Number(f.priority)) || 0, area:unlink(f.area), due:f.due ? String(f.due) : '', estimate:f.estimate ? Number(f.estimate) : null,
           result:f.result ? String(f.result) : '', doneAt:f.done_at ? String(f.done_at) : '', archived:f.archived ? String(f.archived).slice(0, 10) : '', created:f.created ? String(f.created) : '', waitOn:f.waiting_on ? String(f.waiting_on) : '', waitSince:f.waiting_since ? String(f.waiting_since) : '',
           todos:String(S['할 일'] || '').split('\n').map(l => l.match(/^\s*-\s+\[( |x|X)\]\s+(.*)$/)).filter(Boolean).map(m => ({ t:m[2].trim(), d:m[1] !== ' ' })),
           done:listLines(S['완료 조건']), memo:S['메모'] || '' };
