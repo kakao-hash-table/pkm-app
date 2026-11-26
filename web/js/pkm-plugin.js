@@ -70,6 +70,45 @@
     }
     return out;
   }
+  /* 홀덤 테이블 문서: "## 이름" 아래 설명·"- 키: 값"(blinds · stack · seats · strategy · bots · note) — 피드와 같은 꼴 */
+  const parseTables = parseFeeds;
+  const HOLDEM_NONE = ['x', 'b33', 'b66', 'b100', 'b150', 'ai'], HOLDEM_FACE = ['f', 'c', 'r66', 'r100', 'ai'], HOLDEM_FACING = ['none', '33', '66', '100', 'over', '*'];
+  /* 홀덤 전략 JSON 검사 — 화면의 엔진(pkm-holdem.js)도 같은 검사를 쓴다. 돌려주는 값: 틀린 곳 글 목록 */
+  function checkHoldemStrategy(js){
+    const errors = [], e = m => { if (errors.length < 20) errors.push(m); };
+    if (!js || typeof js !== 'object' || Array.isArray(js)) return ['전략이 JSON 객체가 아니에요'];
+    const types = js.types && typeof js.types === 'object' ? js.types : {};
+    if (!types.regular) e('types.regular(기본 전략)가 없어요');
+    const walk = (o, at) => {
+      if (typeof o === 'string'){ const r = parseHands(o); if (r.bad.length) e(`${at}: 읽지 못한 핸드 "${r.bad.slice(0, 4).join(', ')}"`); }
+      else if (o && typeof o === 'object' && !Array.isArray(o)) for (const [k, v] of Object.entries(o)) walk(v, `${at}.${k}`);
+    };
+    for (const [id, t] of Object.entries(types)){
+      if (!t || typeof t !== 'object' || !String(t.name || '').trim() || String(t.name).length > 12) { e(`types.${id}: name(12자까지)이 없어요`); continue; }
+      if (t.base && !types[t.base]) e(`types.${id}: base "${t.base}" 유형이 없어요`);
+      walk(t.preflop || {}, `types.${id}.preflop`);
+      for (const [k, v] of Object.entries(t.post || {})) if (k !== 'call_floor' && !(typeof v === 'number' && v >= 0)) e(`types.${id}.post.${k}: 0 이상 숫자예요`);
+    }
+    walk((js.exploit || {}).ranges || {}, 'exploit.ranges');
+    const post = js.postflop && typeof js.postflop === 'object' ? js.postflop : {};
+    if (!Object.keys(post).length) e('postflop 표가 없어요');
+    for (const [k, d] of Object.entries(post)){
+      const p = k.split('|');
+      if (p.length !== 6){ e(`postflop "${k}": 키는 스트리트|IP·OOP|SPR|팟|버킷|상대 액션 여섯 칸이에요`); continue; }
+      if (!/^(\*|(10|[1-9])(-(10|[1-9]))?)d?$/.test(p[4])) e(`postflop "${k}": 버킷은 1~10, "3-5", "*"(끝에 d는 드로우일 때만)예요`);
+      const faces = p[5].split('/');
+      if (faces.some(f => !HOLDEM_FACING.includes(f))) e(`postflop "${k}": 상대 액션은 ${HOLDEM_FACING.join(' ')}예요`);
+      const acts = faces.includes('none') ? HOLDEM_NONE : faces.includes('*') ? [...HOLDEM_NONE, ...HOLDEM_FACE] : HOLDEM_FACE;
+      if (!d || typeof d !== 'object' || !Object.keys(d).length) e(`postflop "${k}": 행동 확률이 없어요`);
+      else for (const [a, v] of Object.entries(d)){
+        if (!(typeof v === 'number' && v >= 0)) e(`postflop "${k}": ${a} 확률이 0 이상 숫자가 아니에요`);
+        else if (!acts.includes(a)) e(`postflop "${k}": ${a}는 ${faces.includes('none') ? '벳이 없을 때' : '벳을 받았을 때'} 행동이 아니에요(${acts.join(' ')})`);
+      }
+    }
+    const b = js.equity && js.equity.buckets;
+    if (b != null && !(Array.isArray(b) && b.length === 9 && b.every((x, i) => typeof x === 'number' && x > 0 && x < 1 && (!i || x > b[i - 1])))) e('equity.buckets는 0~1 사이로 커지는 숫자 9개예요(버킷 10단계의 경계)');
+    return errors;
+  }
   /* 홀덤 핸드 표기 → 169칸 중 든 칸. "66+" "AKs" "A2s+"(높은 패 고정, 낮은 패를 그 아래까지) "KTo+" "A5s-A2s" "99-66" "AK"(s·o 둘 다).
      hands: ['AA', 'AKs', …], combos: 조합 수(페어 6 · 수딧 4 · 오프 12, 전체 1326), bad: 읽지 못한 조각 */
   const RANKS = 'AKQJT98765432', HAND_COMBOS = 1326;
@@ -388,7 +427,29 @@
           mark: d.mark ? String(d.mark).trim() : '포함', ...(d.rest ? { rest: String(d.rest).trim() } : {}), note: d.note ? String(d.note).slice(0, 500) : '', spots });
       }
     }
-    if (!workflows.length && !feeds.length && !searches.length && !editors.length && !chats.length && !links.length && !ranges.length) warn('워크플로우·피드·검색·편집기·채팅·퀵링크·레인지 표가 하나도 없어요(workflows/ feeds/ searches/ editors/ chats/ links/ ranges/)');
+    // 홀덤 테이블 — 앱이 테이블을 그리고 봇을 돌린다. 플러그인은 블라인드·스택·좌석과 전략 표(JSON)만 준다. 실행되는 것은 없다
+    const tables = [];
+    for (const f of list.filter(f => /^tables\/[^/]+\.md$/.test(f.path))){
+      for (const d of parseTables(f.text)){
+        const where = `${f.path} › ${d.name}`, bm = String(d.blinds || '0.5/1').match(/^(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/);
+        const stack = Number(d.stack || 100), seats = Number(d.seats || 6);
+        if (!bm || !(+bm[1] > 0 && +bm[1] < +bm[2])) err(`${where}: blinds는 "0.5/1"처럼 스몰/빅이에요`);
+        if (!(Number.isInteger(stack) && stack >= 20 && stack <= 500)) err(`${where}: stack은 20~500(bb)이에요`);
+        if (!(Number.isInteger(seats) && seats >= 2 && seats <= 6)) err(`${where}: seats는 2~6이에요`);
+        let strategy = null;
+        if (!d.strategy || !/^tables\/[^/]+\.json$/.test(d.strategy) || !byPath[d.strategy]) err(`${where}: strategy(tables/…json 전략 표)가 없어요`);
+        else { try { strategy = JSON.parse(byPath[d.strategy].text || ''); } catch (x) { err(`${where}: ${d.strategy}가 JSON이 아니에요 — ${x.message}`); }
+          if (strategy) for (const m of checkHoldemStrategy(strategy)) err(`${d.strategy}: ${m}`); }
+        const names = strategy && strategy.types ? Object.fromEntries(Object.entries(strategy.types).map(([id, t]) => [String((t || {}).name || ''), id])) : {};
+        const bots = startsOf(d.bots).map(n => names[n] || (strategy && strategy.types && strategy.types[n] ? n : null));
+        if (strategy && startsOf(d.bots).some((n, i) => !bots[i])) err(`${where}: bots에 없는 유형 "${startsOf(d.bots).filter((n, i) => !bots[i]).join(', ')}" — 쓸 수 있는 것: ${Object.keys(names).join(', ')}`);
+        if (bots.length > seats) err(`${where}: bots가 좌석(${seats})보다 많아요`);
+        if (tables.some(x => x.name === d.name)) err(`${where}: 홀덤 테이블 이름이 겹쳐요`);
+        tables.push({ name: d.name, file: f.path, description: d.description, blinds: bm ? [+bm[1], +bm[2]] : [0.5, 1], stack, seats,
+          bots: Array.from({ length: seats }, (_, i) => bots[i] || 'regular'), strategy_file: d.strategy || '', strategy, note: d.note ? String(d.note).slice(0, 500) : '' });
+      }
+    }
+    if (!workflows.length && !feeds.length && !searches.length && !editors.length && !chats.length && !links.length && !ranges.length && !tables.length) warn('워크플로우·피드·검색·편집기·채팅·퀵링크·레인지 표·홀덤 테이블이 하나도 없어요(workflows/ feeds/ searches/ editors/ chats/ links/ ranges/ tables/)');
     if (mode === 'full') warn('에이전트가 모든 확인을 건너뛰는 full 모드를 요구해요');
 
     const manifest = { spec: SPEC, id: String(fm.id || ''), name: String(fm.name || ''), version: String(fm.version || ''), description: String(fm.description || doc.pre || '').slice(0, 500),
@@ -397,7 +458,7 @@
       settings: settings.map(s => ({ key: String(s.key), label: String(s.label), hint: s.hint ? String(s.hint) : '', type: SETTING_TYPES.includes(String(s.type)) ? String(s.type) : 'text',
         default: s.default == null ? (s.type === 'toggle' ? false : '') : s.type === 'toggle' ? s.default === true : String(s.default), placeholder: s.placeholder ? String(s.placeholder) : '',
         ...(s.type === 'pairs' ? { columns: pairColumns(s) } : {}) })) };
-    return { ok: !errors.length, manifest, workflows, feeds, searches, editors, checkins, chats, links, ranges, scripts: bundled, errors, warnings };
+    return { ok: !errors.length, manifest, workflows, feeds, searches, editors, checkins, chats, links, ranges, tables, scripts: bundled, errors, warnings };
   }
 
   /* 누른 항목의 실행 — 같은 목록·항목·워크플로우에서 누른 뒤에 만든 것 중 가장 새것(누르기 전에 있던 skip은 빼고). 시계 차이는 1분까지 본다 */
@@ -430,7 +491,7 @@
     return { phase: 'done', tone: 'ok', text: '끝났어요' };
   }
 
-  const api = { SPEC, DIR, MODES, LIMITS, validate, runOf, runFeedback, parseWorkflows, parseFeeds, parseSearches, parseEditors, parseChats, parseLinks, parseRanges, parseHands, RANKS, HAND_COMBOS, parseLinkRules, parseChoices, parseLintRules, normChart, chartGeom, startsOf, sortsOf, ignored, DOC_EXT, SCRIPT_EXT, IMG_EXT };
+  const api = { SPEC, DIR, MODES, LIMITS, validate, runOf, runFeedback, parseWorkflows, parseFeeds, parseSearches, parseEditors, parseChats, parseLinks, parseRanges, parseTables, checkHoldemStrategy, parseHands, RANKS, HAND_COMBOS, parseLinkRules, parseChoices, parseLintRules, normChart, chartGeom, startsOf, sortsOf, ignored, DOC_EXT, SCRIPT_EXT, IMG_EXT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PKMPlugin = api;
 })(typeof self !== 'undefined' ? self : this);
