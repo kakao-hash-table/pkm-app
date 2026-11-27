@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createRequire } from 'node:module';
 
@@ -323,10 +323,10 @@ test('검사기가 개발 도구 플러그인을 받는다', () => {
   const r = P.validate(walk(PLUGIN).map(f => ({ path: path.relative(PLUGIN, f), size: fs.statSync(f).size, text: fs.readFileSync(f, 'utf8') })));
   assert.equal(r.ok, true, r.errors.join('\n'));
   assert.equal(r.manifest.id, 'dev-tools');
-  assert.deepEqual(r.workflows.map(w => w.name), ['띄우기', '멈추기', '포트 종료', 'Cursor로 열기', '프록시 띄우기', '프록시 멈추기', 'fedev 등록', '도메인 더하기', '포트 바꾸기', '도메인 지우기', 'AI로 고치기', 'AI 사용성 점검', 'AI로 에이전트 고치기']);
+  assert.deepEqual(r.workflows.map(w => w.name), ['띄우기', '멈추기', '포트 종료', 'Cursor로 열기', '실행', '중지', '현재 IP로 fedev 등록', '경로 넘기기', 'AI로 고치기', 'AI 사용성 점검', 'AI로 에이전트 고치기']);
   assert.equal(r.workflows[0].steps.length, 1, '띄우기는 한 단계(묻지 않고 바로)');
   assert.equal(P.parseFeeds(fs.readFileSync(path.join(PLUGIN, 'feeds/개발.md'), 'utf8'))[0].view, 'inline');   // 실행기는 parseFeeds 그대로 쓴다
-  assert.deepEqual(r.feeds.map(f => f.name), ['프로젝트', 'domain-proxy', '도메인', '에이전트']);
+  assert.deepEqual(r.feeds.map(f => f.name), ['프로젝트', 'domain-proxy', '에이전트']);
   assert.equal(P.parseFeeds(fs.readFileSync(path.join(PLUGIN, 'feeds/개발.md'), 'utf8'))[0].search, '프로젝트 이름·명령·브랜치로 찾기', '프로젝트 목록에 찾는 칸');
   assert.equal(r.workflows.find(w => w.name === 'AI로 고치기').steps[0].kind, 'ask');
 });
@@ -340,7 +340,7 @@ const ROUTES = ${routes};
 const PROXY_PORT = ${port}; // 8443;
 const LDAP_ID = 'hash';
 if (process.argv[2] === 'run') require('http').createServer((q, s) => s.end('proxy')).listen(PROXY_PORT, () => console.log('[ok] listening'));
-else if (process.argv[2] === 'apply') console.log('\\x1b[32m[ok]\\x1b[0m applied ' + ROUTES.length);
+else if (process.argv[2] === 'apply') console.log('\\x1b[36m[apply]\\x1b[0m account=hash  recordData=http://10.20.30.40:' + PROXY_PORT + '\\n\\x1b[32m[ok]\\x1b[0m applied ' + ROUTES.length);
 else process.exit(2);
 `);
   return f;
@@ -382,7 +382,7 @@ test('domain-proxy: ROUTES 블록만 읽고 고친다(백업, 프록시 포트·
   assert.ok(after_.startsWith('#!/usr/bin/env node\n// 위 설명 [괄호] \'quote\'\nconst ROUTES = ['));
   assert.ok(after_.includes("const PROXY_PORT = 18080; // 8443;\nconst LDAP_ID = 'hash';"));
   const r2 = dp.readProxy(f);
-  assert.deepEqual(r2.routes[0].remote, { target: 'https://sandbox-map.devel.kakao.com', paths: ['/favorite/config'] });
+  assert.deepEqual(r2.routes[0].remotes, [{ target: 'https://sandbox-map.devel.kakao.com', paths: ['/favorite/config'] }]);
   assert.equal(r2.routes[1].port, 8087);
 
   // 더하기: 꼴이 틀리면 다시 묻고, 있는 도메인이면 막고, 새 도메인은 포트를 받아 끝에 붙인다
@@ -390,7 +390,7 @@ test('domain-proxy: ROUTES 블록만 읽고 고친다(백업, 프록시 포트·
   assert.match((await run('domain-proxy.mjs', 'add', `--script=${f}`, '--answer=map-hash.fedev.kakao.com').catch(e => JSON.parse(e.stdout))).error, /이미 있는 도메인/);
   assert.deepEqual(await run('domain-proxy.mjs', 'add', `--script=${f}`, '--answer=Applink-hash.fedev.kakao.com'), { base: 'applink-hash.fedev.kakao.com', summary: 'applink-hash.fedev.kakao.com' });
   const add = await run('domain-proxy.mjs', 'set', `--script=${f}`, '--base=applink-hash.fedev.kakao.com', '--answer=8082');
-  assert.match(add.summary, /더했어요 · \[fedev 등록\]/);
+  assert.match(add.summary, /더했어요 · \[현재 IP로 fedev 등록\]/);
   assert.deepEqual(dp.readProxy(f).routes.map(x => x.port), [8084, 8087, 8082]);
 
   // 지우기는 한 번 묻는다
@@ -408,12 +408,17 @@ test('domain-proxy: 띄우기·멈추기·fedev 등록', { timeout: 60000 }, asy
   const f = fakeProxy(port, `[{ base: 'place-hash.fedev.kakao.com', port: 8086 }]`);
   let pid = null;
   after(() => { if (pid) try { process.kill(pid, 'SIGKILL'); } catch {} });
-  assert.equal((await run('domain-proxy.mjs', 'list', `--script=${f}`)).items[0].meta[0], '멈춤');
+  const idle = (await run('domain-proxy.mjs', 'list', `--script=${f}`)).items[0];
+  assert.equal(idle.meta[0], '멈춤');
+  assert.deepEqual(idle.starts, ['실행', '현재 IP로 fedev 등록', '경로 넘기기'], '멈춰 있으면 실행 버튼만');
   const up = await run('domain-proxy.mjs', 'run', `--script=${f}`);
   pid = up.pid;
   assert.equal(up.summary, `:${port}에서 실행 중`);
+  assert.deepEqual(up.verdict, { title: `:${port}에서 실행 중` }, '결과 한 줄을 카드에 보인다');
   assert.equal(await get(`http://127.0.0.1:${port}/`), 'proxy');
-  assert.match((await run('domain-proxy.mjs', 'list', `--script=${f}`)).items[0].meta[0], /^실행 중/);
+  const live = (await run('domain-proxy.mjs', 'list', `--script=${f}`)).items[0];
+  assert.match(live.meta[0], /^실행 중/);
+  assert.deepEqual(live.starts, ['중지', '현재 IP로 fedev 등록', '경로 넘기기'], '실행 중이면 중지 버튼만');
   assert.match((await run('domain-proxy.mjs', 'run', `--script=${f}`)).summary, /이미/);
   // 실행 중에 포트를 바꾸면 다시 띄운다
   const set = await run('domain-proxy.mjs', 'set', `--script=${f}`, '--base=place-hash.fedev.kakao.com', '--answer=8090');
@@ -426,8 +431,38 @@ test('domain-proxy: 띄우기·멈추기·fedev 등록', { timeout: 60000 }, asy
   assert.equal(await get(`http://127.0.0.1:${port}/`), null);
   assert.equal((await run('domain-proxy.mjs', 'stop', `--script=${f}`)).summary, '이미 멈춰 있어요');
 
+  // 포트를 다른 프로그램이 쓰면 오류로 멈추지 않고 끌지 묻는다. 고르면 그 프로그램을 끄고 띄운다
+  const squat = spawn(process.execPath, ['-e', `require('http').createServer((q, s) => s.end('squatter')).listen(${port})`], { stdio: 'ignore' });
+  after(() => { try { squat.kill('SIGKILL'); } catch {} });
+  for (let i = 0; i < 50 && await get(`http://127.0.0.1:${port}/`) !== 'squatter'; i++) await new Promise(r => setTimeout(r, 100));
+  const busy = (await run('domain-proxy.mjs', 'list', `--script=${f}`)).items[0];
+  assert.deepEqual(busy.starts, ['실행', '현재 IP로 fedev 등록', '경로 넘기기']);
+  const asked = (await run('domain-proxy.mjs', 'run', `--script=${f}`)).ask;
+  assert.match(asked.question, /다른 프로그램이 쓰고 있어요/);
+  assert.equal(asked.inline, true);
+  assert.deepEqual(asked.choices.map(c => c.value), [`kill:${squat.pid}`, 'no']);
+  assert.equal((await run('domain-proxy.mjs', 'run', `--script=${f}`, '--answer=no')).summary, '실행하지 않았어요');
+  assert.equal(await get(`http://127.0.0.1:${port}/`), 'squatter', '그만두면 끄지 않는다');
+  assert.ok((await run('domain-proxy.mjs', 'run', `--script=${f}`, '--answer=kill:1')).ask, '화면이 본 PID가 아니면 끄지 않고 다시 묻는다');
+  const took = await run('domain-proxy.mjs', 'run', `--script=${f}`, `--answer=kill:${squat.pid}`);
+  pid = took.pid;
+  assert.equal(took.summary, `:${port}에서 실행 중`);
+  assert.equal(await get(`http://127.0.0.1:${port}/`), 'proxy');
+  assert.equal((await run('domain-proxy.mjs', 'stop', `--script=${f}`)).verdict.title.startsWith('멈췄어요'), true);
+  pid = null;
+
+  // 등록은 domain-proxy.js가 고른 현재 IP를 결과에 적는다
   const ap = await run('domain-proxy.mjs', 'apply', `--script=${f}`);
-  assert.equal(ap.log_tail, '[ok] applied 1');
+  assert.equal(ap.ip, '10.20.30.40');
+  assert.equal(ap.summary, '현재 IP 10.20.30.40로 fedev에 등록했어요');
+  assert.match(ap.log_tail, /\[ok\] applied 1$/);
+  // 바로 멈추거나 등록에 실패하면 첫 줄에 무엇을 할지 적는다
+  const bad = fakeProxy(port + 1, `[{ base: 'place-hash.fedev.kakao.com', port: 8086 }]`);
+  fs.writeFileSync(bad, fs.readFileSync(bad, 'utf8').replace(/^if \(process\.argv\[2\] === 'run'\).*$/m, "if (process.argv[2] === 'run') { console.error('error: 포트 바인딩 권한 없음. sudo로 실행하세요.'); process.exit(1); }").replace(/^else if \(process\.argv\[2\] === 'apply'\).*$/m, "else if (process.argv[2] === 'apply') { console.error('IP를 감지할 수 없습니다.'); process.exit(1); }"));
+  const crash = await run('domain-proxy.mjs', 'run', `--script=${bad}`).catch(e => JSON.parse(e.stdout));
+  assert.match(crash.error.split('\n')[0], /바로 멈췄어요 — .*PROXY_PORT를 8080 같은 번호로/);
+  const noip = await run('domain-proxy.mjs', 'apply', `--script=${bad}`).catch(e => JSON.parse(e.stdout));
+  assert.match(noip.error.split('\n')[0], /등록에 실패했어요 — .*VPN·네트워크 연결을 확인/);
   const none = await run('domain-proxy.mjs', 'list', `--script=${path.join(tmp, 'nope.js')}`);
   assert.deepEqual(none.items, []);
   assert.match(none.note, /domain-proxy.js가 없어요/);
@@ -578,4 +613,63 @@ test('프로젝트 목록이 64KB를 넘어도 JSON을 끝까지 출력한다', 
   const result = await run('projects.mjs','list',`--projects=${root}/*`);
   assert.equal(result.items.length,20);assert.ok(JSON.stringify(result).length > 65536);
   assert.ok(result.items.every(it=>it.vars.log.endsWith('large log line\n')));
+});
+
+test('javaFor — build.gradle이 요구하는 자바와 같은 주 버전 JDK를 고른다', () => {
+  const jdk = (name, v, javac = true) => { const h = path.join(tmp, 'jdks', name); fs.mkdirSync(path.join(h, 'bin'), { recursive: true }); fs.writeFileSync(path.join(h, 'release'), `JAVA_VERSION="${v}"\n`); if (javac) fs.writeFileSync(path.join(h, 'bin', 'javac'), ''); return h; };
+  const roots = [jdk('j11', '11.0.30'), jdk('j8', '1.8.0_202'), jdk('jre17', '17.0.2', false), jdk('j17', '17.0.11'), path.join(tmp, 'jdks', 'none')];
+  const proj = (name, files) => { const d = path.join(tmp, 'java-' + name); fs.mkdirSync(d, { recursive: true }); for (const [f, t] of Object.entries(files)) fs.writeFileSync(path.join(d, f), t); return d; };
+  assert.deepEqual(dev.javaFor(proj('17', { 'build.gradle': "sourceCompatibility = '17'\n" }), roots), { want: '17', version: '17.0.11', home: roots[3] }, 'javac가 없는 것은 건너뛴다');
+  assert.equal(dev.javaFor(proj('11', { 'build.gradle': 'sourceCompatibility = 11' }), roots).home, roots[0]);
+  assert.equal(dev.javaFor(proj('8', { 'build.gradle': 'sourceCompatibility = JavaVersion.VERSION_1_8' }), roots).home, roots[1]);
+  assert.equal(dev.javaFor(proj('tc', { 'build.gradle.kts': 'java { toolchain { languageVersion.set(JavaLanguageVersion.of(17)) } }' }), roots).version, '17.0.11');
+  assert.equal(dev.javaFor(proj('file', { '.java-version': '11\n', 'build.gradle': "sourceCompatibility = '17'" }), roots).want, '11', '.java-version이 먼저');
+  assert.deepEqual(dev.javaFor(proj('21', { 'build.gradle': "sourceCompatibility = '21'" }), roots), { want: '21', version: null, home: null });
+  assert.equal(dev.javaFor(proj('none', { 'build.gradle': 'plugins {}' }), roots), null);
+});
+
+test('domain-proxy 경로 넘기기: 한 줄로 받아 원격 서버를 더하고, 서버가 둘이면 배열로 쓰고, 예전 파일은 막는다', async () => {
+  const routes = `[
+  { base: 'map-hash.fedev.kakao.com', port: 8084, remote: { target: 'https://sandbox-map.devel.kakao.com', paths: ['/favorite/config'] } },
+  { base: 'place-hash.fedev.kakao.com', port: 8086 },
+]`;
+  const dp = await import(path.join(SCRIPTS, 'domain-proxy.mjs'));
+  assert.deepEqual(dp.parseForward('https://map-hash.fedev.kakao.com/api/v1/vector/click/poi https://map.devel.kakao.com/api/v1/vector/click/poi'),
+    { base: 'map-hash.fedev.kakao.com', path: '/api/v1/vector/click/poi', target: 'https://map.devel.kakao.com' });
+  assert.deepEqual(dp.parseForward('map-hash.fedev.kakao.com/api/ → https://map.devel.kakao.com'), { base: 'map-hash.fedev.kakao.com', path: '/api', target: 'https://map.devel.kakao.com' });
+  for (const [bad, why] of [['map-hash.fedev.kakao.com/api', /두 개/], ['evil.com/api https://x.kakao.com', /fedev 도메인/], ['map-hash.fedev.kakao.com https://x.kakao.com', /경로가 없어요/],
+    ['map-hash.fedev.kakao.com/api x.kakao.com', /http\(s\)/], ['map-hash.fedev.kakao.com/api https://x.kakao.com/other', /달라요/]]) assert.throws(() => dp.parseForward(bad), why);
+
+  // 예전 domain-proxy.js(remote 하나만 받음)에는 두 번째 서버를 쓰지 않는다
+  const old = fakeProxy(18091, routes);
+  const no = await run('domain-proxy.mjs', 'forward', `--script=${old}`, '--answer=map-hash.fedev.kakao.com/api/v1/vector https://map.devel.kakao.com').catch(e => JSON.parse(e.stdout));
+  assert.match(no.error, /원격 서버를 하나만/);
+  assert.ok(!fs.readFileSync(old, 'utf8').includes('https://map.devel.kakao.com'));
+  // 같은 서버로 가는 경로는 예전 파일에도 더할 수 있다
+  await run('domain-proxy.mjs', 'forward', `--script=${old}`, '--answer=map-hash.fedev.kakao.com/api/x https://sandbox-map.devel.kakao.com');
+  assert.deepEqual(dp.readProxy(old).routes[0].remotes, [{ target: 'https://sandbox-map.devel.kakao.com', paths: ['/favorite/config', '/api/x'] }]);
+
+  const f = fakeProxy(18092, routes);
+  fs.appendFileSync(f, 'function remotesOf(r){ return [].concat(r.remote || []); }\n');
+  const ask = (await run('domain-proxy.mjs', 'forward', `--script=${f}`)).ask;
+  assert.ok(ask.free);
+  assert.deepEqual(ask.choices.map(c => c.value), ['rm:map-hash.fedev.kakao.com/favorite/config']);
+  assert.match((await run('domain-proxy.mjs', 'forward', `--script=${f}`, '--answer=nope-hash.fedev.kakao.com/api https://map.devel.kakao.com')).ask.hint, /ROUTES에 없는 도메인/);
+  const add = await run('domain-proxy.mjs', 'forward', `--script=${f}`, '--answer=https://map-hash.fedev.kakao.com/api/v1/vector/click/poi https://map.devel.kakao.com/api/v1/vector/click/poi');
+  assert.equal(add.summary, 'map-hash.fedev.kakao.com/api/v1/vector/click/poi → https://map.devel.kakao.com로 넘겨요');
+  const text = fs.readFileSync(f, 'utf8');
+  assert.match(text, /remote: \[\n      \{\n        target: 'https:\/\/sandbox-map/);
+  assert.deepEqual(dp.readProxy(f).routes[0].remotes, [{ target: 'https://sandbox-map.devel.kakao.com', paths: ['/favorite/config'] }, { target: 'https://map.devel.kakao.com', paths: ['/api/v1/vector/click/poi'] }]);
+  assert.equal(dp.readProxy(f).routes[1].remotes, undefined);
+  assert.deepEqual(dp.feedItem(f).detail.filter(d => !d.kind).map(d => d.text),   // 앞 테스트가 남긴 프록시 로그 줄은 뺀다
+    ['map-hash.fedev.kakao.com/favorite/config → https://sandbox-map.devel.kakao.com', 'map-hash.fedev.kakao.com/api/v1/vector/click/poi → https://map.devel.kakao.com']);
+  assert.ok(dp.feedItem(f).starts.includes('경로 넘기기'));
+  // 같은 경로를 다른 서버로 다시 적으면 옮긴다(한 경로는 한 서버로만)
+  await run('domain-proxy.mjs', 'forward', `--script=${f}`, '--answer=map-hash.fedev.kakao.com/favorite/config https://map.devel.kakao.com');
+  assert.deepEqual(dp.readProxy(f).routes[0].remotes, [{ target: 'https://map.devel.kakao.com', paths: ['/favorite/config', '/api/v1/vector/click/poi'] }]);
+  // 그만 넘기기 — 남은 경로가 없으면 remote를 통째로 뺀다
+  await run('domain-proxy.mjs', 'forward', `--script=${f}`, '--answer=rm:map-hash.fedev.kakao.com/favorite/config');
+  await run('domain-proxy.mjs', 'forward', `--script=${f}`, '--answer=rm:map-hash.fedev.kakao.com/api/v1/vector/click/poi');
+  assert.equal(dp.readProxy(f).routes[0].remotes, undefined);
+  assert.match(fs.readFileSync(f, 'utf8'), /\{ base: 'map-hash\.fedev\.kakao\.com', port: 8084 \},/);
 });

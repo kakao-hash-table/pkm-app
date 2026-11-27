@@ -291,7 +291,8 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
       meta: strs(it.meta, 6), tags: strs(it.tags, 4, 30), at: it.at ? String(it.at) : null, version: it.version != null ? clip(it.version, 100) : null,
       detail: (Array.isArray(it.detail) ? it.detail : []).slice(0, 8).map(d => ({ who: clip(d.who, 120), at: d.at ? String(d.at) : null, text: clip(d.text, 2000), url: /^https?:\/\//.test(String(d.url || '')) ? String(d.url) : '', kind: d.kind ? clip(d.kind, 30) : '' })),
       ...(P.normChart(it.chart) ? { chart: P.normChart(it.chart) } : {}),   // 버튼 없는 목록이 그리는 선 그래프(예: 누적 손익)
-      ...(['up', 'down'].includes(it.tone) ? { tone: it.tone } : {}),   // 손익 색 — up 빨강(이익)·down 파랑(손해)
+      ...(['up', 'down'].includes(it.tone) ? { tone: it.tone } : {}),
+      ...(Array.isArray(it.starts) ? { starts: strs(it.starts, 8, 60) } : {}),   // 이 항목에 보일 워크플로우 버튼(목록 start 가운데) — 예: 멈춰 있으면 실행만, 실행 중이면 중지만   // 손익 색 — up 빨강(이익)·down 파랑(손해)
       vars: Object.fromEntries(Object.entries(it.vars && typeof it.vars === 'object' ? it.vars : {}).slice(0, 20).map(([k, v]) => [clip(k, 40), clip(v, k === 'project' ? 30000 : 6000)])),
       // 정렬 칩이 읽는 값 — 숫자나 ISO 날짜 글자. 모르는 값(null·빈 글)은 화면이 늘 맨 뒤로 둔다
       sort: Object.fromEntries(Object.entries(it.sort && typeof it.sort === 'object' ? it.sort : {}).slice(0, 6).filter(([k]) => /^[a-z_][a-z0-9_]{0,40}$/.test(k))
@@ -983,7 +984,8 @@ ${squeeze(result, 12000)}`;
           const prior = new Map(st.runs.map(r => [r.id, r.status]));
           await advance(p, x, pc, st, conf.ai);
           const changed = st.runs.filter(r => ['done', 'stopped'].includes(r.status) && prior.get(r.id) !== r.status);
-          if (changed.length) for (const feed of x.feeds.filter(f => f.controls === 'project')) await refreshFeed(p, x, pc, feed, st, conf.ai);
+          // 실행이 끝나면 상태가 바뀌는 목록은 바로 다시 가져온다 — 프로젝트 목록, 그리고 refresh: after 목록(그 목록에서 시작한 실행일 때)
+          if (changed.length) for (const feed of x.feeds.filter(f => f.controls === 'project' || (f.refresh === 'after' && changed.some(r => r.feed === f.name)))) await refreshFeed(p, x, pc, feed, st, conf.ai);
           noteRuns(x, st, p);
           st.auto = !!pc.auto;   // 다른 기기도 돌리는 컴퓨터의 자동 시작 상태를 보게
           writeState(p, x.id, st);
@@ -1094,7 +1096,8 @@ ${squeeze(result, 12000)}`;
             await new Promise(res => setTimeout(res, 500));
           }
           noteRuns(x, st, p);
-          if (st.runs.some(r => ['done', 'stopped'].includes(r.status) && prior.get(r.id) !== r.status)) for (const feed of x.feeds.filter(f => f.controls === 'project')) await refreshFeed(p, x, plugConf(c, p, id), feed, st, c.ai);
+          const ended = st.runs.filter(r => ['done', 'stopped'].includes(r.status) && prior.get(r.id) !== r.status);
+          if (ended.length) for (const feed of x.feeds.filter(f => f.controls === 'project' || (f.refresh === 'after' && ended.some(r => r.feed === f.name)))) await refreshFeed(p, x, plugConf(c, p, id), feed, st, c.ai);
         }
         writeState(p, id, st);
         return { applied: true, state: st };

@@ -115,6 +115,29 @@ export function withPort(c, port){
   return [...c.argv, ...(c.argv[0] === 'npm' ? ['--'] : []), '--port', String(port)];
 }
 
+// gradle 프로젝트가 요구하는 자바(.java-version, build.gradle의 toolchain·sourceCompatibility) → 이 컴퓨터에 깔린 같은 주 버전 JDK.
+// ~/.gradle/gradle.properties가 org.gradle.java.home을 한 버전으로 고정해 둔 컴퓨터에서는 JAVA_HOME만으로는 안 바뀌어서, 띄울 때 명령줄로 넘긴다.
+const javaMajor = v => { const m = String(v || '').match(/^(?:1\.)?(\d+)/); return m ? Number(m[1]) : null; };
+export function javaRoots(home = os.homedir()){
+  const kids = d => { try { return fs.readdirSync(d).map(n => path.join(d, n)); } catch { return []; } };
+  const mac = d => kids(d).map(j => path.join(j, 'Contents', 'Home'));
+  return [...mac('/Library/Java/JavaVirtualMachines'), ...mac(path.join(home, 'Library/Java/JavaVirtualMachines')),
+    ...['/opt/homebrew/opt', '/usr/local/opt'].flatMap(d => kids(d).filter(j => /\/openjdk(@\d+)?$/.test(j)).map(j => path.join(j, 'libexec/openjdk.jdk/Contents/Home'))),
+    ...kids(path.join(home, '.gradle/jdks')).flatMap(j => [j, path.join(j, 'Contents', 'Home')]), ...kids(path.join(home, '.sdkman/candidates/java')),
+    ...kids('/Applications').filter(a => /IntelliJ|Android Studio/.test(a)).map(a => path.join(a, 'Contents/jbr/Contents/Home'))];   // IDE에 딸린 JDK는 맨 뒤 — 따로 깐 것이 있으면 그것을 쓴다
+}
+export function javaFor(dir, roots = javaRoots()){
+  const read = f => { try { return fs.readFileSync(path.join(dir, f), 'utf8'); } catch { return ''; } };
+  const g = read('build.gradle') + '\n' + read('build.gradle.kts');
+  const m = read('.java-version').trim().match(/^(?:1\.)?\d+/) || g.match(/JavaLanguageVersion\.of\(\s*(\d+)/) || g.match(/sourceCompatibility\s*=?\s*['"]?(?:JavaVersion\.VERSION_)?((?:1[._])?\d+)/);
+  const want = m ? javaMajor(String(m[1] || m[0]).replace('_', '.')) : null;
+  if (!want) return null;
+  const found = roots.map(home => { let v = ''; try { v = (fs.readFileSync(path.join(home, 'release'), 'utf8').match(/JAVA_VERSION="([^"]+)"/) || [])[1] || ''; } catch {} return { home, version: v }; })
+    .filter(j => javaMajor(j.version) === want && fs.existsSync(path.join(j.home, 'bin', 'javac')));
+  const hit = found[0] || null;
+  return { want: String(want), version: hit ? hit.version : null, home: hit ? hit.home : null };
+}
+
 // GUI로 시작한 실행기도 터미널과 같은 명령을 찾는다. 프로젝트의 node를 가장 먼저 둔다.
 export function launchEnv(dir, base = process.env){
   const node = nodeFor(dir), bins = [node && node.bin, path.dirname(process.execPath), '/opt/homebrew/bin', '/usr/local/bin', path.join(os.homedir(), 'Library/pnpm'), path.join(os.homedir(), '.local/share/pnpm')];
@@ -195,9 +218,12 @@ async function launch(dir, c, port, extra, onCrash){
   if (port) Object.assign(env, { PORT: String(port), SERVER_PORT: String(port) });
   let nodeV = node && node.version;
   if (!nodeV) try { nodeV = execFileSync('node', ['--version'], { encoding: 'utf8', env, timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim().replace(/^v/, ''); } catch { nodeV = '?'; }
-  const argv = withPort(c, port), log = logPath(dir);
+  const java = c.gradle ? javaFor(dir) : null;
+  if (java && java.home) env.JAVA_HOME = java.home;
+  const argv = [...withPort(c, port), ...(java && java.home ? [`-Dorg.gradle.java.home=${java.home}`] : [])], log = logPath(dir);
   fs.mkdirSync(stateDir(), { recursive: true });
-  fs.writeFileSync(log, `$ ${argv.join(' ')} # ${dir} · node ${nodeV} · 포트 ${port ?? '-'}\n`);
+  fs.writeFileSync(log, `$ ${argv.join(' ')} # ${dir} · node ${nodeV}${java ? ` · java ${java.version || `${java.want} 없음`}` : ''} · 포트 ${port ?? '-'}\n`);
+  if (java && !java.home) fs.appendFileSync(log, `# 이 프로젝트는 자바 ${java.want}이 필요한데 이 컴퓨터에서 찾지 못했어요. 깔려 있는 기본 자바로 띄워요. 안 뜨면 자바 ${java.want}을 설치해 주세요(예: brew install openjdk@${java.want})\n`);
   // 패키지를 아직 안 받았으면 먼저 받는다(node_modules 없이 띄우면 바로 멈춘다)
   const pkgj = !c.install && !c.gradle ? readJSON(path.join(dir, 'package.json')) : null;
   const deps = pkgj && Object.keys({ ...pkgj.dependencies, ...pkgj.devDependencies }).length;

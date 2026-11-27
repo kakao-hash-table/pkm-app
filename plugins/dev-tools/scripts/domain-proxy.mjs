@@ -1,12 +1,14 @@
 #!/usr/bin/env node
-// domain-proxy.js(fedev 도메인 → 로컬 포트 리버스 프록시) — 상태 목록(list), 도메인 목록(routes), fedev 등록(apply), 띄우기(run), 멈추기(stop),
-// 도메인 더하기(add → set), 포트 바꾸기(set), 지우기(remove). 결과는 JSON 한 줄.
+// domain-proxy.js(fedev 도메인 → 로컬 포트 리버스 프록시) — 상태 목록(list), 실행(run), 중지(stop), 현재 IP로 fedev 등록(apply).
+// 화면에는 상태에 맞는 실행 또는 중지 하나와 등록만 버튼으로 둔다(list가 항목의 starts로 고른다).
+// routes·add·set·remove는 명령줄에서만 쓴다. 결과는 JSON 한 줄.
 //   node domain-proxy.mjs list   --script=<domain-proxy.js>
-//   node domain-proxy.mjs routes --script=<domain-proxy.js>
-//   node domain-proxy.mjs apply|run|stop --script=<domain-proxy.js>
+//   node domain-proxy.mjs run    --script=<domain-proxy.js> [--answer=kill:<PID>|no]   # 포트를 다른 프로그램이 쓰면 끌지 묻는다
+//   node domain-proxy.mjs stop|apply|routes --script=<domain-proxy.js>
 //   node domain-proxy.mjs add    --script=<domain-proxy.js> [--answer=place-hash.fedev.kakao.com]
 //   node domain-proxy.mjs set    --script=<domain-proxy.js> --base=<도메인> [--answer=8086]
 //   node domain-proxy.mjs remove --script=<domain-proxy.js> --base=<도메인> [--answer=yes]
+//   node domain-proxy.mjs forward --script=<domain-proxy.js> [--answer="<fedev 주소> <넘길 서버>" | rm:<도메인><경로>]   # 그 경로만 원격 서버로 넘긴다
 // 고치는 건 `const ROUTES = [...]` 블록뿐이고, 고치기 전 내용을 domain-proxy.js.pkm.bak에 한 벌 남긴다(고칠 때마다 덮어씀).
 // 띄운 프록시는 새 세션으로 떼어 둔다. PID·기록은 ~/.pkm-app/dev-tools/.domain-proxy.{pid,log}
 // 프로젝트는 개발 도구가 띄울 때 남긴 상태(~/.pkm-app/dev-tools/<이름>.json의 cwd·port)로 도메인에 붙여 보인다.
@@ -76,7 +78,8 @@ export function readProxy(script){
   try { routes = evalRoutes(block.literal); } catch (e) { throw fail(`ROUTES를 읽지 못했어요: ${e.message}`); }
   if (!Array.isArray(routes)) throw fail('ROUTES가 배열이 아니에요');
   return { text, block, port: proxyPort(text), routes: [...routes].map(r => ({ base: String(r && r.base || ''), port: Number(r && r.port) || null,
-    ...(r && r.remote ? { remote: { target: String(r.remote.target || ''), paths: (Array.isArray(r.remote.paths) ? [...r.remote.paths] : []).map(String) } } : {}) })) };
+    ...(r && r.remote ? { remotes: (Array.isArray(r.remote) ? [...r.remote] : [r.remote]).map(m => ({ target: String(m && m.target || ''), paths: (m && Array.isArray(m.paths) ? [...m.paths] : []).map(String) })) } : {}) })),
+    multi: /function remotesOf\(/.test(text) };   // remote를 배열로도 받는 domain-proxy.js인지(예전 파일은 원격 서버 하나만 받는다)
 }
 
 // ---- ROUTES 고치기 ----
@@ -93,25 +96,34 @@ export function normalize(list, avoid){
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw fail(`${n}번 포트는 1~65535 사이 숫자여야 해요`);
     if (port === avoid) throw fail(`${n}번 포트 ${port}은 프록시가 듣는 포트예요. 다른 포트를 골라 주세요`);
     const out = { base, port };
-    const target = String(r.remote && r.remote.target || '').trim();
-    const paths = (r.remote && Array.isArray(r.remote.paths) ? r.remote.paths : []).map(p => String(p).trim()).filter(Boolean);
-    if (target || paths.length){
+    // 같은 원격 서버로 가는 경로는 한 묶음으로 모은다. 한 경로는 한 서버로만 간다(뒤에 적은 것이 이긴다)
+    const byTarget = new Map(), owner = new Map();
+    for (const m of r.remotes || (r.remote ? [].concat(r.remote) : [])){   // remote(파일 꼴: 하나 또는 배열)로 넘겨도 받는다
+      const target = String(m && m.target || '').trim().replace(/\/+$/, '');
+      const paths = (m && Array.isArray(m.paths) ? m.paths : []).map(p => String(p).trim()).filter(Boolean);
+      if (!target && !paths.length) continue;
       let url = null; try { url = new URL(target); } catch {}
-      if (!url || !['http:', 'https:'].includes(url.protocol) || /['\\\n]/.test(target)) throw fail(`${n}번 원격 주소는 http(s)://로 시작해야 해요`);
-      if (!paths.length) throw fail(`${n}번 원격 주소로 보낼 경로가 없어요`);
+      if (!url || !['http:', 'https:'].includes(url.protocol) || /['\\\n\s]/.test(target)) throw fail(`${n}번 원격 주소는 http(s)://로 시작해야 해요`);
       const bad = paths.find(p => !p.startsWith('/') || /[\s'\\]/.test(p));
       if (bad) throw fail(`${n}번 경로는 /로 시작하고 공백·따옴표가 없어야 해요: ${bad}`);
-      out.remote = { target, paths: [...new Set(paths)] };
+      for (const p of paths) owner.set(p, target);
+      if (!byTarget.has(target)) byTarget.set(target, []);
     }
+    for (const [p, t] of owner) byTarget.get(t).push(p);
+    const remotes = [...byTarget].filter(([, paths]) => paths.length).map(([target, paths]) => ({ target, paths }));
+    if (remotes.length) out.remotes = remotes;
     return out;
   });
 }
 export function routesSource(routes){
   const lines = ['const ROUTES = ['];
   for (const r of routes){
-    if (!r.remote){ lines.push(`  { base: '${r.base}', port: ${r.port} },`); continue; }
-    lines.push('  {', `    base: '${r.base}',`, `    port: ${r.port},`, '    remote: {', `      target: '${r.remote.target}',`, '      paths: [',
-      ...r.remote.paths.map(p => `        '${p}',`), '      ],', '    },', '  },');
+    const ms = r.remotes || [];
+    if (!ms.length){ lines.push(`  { base: '${r.base}', port: ${r.port} },`); continue; }
+    // 원격 서버가 하나면 예전 꼴(remote: {…}) 그대로 — 예전 domain-proxy.js도 읽는다. 둘 이상이면 배열로
+    const one = (m, pad) => [`${pad}target: '${m.target}',`, `${pad}paths: [`, ...m.paths.map(p => `${pad}  '${p}',`), `${pad}],`];
+    lines.push('  {', `    base: '${r.base}',`, `    port: ${r.port},`,
+      ...(ms.length === 1 ? ['    remote: {', ...one(ms[0], '      '), '    },'] : ['    remote: [', ...ms.flatMap(m => ['      {', ...one(m, '        '), '      },']), '    ],']), '  },');
   }
   lines.push('];');
   return lines.join('\n');
@@ -119,7 +131,8 @@ export function routesSource(routes){
 // 블록만 바꿔 쓴다: 고치기 전 내용은 .pkm.bak으로, 새 내용은 임시 파일 → 이름 바꾸기
 export function saveRoutes(script, edit){
   const cur = readProxy(script);
-  const routes = normalize(edit(cur.routes.map(r => ({ ...r }))), cur.port);
+  const routes = normalize(edit(cur.routes.map(r => ({ ...r, ...(r.remotes ? { remotes: r.remotes.map(m => ({ target: m.target, paths: [...m.paths] })) } : {}) }))), cur.port);
+  if (!cur.multi && routes.some(r => (r.remotes || []).length > 1)) throw fail('이 domain-proxy.js는 도메인마다 원격 서버를 하나만 받아요. 여러 서버로 넘기려면 remote를 배열로 받는 새 domain-proxy.js로 바꿔 주세요');
   const next = cur.text.slice(0, cur.block.start) + routesSource(routes) + cur.text.slice(cur.block.end);
   try { evalRoutes(routesBlock(next).literal); } catch (e) { throw fail(`저장할 ROUTES를 만들지 못했어요: ${e.message}`); }
   const mode = fs.statSync(script).mode & 0o777;
@@ -159,12 +172,35 @@ export function status(script){
   return { exists, port, pid: pid || null, running: Boolean(pid && ls.includes(pid)), starting: Boolean(pid && !ls.includes(pid)), other, log_tail: tail(log) };
 }
 
-async function start(script){
-  const st = status(script);
+// 끝난 결과를 카드 한 줄로 — 화면은 verdict.title을 그 자리에 보인다
+const told = o => ({ ...o, verdict: { title: o.summary } });
+// 바로 멈춘 까닭을 로그에서 읽어 무엇을 고칠지 한 줄로
+const crashHint = log => /sudo|EACCES/.test(log) ? 'PROXY_PORT가 1024보다 작으면 sudo가 필요해요. domain-proxy.js의 PROXY_PORT를 8080 같은 번호로 바꾸고 다시 눌러 주세요'
+  : /EADDRINUSE|이미 사용 중/.test(log) ? '포트를 다른 프로그램이 먼저 잡았어요. 다시 누르면 그 프로그램을 끌지 물어요'
+  : /ROUTES|PROXY_PORT|올바르지/.test(log) ? 'domain-proxy.js의 ROUTES·PROXY_PORT 값을 고치고 다시 눌러 주세요'
+  : '아래 로그를 보고 domain-proxy.js를 고친 뒤 다시 눌러 주세요';
+
+async function start(script, answer = ''){
+  let st = status(script);
   if (st.running || st.starting) return { ...st, summary: `이미 :${st.port}에서 실행 중이에요` };
   // 터미널에서 띄운 같은 domain-proxy가 이미 듣고 있으면 띄울 것이 없다 — 실패로 멈추지 않고 실행 중으로 본다
   if (st.other && st.other.proxy) return { ...st, running: true, summary: `이미 :${st.port}에서 실행 중이에요(터미널에서 띄운 것 · PID ${st.other.pid})` };
-  if (st.other) throw fail(`:${st.port}을 다른 프로그램(PID ${st.other.pid} ${st.other.command.split(/\s+/)[0]})이 쓰고 있어요`);
+  if (st.other){
+    // 오류로 멈추지 않고 그 자리에서 고를 수 있게 묻는다: 그 프로그램을 끄고 실행하거나, 그만두거나
+    const { pid } = st.other, name = path.basename(st.other.command.split(/\s+/)[0] || '') || '알 수 없는 프로그램';
+    if (answer === 'no') return { ...st, summary: '실행하지 않았어요' };
+    if (answer !== `kill:${pid}`) return { ask: { question: `:${st.port}을 다른 프로그램이 쓰고 있어요`, hint: `${name}(PID ${pid}) · 끄면 그 프로그램의 저장하지 않은 작업은 사라져요`,
+      choices: [{ value: `kill:${pid}`, label: '끄고 실행', confirm: `${name}(PID ${pid})을 종료해요` }, { value: 'no', label: '그만두기' }], inline: true } };
+    if (!listeners(st.port).includes(pid)) st = status(script);   // 묻는 사이 스스로 꺼졌다
+    else {
+      try { process.kill(pid, 'SIGTERM'); } catch (e) { if (e.code !== 'ESRCH') throw fail(`PID ${pid}을 끄지 못했어요(${e.code}). 터미널에서 직접 끈 뒤 다시 눌러 주세요`); }
+      for (let i = 0; i < 30 && listeners(st.port).includes(pid); i++) await sleep(100);
+      if (listeners(st.port).includes(pid)) try { process.kill(pid, 'SIGKILL'); } catch {}
+      for (let i = 0; i < 20 && !(await portFree(st.port)); i++) await sleep(100);
+      st = status(script);
+    }
+    if (st.other) throw fail(`:${st.port}을 아직 다른 프로그램(PID ${st.other.pid})이 쓰고 있어요. 터미널에서 \`lsof -nP -iTCP:${st.port} -sTCP:LISTEN\`으로 확인해 끈 뒤 다시 눌러 주세요`);
+  }
   fs.mkdirSync(stateDir(), { recursive: true });
   const fd = fs.openSync(logFile(), 'w', 0o600);
   let child;
@@ -177,7 +213,7 @@ async function start(script){
   for (const until = Date.now() + 5000; Date.now() < until; await sleep(200)){
     const s = status(script);
     if (s.running) return { ...s, summary: `:${s.port}에서 실행 중` };
-    if (!s.pid) throw fail(`domain-proxy가 바로 멈췄어요.\n${s.log_tail}`);
+    if (!s.pid) throw fail(`domain-proxy가 바로 멈췄어요 — ${crashHint(s.log_tail)}\n${s.log_tail}`);
   }
   return { ...status(script), summary: `띄웠어요(아직 :${st.port}을 열지 않았어요)` };
 }
@@ -201,9 +237,17 @@ function apply(script){
   let out = '', ok = true;
   try { out = execFileSync(process.execPath, [script, 'apply'], { cwd: path.dirname(script), encoding: 'utf8', timeout: 120000, maxBuffer: 1 << 20, stdio: ['ignore', 'pipe', 'pipe'] }); }
   catch (e) { ok = false; out = `${e.stdout || ''}${e.stderr || ''}${e.killed ? '\n2분 안에 끝나지 않아 멈췄어요' : ''}`; }
-  if (!ok) throw fail(`fedev 등록에 실패했어요.\n${tail(out, 12)}`);
-  return { summary: 'fedev에 등록했어요', log_tail: tail(out, 12) };
+  if (!ok){
+    const why = /2분 안에/.test(out) ? '2분 안에 끝나지 않았어요. VPN·네트워크 연결을 확인하고 다시 눌러 주세요'
+      : /IP를 감지/.test(out) ? '이 컴퓨터의 IP를 찾지 못했어요. VPN·네트워크 연결을 확인하고 다시 눌러 주세요'
+      : `${tail(out, 1) || '까닭을 알 수 없어요'} · 고친 뒤 다시 눌러 주세요`;
+    throw fail(`fedev 등록에 실패했어요 — ${why}\n${tail(out, 12)}`);
+  }
+  // domain-proxy.js가 고른 내 IP(VPN 우선)는 `recordData=http://<IP>:<포트>` 줄에 찍힌다
+  const ip = (plain(out).match(/recordData=https?:\/\/([0-9.]+)(?::\d+)?/) || [])[1] || '';
+  return { ip, summary: ip ? `현재 IP ${ip}로 fedev에 등록했어요` : 'fedev에 등록했어요', log_tail: tail(out, 12) };
 }
+
 
 // 새 도메인에 권할 포트: 이름이 닮은 프로젝트가 지난번에 쓴 포트 → 8081부터 ROUTES·프록시·다른 프로그램이 안 쓰는 포트
 async function suggest(base, routes, avoid){
@@ -220,6 +264,23 @@ const reload = async (script, summary) => {
   return summary;
 };
 
+// 원격으로 넘기는 경로를 한 줄씩: [{ base, path, target }]
+export const forwards = routes => routes.flatMap(r => (r.remotes || []).flatMap(m => m.paths.map(p => ({ base: r.base, path: p, target: m.target }))));
+// "<fedev 주소> <넘길 주소>" 한 줄 → { base, path, target }. 넘길 주소에 같은 경로가 붙어 있으면 떼고 서버 주소만 남긴다
+export function parseForward(text){
+  const parts = String(text || '').trim().split(/\s*(?:→|->|=>)\s*|\s+/).filter(Boolean);
+  if (parts.length !== 2) throw fail('주소 두 개를 한 칸 띄워 적어 주세요. 예: map-hash.fedev.kakao.com/api/v1/vector https://map.devel.kakao.com');
+  const url = t => { try { return new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`); } catch { return null; } };
+  const from = url(parts[0]), to = url(parts[1]);
+  if (!from || !BASE_RE.test(from.hostname)) throw fail(`앞 주소는 fedev 도메인이어야 해요: ${parts[0].slice(0, 80)}`);
+  const path = from.pathname.replace(/\/+$/, '');
+  if (!path) throw fail('넘길 경로가 없어요. 도메인 뒤에 /api/… 처럼 경로를 붙여 주세요(도메인 전체를 넘기지는 않아요)');
+  if (!to || !/^https?:\/\//i.test(parts[1])) throw fail(`뒤 주소는 http(s)://로 시작해야 해요: ${parts[1].slice(0, 80)}`);
+  const tp = to.pathname.replace(/\/+$/, '');
+  if (tp && tp !== path) throw fail(`넘길 주소의 경로(${tp})가 앞 경로(${path})와 달라요. 경로는 그대로 두고 서버만 바꿔서 넘겨요. 뒤 주소는 서버 주소만 적어 주세요`);
+  return { base: from.hostname.toLowerCase(), path, target: to.origin };
+}
+
 export function feedItem(script){
   const st = status(script);
   let r = null, err = '';
@@ -229,7 +290,9 @@ export function feedItem(script){
     id: 'domain-proxy', title: 'domain-proxy',
     meta: [state, r ? `도메인 ${r.routes.length}개` : err, short(script)].filter(Boolean),
     tags: st.running || (st.other && st.other.proxy) ? ['실행 중'] : [],
-    detail: st.log_tail && !st.running ? [{ kind: 'log', text: st.log_tail }] : [],
+    // 지금 상태에서 할 수 있는 것만 버튼으로: 실행 중(터미널에서 띄운 것 포함)이면 중지, 아니면 실행
+    starts: [st.running || st.starting || (st.other && st.other.proxy) ? '중지' : '실행', '현재 IP로 fedev 등록', ...(r ? ['경로 넘기기'] : [])],
+    detail: [...(r ? forwards(r.routes).map(f => ({ text: `${f.base}${f.path} → ${f.target}` })) : []), ...(st.log_tail && !st.running ? [{ kind: 'log', text: st.log_tail }] : [])],
     version: st.running ? `run-${st.pid}` : 'stop',
     vars: { script }
   };
@@ -240,7 +303,7 @@ export function routeItems(script){
     const p = projectFor(x, list);
     const link = p ? `${p.name}${p.port === x.port ? (p.running ? ' · 실행 중' : ' · 멈춤') : ` · 지난번 포트 ${p.port || '-'}`}` : '이 포트로 띄운 프로젝트 없음';
     return { id: x.base, title: x.base, url: `https://${x.base}/`,
-      meta: [`→ :${x.port}`, link, x.remote && `원격 ${x.remote.paths.length}개 경로 → ${x.remote.target}`].filter(Boolean),
+      meta: [`→ :${x.port}`, link, ...(x.remotes || []).map(m => `원격 ${m.paths.length}개 경로 → ${m.target}`)].filter(Boolean),
       tags: p && p.running && p.port === x.port ? ['실행 중'] : [],
       vars: { script, base: x.base, port: String(x.port) } };
   });
@@ -258,16 +321,16 @@ async function main(){
     if (cmd === 'routes') done(fs.existsSync(script) ? { items: routeItems(script) } : { items: [] });
     if (!fs.existsSync(script)) throw fail(`domain-proxy.js가 없어요: ${short(script)}`);
     if (cmd === 'status') done({ ...status(script), summary: feedItem(script).meta[0] });
-    if (cmd === 'run') done(await start(script));
-    if (cmd === 'stop') done(await stop(script));
-    if (cmd === 'apply') done(apply(script));
+    if (cmd === 'run'){ const o = await start(script, answer); done(o.ask ? o : told(o)); }
+    if (cmd === 'stop') done(told(await stop(script)));
+    if (cmd === 'apply') done(told(apply(script)));
 
     if (cmd === 'add'){
       const { routes } = readProxy(script), taken = new Set(routes.map(r => baseKey(r.base)));
       if (!answer){
         // 띄운 적 있는데 도메인이 없는 프로젝트를 먼저 권한다
         const names = [...new Set(projects().map(p => p.name.toLowerCase().replace(/[^a-z0-9-]/g, '')).filter(n => n && !taken.has(nameKey(n))))].slice(0, 8);
-        done({ ask: { question: '어떤 도메인을 더할까요?', hint: '<이름>-hash.fedev.kakao.com 꼴로 적어요. 더한 뒤 [fedev 등록]을 눌러야 열려요',
+        done({ ask: { question: '어떤 도메인을 더할까요?', hint: '<이름>-hash.fedev.kakao.com 꼴로 적어요. 더한 뒤 [현재 IP로 fedev 등록]을 눌러야 열려요',
           choices: names.map(n => ({ value: `${n}-hash.fedev.kakao.com`, label: `${n}-hash.fedev.kakao.com`, hint: '띄운 적 있는 프로젝트' })), free: true, placeholder: 'place-hash.fedev.kakao.com' } });
       }
       const base = answer.toLowerCase();
@@ -294,7 +357,7 @@ async function main(){
       if (clash) await ask(`${port}번은 ${clash.base}이(가) 쓰고 있어요`);
       if (cur && cur.port === port) done({ base, port, summary: `${base} → :${port} 그대로예요` });
       saveRoutes(script, list => cur ? list.map(r => r.base === base ? { ...r, port } : r) : [...list, { base, port }]);
-      done({ base, port, summary: await reload(script, cur ? `${base} → :${port}로 바꿨어요` : `${base} → :${port}를 더했어요 · [fedev 등록]을 눌러야 열려요`) });
+      done({ base, port, summary: await reload(script, cur ? `${base} → :${port}로 바꿨어요` : `${base} → :${port}를 더했어요 · [현재 IP로 fedev 등록]을 눌러야 열려요`) });
     }
 
     if (cmd === 'remove'){
@@ -306,7 +369,25 @@ async function main(){
       saveRoutes(script, list => list.filter(r => r.base !== base));
       done({ summary: await reload(script, `${base}을(를) 지웠어요`) });
     }
-    throw fail('명령은 list, routes, status, apply, run, stop, add, set, remove예요');
+    if (cmd === 'forward'){
+      const cur = readProxy(script), list = forwards(cur.routes);
+      const ask = hint => done({ ask: { question: '어느 경로를 어느 서버로 넘길까요?', hint,
+        choices: list.map(f => ({ value: `rm:${f.base}${f.path}`, label: `그만 넘기기: ${f.base}${f.path}`, hint: `지금 ${f.target}로 넘겨요` })), free: true,
+        placeholder: 'map-hash.fedev.kakao.com/api/v1/vector https://map.devel.kakao.com' } });
+      if (!answer) ask('fedev 주소와 넘길 서버 주소를 한 칸 띄워 적어요. 그 경로로 시작하는 요청만 넘기고, 나머지는 로컬 포트로 가요');
+      if (answer.startsWith('rm:')){
+        const hit = list.find(f => `${f.base}${f.path}` === answer.slice(3));
+        if (!hit) done({ summary: '이미 넘기지 않는 경로예요' });
+        saveRoutes(script, rs => rs.map(r => r.base !== hit.base ? r : { ...r, remotes: (r.remotes || []).map(m => ({ ...m, paths: m.paths.filter(p => p !== hit.path) })) }));
+        done(told({ summary: await reload(script, `${hit.base}${hit.path}을(를) 이제 넘기지 않아요`) }));
+      }
+      let f; try { f = parseForward(answer); } catch (e) { if (!e.user) throw e; ask(e.message); }
+      if (!cur.routes.some(r => r.base === f.base)) ask(`${f.base}은(는) ROUTES에 없는 도메인이에요. 있는 도메인: ${cur.routes.map(r => r.base).join(', ')}`);
+      if (list.some(x => x.base === f.base && x.path === f.path && x.target === f.target)) done(told({ summary: `${f.base}${f.path} → ${f.target} 그대로예요` }));
+      saveRoutes(script, rs => rs.map(r => r.base !== f.base ? r : { ...r, remotes: [...(r.remotes || []), { target: f.target, paths: [f.path] }] }));
+      done(told({ ...f, summary: await reload(script, `${f.base}${f.path} → ${f.target}로 넘겨요`) }));
+    }
+    throw fail('명령은 list, routes, status, apply, run, stop, add, set, remove, forward예요');
   } catch (e) {
     done({ error: e.user ? e.message : `domain-proxy 작업에 실패했어요: ${e.message}` }, 1);
   }

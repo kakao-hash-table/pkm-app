@@ -265,6 +265,8 @@
         if (d.controls && d.controls !== 'project') err(`${where}: controls는 project만 써요`);
         if (d.controls && d.view !== 'inline') err(`${where}: controls는 view: inline과 함께 써요`);
         if (d.inputs && startsOf(d.inputs).some(k => !KEY_RE.test(k))) err(`${where}: inputs는 변수 이름을 쉼표로 나눠요`);
+        if (d.more && (d.more !== 'error' || d.view !== 'inline')) err(`${where}: more는 error만, view: inline과 함께 써요`);
+        if (d.refresh && (d.refresh !== 'after' || !d.start)) err(`${where}: refresh는 after만, start가 있는 목록에 써요`);
         if (d.dismiss && d.dismiss !== 'yes') err(`${where}: dismiss는 yes만 써요`);
         if (d.dismiss && d.start) err(`${where}: dismiss는 start가 없는 목록에만 써요`);
         if (d.notify && !['yes', 'no', 'push'].includes(d.notify)) err(`${where}: notify는 yes·no·push 중 하나`);

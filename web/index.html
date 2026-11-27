@@ -5021,8 +5021,15 @@ function plInlineFeed(id, x, f){
     const startBtn = (text, cls = 'btn-tonal') => plIsRunner() || plRunner() ? `<button class="btn ${cls} btn-sm" type="button" data-pl="start" data-id="${id}" data-feed="${esc(f.name)}" data-item="${esc(it.id)}" data-label="${esc(it.title)}" aria-label="${esc(it.title)} ${esc(text)}" ${PL.sent[`item:${it.id}`] ? 'disabled' : ''}>${esc(text)}</button>` : '';
     // 워크플로우가 여럿이면(start: 최신화, 받기, 띄우기 …) 워크플로우마다 버튼 — 첫 번째만 강조. 도는 중인 워크플로우 버튼은 잠근다
     const live = w => runs.some(z => z.item.id === it.id && z.workflow === w && ['queued', 'running', 'waiting', 'input'].includes(z.status));
+    // 항목이 starts를 내면 그 워크플로우만 버튼으로(목록 start 순서대로) — 상태에 따라 실행 또는 중지만 보일 때
+    const shown = f.starts && Array.isArray(it.starts) ? f.starts.filter(w => it.starts.includes(w)) : f.starts;
     const multi = f.starts && f.starts.length > 1 && !gone && (plIsRunner() || plRunner())
-      ? f.starts.map((w, i) => `<button class="btn ${i ? 'btn-text' : 'btn-tonal'} btn-sm" type="button" data-pl="start" data-id="${id}" data-feed="${esc(f.name)}" data-item="${esc(it.id)}" data-wf="${esc(w)}" data-title="${esc(it.title)}" aria-label="${esc(it.title)} ${esc(w)}" ${live(w) || PL.sent[`item:${it.id}`] ? 'disabled' : ''}>${esc(i ? w : f.start_label || w)}${live(w) ? ' 중' : ''}</button>`).join('') : '';
+      ? shown.map((w, i) => {
+        // 내 답을 기다리며 멈춘 워크플로우는 잠그지 않고 답하는 화면으로 보낸다 — 다른 워크플로우를 나중에 돌리면 카드 상태가 그쪽으로 바뀌어 [답하러 가기]가 사라진다
+        const asked = runs.find(z => z.item.id === it.id && z.workflow === w && z.status === 'input');
+        if (asked) return `<a class="btn ${i ? 'btn-text' : 'btn-tonal'} btn-sm" href="#/plugins/${id}/run/${asked.id}" aria-label="${esc(it.title)} ${esc(w)} 이어서 답하기">${esc(i ? w : f.start_label || w)} 이어서</a>`;
+        return `<button class="btn ${i ? 'btn-text' : 'btn-tonal'} btn-sm" type="button" data-pl="start" data-id="${id}" data-feed="${esc(f.name)}" data-item="${esc(it.id)}" data-wf="${esc(w)}" data-title="${esc(it.title)}" aria-label="${esc(it.title)} ${esc(w)}" ${live(w) || PL.sent[`item:${it.id}`] ? 'disabled' : ''}>${esc(i ? w : f.start_label || w)}${live(w) ? ' 중' : ''}</button>`;
+      }).join('') : '';
     let tone = '', head = '', body = '', acts = '';
     const s = r && plStepNow(r), vd = r && plVerdictOf(r);
     if (r && ['done', 'stopped', 'canceled'].includes(r.status)) delete PL.picked[r.id];
@@ -5045,7 +5052,8 @@ function plInlineFeed(id, x, f){
     else if (r.status === 'stopped'){ tone = 'bad'; head = s.unsure ? `${esc(s.name)} — 됐는지 확인하지 못했어요` : `${esc(s.name)}에서 멈췄어요`; body = `<span>${esc(String(s.error || '').split('\n')[0])}</span>`;
       acts = plIsRunner() || plRunner() ? `<button class="btn btn-primary btn-sm" type="button" data-pl="restart" data-id="${id}" data-run="${r.id}" data-step="${esc(r.steps[0].key)}">처음부터 다시</button>${plUnfilled(s) ? `<button class="btn btn-ghost btn-sm" type="button" data-pl="lenient" data-id="${id}" data-run="${r.id}" data-step="${esc(s.key)}">빈 값은 두고 이어 하기</button>` : ''}` : ''; acts += multi; }
     else if (r.status === 'done'){ tone = 'done'; head = `끝 · ${plTime(r.finished || r.updated)}`; acts = multi; }
-    const more = r && !stale ? `<a class="btn btn-text btn-sm" href="#/plugins/${id}/run/${r.id}">자세히</a>` : '';
+    // more: error 목록은 멈췄거나 판정이 나쁠 때만 [자세히] — 한 번에 끝나는 버튼(실행·중지)에 들어갈 화면을 두지 않는다
+    const more = r && !stale && (f.more !== 'error' || r.status === 'stopped' || (vd && vd.v.tone === 'bad')) ? `<a class="btn btn-text btn-sm" href="#/plugins/${id}/run/${r.id}">자세히</a>` : '';
     const state = head || body ? `<div class="pl-state ${tone ? `pl-${tone}` : ''}" ${tone === 'wait' ? 'role="status"' : ''}>${head ? `<b>${head}</b>` : ''}${body}</div>` : '';
     const ft = plFindText(it);
     return `<li class="pl-irow${gone ? ' pl-gone' : ''}" ${f.search ? `data-find="${esc(ft)}" ${plFindHit(PLF[`${id}:${f.name}`], ft) ? '' : 'hidden'}` : ''}>
