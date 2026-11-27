@@ -54,7 +54,8 @@ const server = http.createServer((req, res) => {
     if (p === '/v1/orderbook') return send(200, [{ market: u.searchParams.get('markets'), orderbook_units: [{ ask_price: M.ask, bid_price: M.bid, ask_size: 1, bid_size: 1 }] }]);
     if (p === '/v1/candles/minutes/60'){
       const to = u.searchParams.get('to') ? Date.parse(u.searchParams.get('to')) / 1000 : Infinity;
-      return send(200, M.bars.filter(b => b.t < to).slice(-Number(u.searchParams.get('count'))).reverse().map(b => ({ candle_date_time_utc: new Date(b.t * 1000).toISOString().slice(0, 19), opening_price: b.o, high_price: b.h, low_price: b.l, trade_price: b.c, candle_acc_trade_volume: 10 })));
+      const rows = M.live && to === Infinity ? [...M.bars, M.live] : M.bars;   // 아직 닫히지 않은 지금 봉(있으면)은 to 없이 받을 때만 맨 앞에
+      return send(200, rows.filter(b => b.t < to).slice(-Number(u.searchParams.get('count'))).reverse().map(b => ({ candle_date_time_utc: new Date(b.t * 1000).toISOString().slice(0, 19), opening_price: b.o, high_price: b.h, low_price: b.l, trade_price: b.c, candle_acc_trade_volume: 10 })));
     }
     const body = raw ? JSON.parse(raw) : null, bad = M.auth ? checkJwt(req, body ? queryOf(body) : q) : 'no_authorization_ip';
     if (bad) return err(401, bad);
@@ -93,7 +94,7 @@ let n = 0;
 function world({ keys = true } = {}){
   const dir = path.join(tmp, `w${++n}`), profile = path.join(dir, '개인');
   fs.mkdirSync(profile, { recursive: true }); fs.writeFileSync(path.join(profile, '_설정.md'), '---\ntype: settings\nformat: 1\n---\n');
-  Object.assign(M, { bars: dip(), ask: 90.1, bid: 89.9, tick: 0, krw: 1000000, coins: {}, orders: new Map(), posts: [], fill: 'full', auth: true });
+  Object.assign(M, { bars: dip(), live: null, ask: 90.1, bid: 89.9, tick: 0, krw: 1000000, coins: {}, orders: new Map(), posts: [], fill: 'full', auth: true });
   const base = { profile, cache: path.join(dir, 'cache'), api, poll: 20, wait: 1, markets: 'KRW-BTC', strategies: 'disparity', 'order-krw': 10000, 'max-positions': 5, slippage: 0.3 };
   const run = (cmd, a = {}) => new Promise(resolve => execFile(process.execPath, [path.join(PLUGIN, 'scripts/quant.mjs'), cmd, ...Object.entries({ ...base, now: nowAt(M.bars), ...a }).map(([k, v]) => `--${k}=${v}`)],
     { encoding: 'utf8', env: { ...process.env, UPBIT_ACCESS_KEY: keys ? KEY : '', UPBIT_SECRET_KEY: keys ? SECRET : '' } }, (e, stdout) => resolve(JSON.parse(stdout.trim().split('\n').pop()))));
@@ -105,7 +106,7 @@ const vars = it => it.vars;
 test('규격 검사를 통과하고, 등록부의 전략은 모두 엔진이 읽는다', async () => {
   const r = await plugins.inspect({ local: PLUGIN });
   assert.equal(r.ok, true, (r.errors || []).join('\n'));
-  assert.deepEqual(r.feeds.map(f => [f.name, f.tab || '']), [['신호', ''], ['감시 중', ''], ['손익', '상태'], ['들고 있는 것', '상태'], ['연결', '상태'], ['거래 내역', '거래 내역'], ['전략', '전략']]);
+  assert.deepEqual(r.feeds.map(f => [f.name, f.tab || '']), [['신호', ''], ['조건 충족 중', ''], ['감시 중', ''], ['손익', '상태'], ['들고 있는 것', '상태'], ['연결', '상태'], ['거래 내역', '거래 내역'], ['전략', '전략']]);
   assert.deepEqual(r.manifest.permissions.secrets, ['UPBIT_ACCESS_KEY', 'UPBIT_SECRET_KEY']);
   assert.ok(STRATEGIES.length >= 2);
   for (const s of STRATEGIES){ assert.ok(E.checkEntry(s), s.id); assert.ok(['pass', 'partial', 'added'].includes(s.verdict)); assert.doesNotMatch(s.id, /[,\s]/, '설정에 쉼표로 나눠 적으니 id에 쉼표·공백이 없다'); }
@@ -201,7 +202,7 @@ test('모의 거래 — 신호 → 사기 → 들고 있는 것 → 매도 신�
   assert.deepEqual(card.detail.map(d => d.kind), ['사고판 것', '요약']); assert.match(card.detail[0].text, /^삼 .*\n팖 .* · \+1,[0-9]{3}원$/);
   const sg = await w.run('strategies');
   assert.equal(sg.items.length, STRATEGIES.length); assert.deepEqual(sg.items.find(i => i.id === 'disparity').tags.slice(0, 1), ['켜짐']);
-  assert.match(sg.items[0].detail[1].text, /앞으로의 수익을 보장하지 않아요/);
+  assert.match(sg.items[0].detail.find(d => d.who === '백테스트').text, /앞으로의 수익을 보장하지 않아요/);
 });
 
 test('실제 거래 — 지정가가 바로 체결되면 그대로 끝난다(주문 본문·서명 확인)', async () => {
@@ -386,12 +387,12 @@ test('더 사기 — 굴릴 금액을 늘리면 모자란 만큼 더 사서 같�
 
   const q = await w.run('buy-more', more);
   assert.equal(q.ask.question, '비트코인을 얼마나 더 살까요?');
-  assert.equal(q.ask.hint, '들어간 돈 10,000원 · 한 칸 20,000원 · 더 넣을 수 있는 돈 29,985원');
+  assert.equal(q.ask.hint, '들어간 돈 10,000원 · 한 칸 19,990원 · 넣을 수 있는 돈 29,985원');
   assert.deepEqual([q.ask.inline, q.ask.free, q.ask.free_type, q.ask.free_label], [true, true, 'number', '금액 확인'], '목록 줄에 적는 칸(숫자 자판)');
   assert.deepEqual(q.ask.choices.map(c => [c.value, c.label]), [['amt:9995', '모자란 만큼 9,995원'], ['keep', '그만두기']]);
   const over = await w.run('buy-more', { ...more, answer: '50000' });
   assert.equal(over.ask.question, q.ask.question, '굴릴 금액을 넘으면 같은 질문을 이유와 함께 다시');
-  assert.match(over.ask.hint, /^굴릴 금액 안에서 더 넣을 수 있는 돈은 29,985원이에요/); assert.equal(over.ask.value, '50000', '적은 값은 칸에 남긴다');
+  assert.match(over.ask.hint, /^굴릴 금액 안에서 넣을 수 있는 돈은 29,985원이에요/); assert.equal(over.ask.value, '50000', '적은 값은 칸에 남긴다');
   assert.match((await w.run('buy-more', { ...more, answer: '3000' })).ask.hint, /5,000원 이상/);
   const typed = await w.run('buy-more', { ...more, answer: '15,000원' });
   assert.equal(typed.ask.question, '비트코인 15,000원어치를 더 살까요?');
@@ -399,9 +400,9 @@ test('더 사기 — 굴릴 금액을 늘리면 모자란 만큼 더 사서 같�
   assert.deepEqual(typed.ask.choices.map(c => c.value), ['buy:15000', 'edit', 'keep']); assert.equal(typed.ask.choices[0].confirm, undefined, '확인 단계가 확인이라 창을 또 띄우지 않는다');
   assert.equal((await w.run('buy-more', { ...more, answer: 'edit' })).ask.question, q.ask.question, '금액 바꾸기 → 처음 질문');
   assert.deepEqual((await w.run('buy-more', { ...more, answer: 'amt:9995' })).ask.choices[0].value, 'buy:9995', '모자란 만큼도 확인을 거친다');
-  assert.match((await w.run('buy-more', { ...more, answer: 'buy:99999' })).ask.hint, /더 넣을 수 있는 돈은/, '확인 뒤에도 금액을 다시 본다');
+  assert.match((await w.run('buy-more', { ...more, answer: 'buy:99999' })).ask.hint, /넣을 수 있는 돈은/, '확인 뒤에도 금액을 다시 본다');
   assert.equal((await w.run('buy-more', { ...more, answer: 'keep' })).verdict.title, '그대로 뒀어요');
-  assert.equal((await w.run('buy-more', { ...more, live: false })).verdict.title, '더 사지 않았어요', "'실제 돈으로 사기'가 꺼져 있으면 실제로 산 것을 더 사지 않는다");
+  assert.equal((await w.run('buy-more', { ...more, live: false })).verdict.title, '사지 않았어요', "'실제 돈으로 사기'가 꺼져 있으면 실제로 산 것을 더 사지 않는다");
   assert.equal(M.posts.length, 1, '확인하기 전에는 주문하지 않는다');
 
   M.ask = 95;   // 값이 올랐다
@@ -422,11 +423,132 @@ test('더 사기 — 굴릴 금액을 늘리면 모자란 만큼 더 사서 같�
   assert.equal((await w.run('buy-more', more)).ask.choices.length, 1, '한 칸을 채웠으면 모자란 만큼은 없다');
 
   M.bars = recover(); M.ask = 101.1; M.bid = 100.9;
-  assert.match((await w.run('buy-more', more)).verdict.text, /보유 상태가 아니에요/, '곧 팔 것은 더 사지 않는다');
+  assert.match((await w.run('buy-more', more)).verdict.text, /판매 조건이 이미 맞아 곧 팔아요/, '곧 팔 것은 더 사지 않는다');
   const sell = (await w.run('signals', cfg)).items[0];
   await w.run('settle', { pid: (await w.run('order', { ...vars(sell), ...cfg })).pid, ...cfg });
   assert.equal(Number(M.posts[2].volume), pos.volume, '합친 수량을 한꺼번에 판다');
   assert.deepEqual(w.ledger().positions, {}); assert.ok(Math.abs(w.ledger().trades[2].pnl - (pos.volume * 100.9 * 0.9995 - pos.cost)) < 1);
+});
+
+test('지금 사기 — 조건이 아니어도 산다. 직접 산 것은 사자마자 팔지 않고, 전략이 보유 신호를 낸 뒤부터 전략대로 판다', async () => {
+  const w = world(), cfg = { live: true, budget: 20000, 'max-positions': 2 }; M.bars = flat(60); M.ask = 100.1; M.bid = 99.9;
+  const v = { mode: 'live', sid: 'disparity', market: 'KRW-BTC', ...cfg };
+  assert.deepEqual((await w.run('watch', cfg)).items[0].vars, { mode: 'live', sid: 'disparity', market: 'KRW-BTC' }, '감시 중 카드에서 바로 살 수 있게');
+  assert.equal((await w.run('watch', cfg)).items[0].starts, undefined, '안 산 것에는 버튼을 그대로');
+  const q = await w.run('buy-now', v);
+  assert.equal(q.ask.question, '비트코인을 얼마나 살까요?'); assert.deepEqual(q.ask.choices.map(c => [c.value, c.label]), [['amt:9995', '한 칸 9,995원'], ['keep', '그만두기']]);
+  assert.match(q.ask.hint, /지금은 전략 조건이 아니에요\. 다음에 판매 조건을 골라요/);
+  // ② 판매 조건 — '전략이 이어받으면'과 등록된 전략의 매도 조건(같은 것은 하나로)
+  const sa = await w.run('buy-now', { ...v, answer: 'amt:9995' });
+  assert.equal(sa.ask.question, '비트코인 9,995원어치 — 언제 팔까요?');
+  const labels = sa.ask.choices.map(c => c.label);
+  assert.equal(labels[0], '전략이 이어받으면(보유 신호 뒤부터 전략대로)'); assert.ok(labels.includes('켈트너 중심선 아래로 내려가면') && labels.includes('20봉 평균 위로 돌아오면') && labels.includes('1일봉 · CCI 0 아래로 내려가면'));
+  assert.equal(new Set(labels).size, labels.length, '같은 조건은 한 번만'); assert.deepEqual(labels.slice(-2), ['금액 바꾸기', '그만두기']);
+  const c = await w.run('buy-now', { ...v, answer: 'sell|9995|auto' });
+  assert.equal(c.ask.question, '비트코인 9,995원어치를 살까요?'); assert.equal(c.ask.choices[0].label, '9,995원 사기'); assert.equal(c.ask.choices[1].label, '판매 조건 바꾸기');
+  assert.match(c.ask.hint, /판매 조건: 전략이 이어받으면\(보유 신호 뒤부터 전략대로\) — 그 전에는 \[지금 팔기\]로 직접 팔아요/);
+  const r = await w.run('buy-now', { ...v, answer: c.ask.choices[0].value });
+  assert.match(r.verdict.title, /^비트코인 9,995원어치를 샀어요$/);
+  const key = 'live|disparity|KRW-BTC', pos = w.ledger().positions[key];
+  assert.equal(pos.manual, true); assert.equal(w.ledger().trades[0].manual, true);
+  assert.equal((await w.run('signals', cfg)).items.length, 0, '전략이 보유 아님이어도 사자마자 팔지 않는다');
+  const held = (await w.run('positions')).items[0];
+  assert.deepEqual(held.tags, ['실제', '직접 삼']); assert.equal(held.detail[0].kind, '직접 산 것');
+  assert.match((await w.run('watch', cfg)).items[0].meta[0], /직접 산 것 — 아래가 되면 그때부터 전략대로 팔아요$/);
+  assert.deepEqual((await w.run('trades')).items[0].tags.slice(0, 2), ['실제', '진행 중']); assert.ok((await w.run('trades')).items[0].tags.includes('직접 삼'));
+  // 한 시간 뒤 떨어져 전략이 보유 신호를 냈다 → 이어받는다(아직 팔지 않는다)
+  M.bars = flat(61); M.bars[60] = { ...M.bars[60], l: 89, c: 90 };
+  assert.equal((await w.run('signals', cfg)).items.filter(i => i.vars.side === 'ask').length, 0);
+  assert.deepEqual((await w.run('positions')).items[0].tags, ['실제'], '이어받은 뒤에는 보통 포지션');
+  // 또 한 시간 뒤 돌아왔다 → 매도 조건 — 이제 전략대로 판다
+  M.bars = [...M.bars, { t: M.bars[60].t + H, o: 90, h: 102, l: 90, c: 101 }];
+  const sell = (await w.run('signals', cfg)).items.find(i => i.vars.side === 'ask');
+  assert.ok(sell, '이어받은 뒤 매도 조건이 오면 판다'); assert.equal(sell.vars.market, 'KRW-BTC');
+  // 들고 있는데 전략이 보유 아님이면(곧 팔 것) 더 사지 않는다
+  assert.match((await w.run('buy-now', v)).verdict.text, /판매 조건이 이미 맞아 곧 팔아요/);
+});
+
+test('지금 사기 — 고른 판매 조건(등록된 전략의 매도 조건)으로 판다. 전략이 보유 아님이어도 그 조건이 오기 전에는 팔지 않는다', async () => {
+  const w = world(), cfg = { live: true, budget: 20000, 'max-positions': 2 }; M.bars = flat(60); M.ask = 100.1; M.bid = 99.9;
+  const v = { mode: 'live', sid: 'disparity', market: 'KRW-BTC', ...cfg };
+  const rule = (await w.run('buy-now', { ...v, answer: 'amt:9995' })).ask.choices.find(c => c.label === '켈트너 중심선 아래로 내려가면');
+  const c = await w.run('buy-now', { ...v, answer: rule.value });
+  assert.match(c.ask.hint, /판매 조건: 켈트너 중심선 아래로 내려가면\n/);
+  await w.run('buy-now', { ...v, answer: c.ask.choices[0].value });
+  const pos = w.ledger().positions['live|disparity|KRW-BTC'];
+  assert.equal(pos.exit.label, '켈트너 중심선 아래로 내려가면'); assert.equal(pos.exit.interval, '1h'); assert.ok(Array.isArray(pos.exit.sell), '조건을 장부에 복사해 둔다');
+  assert.equal((await w.run('signals', cfg)).items.length, 0);
+  const held = (await w.run('positions')).items[0];
+  assert.deepEqual(held.tags, ['실제', '직접 삼']); assert.equal(held.detail[0].kind, '판매 조건');
+  const wt = (await w.run('watch', cfg)).items[0];
+  assert.match(wt.meta[0], /· 직접 고른 판매 조건 — 아래가 되면 팔아요$/); assert.match(wt.meta[1], /^-?[0-9.]+% 내리면 팔아요 \([0-9.]+원 · 켈트너 중심선\)$/);
+  assert.deepEqual(wt.chart.lines.map(l => l.label), ['켈트너 중심선'], '고른 판매 조건을 그래프에 긋는다'); assert.equal(wt.chart.lines[0].values.length, wt.chart.points.length);
+  assert.deepEqual(wt.starts, [], '이미 산 것에는 [지금 사기]를 두지 않는다');
+  // 떨어져 이격도 전략이 보유 신호를 내도(전략으로는 다음에 '20봉 평균 위로' 팔 차례) 고른 조건이 오면 판다 — 종가가 켈트너 중심선 아래로
+  M.bars = flat(61); M.bars[60] = { ...M.bars[60], l: 89, c: 90 };
+  const sell = (await w.run('signals', cfg)).items.find(i => i.vars.side === 'ask');
+  assert.ok(sell); assert.match(sell.detail[0].text, /^판매 조건: 켈트너 중심선 아래로 내려가면$/);
+  await w.run('settle', { pid: (await w.run('order', { ...vars(sell), ...cfg })).pid, ...cfg });
+  assert.deepEqual(w.ledger().positions, {}, '고른 조건대로 팔았다');
+});
+
+test('켈트너 ∨ 이격도 손보기 — 이격도 매수 93, 켈트너 돌파는 BTC 수익률이 기준 이상일 때만(돌파 봉에서 한 번 판정, 미달이면 중심선 이탈 전까지 건너뜀)', async () => {
+  const kd = STRATEGIES.find(s => s.id === 'or:keltner-breakout_period20_mult2.5+disparity'), t = E.tune(kd, { dispBuy: 93, btcMin: 0.7, btcBars: 168 });
+  const [kel, dsp] = t.members;
+  assert.equal(dsp.strategy.buy[0].right, 93); assert.equal(dsp.strategy.sell[0].right, 100, '매도 100은 그대로'); assert.equal(dsp.gate, undefined, '이격도 매수에는 BTC 조건 없음');
+  assert.equal(kel.gate.bars, 168); assert.ok(Math.abs(kel.gate.min - 0.007) < 1e-12); assert.equal(kd.members[1].strategy.buy[0].right, 95, '원래 전략은 그대로');
+  assert.match(t.name, /이격도 93 매수/); assert.match(t.name, /BTC 168봉 \+0\.7% 이상/);
+  // 돌파 → 중심선 위에서 머묾 → 중심선 아래 → 다시 돌파
+  const b = flat(80), up = (i, c) => { b[i] = { ...b[i], o: b[i - 1].c, h: c + 0.5, l: Math.min(b[i - 1].c, c) - 0.5, c }; };
+  up(60, 106); up(61, 105.5); up(62, 105); up(63, 96); up(64, 96); for (let i = 65; i < 80; i++) up(i, 96 + (i - 64) * 0.2); up(79, 115);
+  const raw = E.holdOf(b, { ...kd, members: [kd.members[0], { ...kd.members[1], strategy: { ...kd.members[1].strategy, buy: [{ ...kd.members[1].strategy.buy[0], right: 1 }] } }] }).hold;
+  assert.ok(raw[60] && raw[61] && !raw[63], '켈트너만 보면 60봉에 사서 63봉에 판다');
+  const calls = [], gated = { ...t, members: [{ ...kel, gate: { ...kel.gate, check: tt => { calls.push(tt); return tt === b[60].t ? { ok: false, ret: 0.003 } : { ok: true, ret: 0.02 }; } } }, { ...dsp, strategy: { ...dsp.strategy, buy: [{ ...dsp.strategy.buy[0], right: 1 }] } }] };
+  const h = E.holdOf(b, gated);
+  assert.ok(!h.hold[60] && !h.hold[61] && !h.hold[62], '첫 돌파는 BTC 미달 — 그 구간을 통째로 건너뛴다'); assert.deepEqual(h.skipped, [{ t: b[60].t, ret: 0.003 }]);
+  assert.ok(h.hold[79], '중심선 아래로 내려간 뒤 새 돌파는 다시 확인해서 산다'); assert.deepEqual(calls, [b[60].t, b[79].t], '판정은 돌파 봉에서만');
+  assert.equal(E.desired(b.slice(0, 61), gated).skip.ret, 0.003); assert.equal(E.desired(b.slice(0, 61), gated).hold, false);
+  assert.equal(E.holdOf(b, { ...t, members: [{ ...kel }, gated.members[1]] }).hold[79], 0, '판정할 수 없으면(BTC 없음) 사지 않는다');
+  assert.equal(E.btcRet([{ t: 1, c: 100 }, { t: 2, c: 101 }], 2, 1).toFixed(4), '0.0100'); assert.equal(E.btcRet([{ t: 1, c: 100 }], 1, 168), null);
+});
+
+test('켈트너 ∨ 이격도 손보기(실행) — BTC 미달 돌파는 건너뛰고 기록, 판정은 장부에 적어 다시 계산하지 않는다, 이전 포지션은 원래 규칙', async () => {
+  const kd = 'or:keltner-breakout_period20_mult2.5+disparity', base = { live: true, strategies: kd, markets: 'KRW-BTC' };
+  const w = world(); M.bars = flat(200); M.bars[199] = { ...M.bars[199], h: 106.5, c: 106 }; M.ask = 106.1; M.bid = 105.9;   // 가짜 서버는 BTC도 같은 봉 — 168봉 수익률 +6%
+  let sig = await w.run('signals', { ...base, 'btc-min': 10 });
+  assert.equal(sig.items.length, 0, '+6%는 기준 +10%에 못 미친다');
+  const sk = w.ledger().skipped.at(-1);
+  assert.match(sk.reason, /켈트너 상단 돌파를 건너뛰었어요 — BTC 168봉 수익률 \+6\.00% \(기준 \+10% 이상\)$/); assert.equal(sk.market, 'KRW-BTC');
+  assert.deepEqual(w.ledger().gates[`KRW-BTC|${M.bars[199].t}`].ok, false, '판정을 장부에 적어 둔다');
+  assert.equal((await w.run('signals', { ...base, 'btc-min': 10 })).items.length, 0); assert.equal(w.ledger().skipped.length, 1, '봉마다 한 번만 기록');
+  assert.equal((await w.run('signals', { ...base, 'btc-min': 1 })).items.length, 0, '한 번 내린 판정은 기준을 바꿔도 다시 계산하지 않는다');
+  assert.ok((await w.run('watch', { ...base, 'btc-min': 10 })).items[0].meta.includes('켈트너: 이번 돌파는 BTC 조건으로 건너뛰었어요 — 중심선 아래로 내려간 뒤 새 돌파부터 다시 봐요'));
+  const w2 = world(); M.bars = flat(200); M.bars[199] = { ...M.bars[199], h: 106.5, c: 106 }; M.ask = 106.1; M.bid = 105.9;
+  sig = await w2.run('signals', base);
+  assert.equal(sig.items.length, 1, '+6% ≥ +0.7% — 산다'); assert.match(sig.items[0].detail[0].text, /켈트너/);
+  assert.match((await w2.run('watch', base)).items[0].meta[1], /^조건: 켈트너 .*BTC 168봉 \+0\.7% 이상/);
+  await w2.run('settle', { pid: (await w2.run('order', { ...vars(sig.items[0]), ...base })).pid, ...base });
+  const key = `live|${kd}|KRW-BTC`;
+  assert.equal(w2.ledger().positions[key].rules, 2, '새 규칙으로 산 것');
+  // 이전부터 들고 있던 것(rules 없음)은 원래 규칙 — 판정 기억이 없어도 BTC 조건으로 팔지 않는다
+  const file = fs.readdirSync(tmp).map(d => path.join(tmp, d, '개인/_플러그인/.data/upbit-quant/ledger.json')).filter(f => fs.existsSync(f)).find(f => JSON.parse(fs.readFileSync(f, 'utf8')).positions[key]);
+  const db = JSON.parse(fs.readFileSync(file, 'utf8')); delete db.positions[key].rules; db.gates = {}; fs.writeFileSync(file, JSON.stringify(db));
+  assert.equal((await w2.run('signals', { ...base, 'btc-min': 50 })).items.filter(i => i.vars.side === 'ask').length, 0, '이전 포지션은 원래 규칙(BTC 조건 없음)으로 판다');
+});
+
+test('조건 충족 중 — 봉이 닫히기 전에 지금 값으로 닫히면 매수 신호가 나는 코인을 미리 알린다(봉마다 한 번)', async () => {
+  const bars = flat(60), entry = STRATEGIES.find(s => s.id === 'disparity'), live = { t: bars[59].t + H, o: 100, h: 100, l: 89, c: 90 };
+  assert.deepEqual([E.earlyOf(bars, live, entry).buy, E.earlyOf(bars, { ...live, l: 99, c: 99 }, entry).buy, E.earlyOf(bars, null, entry).buy], [true, false, false]);
+  assert.equal(E.adoptedSince(bars, entry, bars[59].t + H + 60), false); assert.equal(E.adoptedSince(dip(), entry, dip()[59].t + H + 60), true, '산 때 이미 보유 구간이면 바로 이어받는다');
+  const w = world({ keys: false }); M.bars = flat(60); M.live = { t: M.bars[59].t + H, o: 100, h: 100, l: 89, c: 90 };
+  let r = await w.run('early', { now: new Date((M.live.t + 30 * 60) * 1000).toISOString() });
+  assert.equal(r.items.length, 1); assert.equal(r.items[0].title, '비트코인 · 지금 값이면 사요');
+  assert.equal(r.items[0].id, `e|paper|disparity|KRW-BTC|${M.live.t}`, '항목 id에 봉 — 봉마다 한 번만 알린다');
+  assert.match(r.items[0].meta[0], /^지금 90\.00원 · 1시간봉 [0-9:]+에 닫힐 때도 이 값이면 사요$/); assert.deepEqual(r.items[0].vars, { mode: 'paper', sid: 'disparity', market: 'KRW-BTC' });
+  M.live = { ...M.live, l: 99, c: 99 };
+  assert.equal((await w.run('early', { now: new Date((M.live.t + 35 * 60) * 1000).toISOString() })).items.length, 0, '값이 돌아오면 빠진다');
+  M.live = null;
+  assert.equal((await w.run('early')).items.length, 0, '지금 봉에 거래가 없으면 보지 않는다');
 });
 
 test('굴릴 금액(복리) — (굴릴 금액 + 판 손익) ÷ 칸 수만큼 사고, 수수료까지 합쳐 그 돈을 넘지 않는다. 이익이 나면 다음에 더 많이 산다', async () => {
@@ -488,14 +610,18 @@ test('감시 중 — 코인마다 지금 값과 남은 조건(얼마 더 오르�
   assert.deepEqual(rsi.wait[0].conds.map(x => [x.kind, x.name]), [['level', '50봉 평균'], ['value', 'RSI(2)']]); assert.equal(rsi.wait[0].logic, 'all');
   // 목록: 기다리는 중 → 신호 → 사지 않고 지나감 → 들고 있음
   const wf = world({ keys: false }); M.bars = flat(60); M.ask = 100.1; M.bid = 99.9;
-  const A = { strategies: kd.id };   // 켈트너 ∨ 이격도
+  const A = { strategies: kd.id, 'disp-buy': 95 };   // 켈트너 ∨ 이격도(이격도 매수 기준을 설정으로 95 — 원래 값)
   let r = await wf.run('watch', A);
   assert.equal(r.items.length, 1); assert.equal(r.items[0].title, '비트코인 · 매수 신호를 기다려요');
   assert.equal(r.items[0].meta[0], '지금 100원 · 아래 중 하나가 되면 사요');
   assert.match(r.items[0].meta[1], /^① \+[0-9.]+% 오르면 사요 \([0-9.]+원 · 켈트너 상단\)$/); assert.equal(r.items[0].meta[2], '② -5.0% 내리면 사요 (95.00원 · 20봉 평균의 95%)');
   assert.equal(r.items[0].chart.zero, false); assert.equal(r.items[0].chart.points.length, 60); assert.deepEqual(r.items[0].chart.lines.map(l => l.label), ['① 켈트너 상단', '② 20봉 평균의 95%']);
   assert.equal(r.items[0].chart.lines[1].values.length, 60); assert.equal(r.items[0].chart.points.at(-1).v, 100);
-  assert.match(r.note, /^1시간봉 .* 마감 기준 · 다음 봉은 [0-9:]+에 닫히고, 닫힌 뒤 5분 안에 확인해요$/);
+  assert.match(r.note, /^지금 값은 실시간 · 조건은 1시간봉이 닫힐 때 값으로 봐요\(마지막 .*\) · 다음 봉은 [0-9:]+에 닫히고, 닫힌 뒤 5분 안에 확인해요$/);
+  M.ask = 104.1; M.bid = 103.9;   // 봉이 닫힌 뒤 값이 올랐다 — 지금 값과 남은 거리는 실시간 시세로
+  r = await wf.run('watch', A);
+  assert.equal(r.items[0].meta[0], '지금 104원 · 아래 중 하나가 되면 사요'); assert.match(r.items[0].meta[2], /^② -8\.7% 내리면 사요 \(95\.00원/);
+  assert.equal(r.items[0].chart.points.at(-1).v, 100, '그래프는 닫힌 봉 종가'); M.ask = 100.1; M.bid = 99.9;
   const w = world({ keys: false });   // 마지막 봉에서 떨어졌다(새 봉 캐시)
   r = await w.run('watch', A);
   assert.equal(r.items[0].title, '비트코인 · 방금 매수 신호가 났어요'); assert.match(r.items[0].meta[1], /^조건: .*이격도/);
@@ -506,7 +632,7 @@ test('감시 중 — 코인마다 지금 값과 남은 조건(얼마 더 오르�
   const sig = await w.run('signals', A);
   await w.run('settle', { pid: (await w.run('order', { ...vars(sig.items[0]), ...A })).pid });
   r = await w.run('watch', A);
-  assert.match(r.items[0].title, /^비트코인 · 들고 있어요 -0\.[0-9]+%$/); assert.match(r.items[0].meta[0], /평단 90\.1원 · 아래가 되면 팔아요$/);
+  assert.match(r.items[0].title, /^비트코인 · 들고 있어요 -0\.[0-9]+%$/); assert.match(r.items[0].meta[0], /평단 90\.1원 · 아래가 되면 팔아요$/); assert.equal(r.items[0].tone, 'down');
   assert.match(r.items[0].meta[1], /^\+[0-9.]+% 오르면 팔아요 \(.*20봉 평균\)$/); assert.deepEqual(r.items[0].chart.lines.map(l => l.label), ['20봉 평균']);
   // 슬리피지로 건너뛴 신호는 그 이유를 보인다
   const w2 = world(); M.ask = 91;

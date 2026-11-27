@@ -212,6 +212,8 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
     const wf = Object.fromEntries((await fs.promises.readdir(path.join(x.path, 'workflows')).catch(() => [])).filter(f => f.endsWith('.md')).map(f => [f, fs.readFileSync(path.join(x.path, 'workflows', f), 'utf8')]));
     // 체크인이 부르는 프롬프트는 이름 그대로(prompts/…md) 넘겨야 검사기가 찾는다
     const named = async dir => (await fs.promises.readdir(path.join(x.path, dir)).catch(() => [])).filter(f => f.endsWith('.md')).map(f => { const t = fs.readFileSync(path.join(x.path, dir, f), 'utf8'); return { path: `${dir}/${f}`, size: t.length, text: t }; });
+    // 홀덤 테이블은 문서가 이름 그대로(tables/전략.json) 전략 표를 가리킨다
+    const tableFiles = async () => (await fs.promises.readdir(path.join(x.path, 'tables')).catch(() => [])).filter(f => /\.(md|json)$/.test(f)).map(f => { const t = fs.readFileSync(path.join(x.path, 'tables', f), 'utf8'); return { path: `tables/${f}`, size: t.length, text: t }; });
     const docs = async dir => Object.values(Object.fromEntries((await fs.promises.readdir(path.join(x.path, dir)).catch(() => [])).filter(f => f.endsWith('.md')).map(f => [f, fs.readFileSync(path.join(x.path, dir, f), 'utf8')])));
     const workflows = Object.values(wf).flatMap(t => P.parseWorkflows(t));
     const feeds = Object.values(files).flatMap(t => P.parseFeeds(t)).map(d => { const starts = P.startsOf(d.start);
@@ -221,10 +223,11 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
       ...(await docs('searches')).map((t, i) => ({ path: `searches/${i}.md`, size: t.length, text: t })), ...(await docs('editors')).map((t, i) => ({ path: `editors/${i}.md`, size: t.length, text: t })),
       ...(await docs('links')).map((t, i) => ({ path: `links/${i}.md`, size: t.length, text: t })),
       ...(await docs('ranges')).map((t, i) => ({ path: `ranges/${i}.md`, size: t.length, text: t })),
+      ...(await tableFiles()),
       ...(await docs('checkins')).map((t, i) => ({ path: `checkins/${i}.md`, size: t.length, text: t })),
       ...(await named('prompts')),
       ...x.manifest.permissions.bundled.map(b => ({ path: b, size: 0, text: '' }))]);
-    return { ...x, feeds, workflows, searches: v.searches || [], editors: v.editors || [], checkins: v.checkins || [], links: v.links || [], ranges: v.ranges || [] };
+    return { ...x, feeds, workflows, searches: v.searches || [], editors: v.editors || [], checkins: v.checkins || [], links: v.links || [], ranges: v.ranges || [], tables: v.tables || [] };
   }
   function settingsFor(x, conf){
     const v = conf.settings || {};
@@ -291,8 +294,8 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
       meta: strs(it.meta, 6), tags: strs(it.tags, 4, 30), at: it.at ? String(it.at) : null, version: it.version != null ? clip(it.version, 100) : null,
       detail: (Array.isArray(it.detail) ? it.detail : []).slice(0, 8).map(d => ({ who: clip(d.who, 120), at: d.at ? String(d.at) : null, text: clip(d.text, 2000), url: /^https?:\/\//.test(String(d.url || '')) ? String(d.url) : '', kind: d.kind ? clip(d.kind, 30) : '' })),
       ...(P.normChart(it.chart) ? { chart: P.normChart(it.chart) } : {}),   // 버튼 없는 목록이 그리는 선 그래프(예: 누적 손익)
-      ...(['up', 'down'].includes(it.tone) ? { tone: it.tone } : {}),
-      ...(Array.isArray(it.starts) ? { starts: strs(it.starts, 8, 60) } : {}),   // 이 항목에 보일 워크플로우 버튼(목록 start 가운데) — 예: 멈춰 있으면 실행만, 실행 중이면 중지만   // 손익 색 — up 빨강(이익)·down 파랑(손해)
+      ...(['up', 'down'].includes(it.tone) ? { tone: it.tone } : {}),   // 손익 색 — up 빨강(이익)·down 파랑(손해)
+      ...(Array.isArray(it.starts) ? { starts: it.starts.slice(0, 10).map(x => clip(x, 60)) } : {}),   // 이 항목에 둘 워크플로우 버튼(목록 start 중에서)   // 손익 색 — up 빨강(이익)·down 파랑(손해)
       vars: Object.fromEntries(Object.entries(it.vars && typeof it.vars === 'object' ? it.vars : {}).slice(0, 20).map(([k, v]) => [clip(k, 40), clip(v, k === 'project' ? 30000 : 6000)])),
       // 정렬 칩이 읽는 값 — 숫자나 ISO 날짜 글자. 모르는 값(null·빈 글)은 화면이 늘 맨 뒤로 둔다
       sort: Object.fromEntries(Object.entries(it.sort && typeof it.sort === 'object' ? it.sort : {}).slice(0, 6).filter(([k]) => /^[a-z_][a-z0-9_]{0,40}$/.test(k))
@@ -1009,7 +1012,7 @@ ${squeeze(result, 12000)}`;
     const out = {};
     for (const x of list){
       const st = readState(p, x.id), pc = plugConf(c, p, x.id), full = await pluginOf(p, x.id);
-      out[x.id] = { state: st, feeds: full.feeds.map(f => ({ ...f, input_values: !!f.inputs, every: everyOf(pc, f), every_default: f.every })), searches: full.searches.map(s => ({ name: s.name, description: s.description, limit: s.limit })), editors: full.editors, checkins: full.checkins, links: full.links, ranges: full.ranges, chats: (x.chats || []).map(c => ({ scope: c.scope, name: c.name, label: c.label })), workflows: full.workflows.map(w => ({ name: w.name, note: w.note || '', ok: w.ok || '', steps: w.steps.map(s => ({ key: s.key, name: s.name, kind: s.kind, ...(s.kind === 'ask' ? { placeholder: s.body } : {}) })) })),
+      out[x.id] = { state: st, feeds: full.feeds.map(f => ({ ...f, input_values: !!f.inputs, every: everyOf(pc, f), every_default: f.every })), searches: full.searches.map(s => ({ name: s.name, description: s.description, limit: s.limit })), editors: full.editors, checkins: full.checkins, links: full.links, ranges: full.ranges, tables: full.tables, chats: (x.chats || []).map(c => ({ scope: c.scope, name: c.name, label: c.label })), workflows: full.workflows.map(w => ({ name: w.name, note: w.note || '', ok: w.ok || '', steps: w.steps.map(s => ({ key: s.key, name: s.name, kind: s.kind, ...(s.kind === 'ask' ? { placeholder: s.body } : {}) })) })),
         local: { settings: settingsFor(x, pc), auto: !!pc.auto, auto_since: pc.auto_since || null, every: pc.every || {}, gates: pc.gates || {}, features: featureState(pc), borrowed: pc.borrowed || {} } };
     }
     return { here: here(p), plugins: out, features: FEATURES.map(({ key, label, hint }) => ({ key, label, hint })) };

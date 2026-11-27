@@ -1205,6 +1205,7 @@ body.has-chat-fab main{padding-bottom:120px}
 @keyframes pl-leave{to{transform:translateX(32px);opacity:0}}
 @media (prefers-reduced-motion:reduce){.pl-leave{animation:none}}
 @media (max-width:599px){.pl-ccard{padding:16px}.pl-ccard .btn{min-height:44px}}
+.pl-mchart{flex:1 0 100%;min-width:0}.pl-mchart .pl-chart{padding:0}
 .pl-see{flex:1 0 100%;min-width:0;padding:10px 12px;background:var(--surface-2);border-radius:var(--r-md)}
 .pl-see+.pl-see{margin-top:-4px}
 .pl-see~.pl-btns{margin-left:auto}
@@ -1752,6 +1753,8 @@ body.has-chat-fab main{padding-bottom:120px}
 
 <script src="js/pkm-md.js"></script>
 <script src="js/pkm-plugin.js"></script>
+<script src="js/pkm-holdem.js"></script>
+<script src="js/pkm-holdem-ui.js"></script>
 <script src="js/pkm-store.js"></script>
 <script src="js/pkm-ai.js"></script>
 <input type="file" id="import-input" webkitdirectory multiple hidden>
@@ -4437,7 +4440,7 @@ function vNotFound(){
 /* ---------------- 플러그인 (SPEC §0-3 · 설계 prototype/plugins-ux.md) ----------------
    설치·승인·비밀값·실행은 로컬 서버(server/runner.js)가 맡는다. 화면은 상태를 읽고, 누른 것을 보낸다.
    돌리는 컴퓨터가 아닌 기기에서 누른 것은 서버가 받은편지함 파일로 남겨 동기화로 보낸다. */
-const PL = { p:null, st:null, list:null, machine:{}, scripts:{}, bundled:null, at:0, loading:false, error:null, inspect:null, inspecting:false, busy:'', sent:{}, confirm:null, live:'', keep:{}, keepTab:null, picked:{}, fq:{}, track:{}, trackN:0, trackTimer:0, reveal:{}, revealN:0, web:{} };
+const PL = { p:null, st:null, list:null, machine:{}, scripts:{}, bundled:null, at:0, loading:false, error:null, inspect:null, inspecting:false, busy:'', sent:{}, confirm:null, live:'', keep:{}, keepTab:null, picked:{}, pickedSig:{}, fq:{}, track:{}, trackN:0, trackTimer:0, reveal:{}, revealN:0, web:{} };
 const plOK = () => !!STORE && STORE.kind === 'server';
 const papi = (sub, body, method) => STORE.json(`/api/profile/${encodeURIComponent(S.profile)}${sub}`,
   body !== undefined || method ? { method:method || 'POST', headers:{ 'content-type':'application/json' }, body:body !== undefined ? JSON.stringify(body) : undefined } : undefined);
@@ -4520,7 +4523,7 @@ async function plStateGet(){
 }
 async function plLoad(force){
   if (!plOK() || PL.loading) return;
-  if (PL.p !== S.profile) Object.assign(PL, { p:S.profile, st:null, etag:null, list:null, machine:{}, scripts:{}, at:0, inspect:null, sent:{}, keep:{}, picked:{}, fq:{}, track:{}, reveal:{}, web:{} });
+  if (PL.p !== S.profile) Object.assign(PL, { p:S.profile, st:null, etag:null, list:null, machine:{}, scripts:{}, at:0, inspect:null, sent:{}, keep:{}, picked:{}, pickedSig:{}, fq:{}, track:{}, reveal:{}, web:{} });
   if (!force && PL.at && Date.now() - PL.at < 10000) return;
   PL.loading = true;
   try {
@@ -4755,6 +4758,8 @@ document.addEventListener('keydown', e => {
   if (to != null){ e.preventDefault(); plChartAt(el, to); }
 });
 // 항목의 손익 색(tone: up 이익 빨강 · down 손해 파랑) — 제목 글자색과 왼쪽 막대. 뜻은 플러그인이 제목 부호·배지로도 적는다
+// 이 항목에 둘 워크플로우 버튼 — 항목이 starts를 내면 목록의 start 중 그것만(예: 이미 산 코인에는 [지금 사기]를 두지 않는다)
+const plStartsOf = (f, it) => Array.isArray(it && it.starts) ? f.starts.filter(w => it.starts.includes(w)) : f.starts;
 const plTone = it => ['up', 'down'].includes(it && it.tone) ? `pl-tone-${it.tone}` : '';
 function plItemRow(it, hide){
   const ex = it.detail && it.detail.length ? it.detail[it.detail.length - 1] : null;
@@ -4892,17 +4897,24 @@ function hwpxRender(view, { xmls, images }){
 // 묻는 단계의 선택지를 버튼으로(ask.inline). 누른 뒤에는 같은 자리에 '하는 중'을 둔다
 // 앞 단계 결과가 비어 이 단계의 값을 못 채워 멈춘 것
 const plUnfilled = s => /^채우지 못한 값이 있어요/.test((s && s.error) || '');
+// 묻는 말의 서명 — 고른 뒤 같은 단계가 곧바로 다른 것을 물으면(예: 금액 → 판매 조건) 서명이 달라져 '하는 중'을 거둔다.
+// 중간의 '하는 중' 상태를 못 보고 지나쳐도 새 질문이 보이게(시계를 견주지 않는다 — 휴대폰과 서버의 시계가 달라도 된다)
+const plAskSig = s => { const a = s.ask || {}, t = JSON.stringify([s.key, a.question, a.hint, (a.choices || []).map(c => c.value), a.value]); let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+function plPickedNow(r, s){
+  const sig = PL.pickedSig[r.id];
+  if (PL.picked[r.id] && (s.status !== 'input' || (sig && sig !== plAskSig(s)))){ delete PL.picked[r.id]; delete PL.pickedSig[r.id]; }
+  return PL.picked[r.id];
+}
 function plChoices(id, r, s){
-  const a = s.ask || {}, picked = PL.picked[r.id];
-  if (picked && s.status !== 'input') delete PL.picked[r.id];
+  const a = s.ask || {}, picked = plPickedNow(r, s);
   if (picked || PL.sent[r.id]) return `<span class="pl-acts-note" role="status">${esc(picked ? `${picked} 하는 중…` : '보냈어요')}</span>`;
-  return (a.choices || []).map(c => `<button class="btn ${c.recommended ? 'btn-primary' : 'btn-ghost'} btn-sm" type="button" data-pl="choose" data-id="${id}" data-run="${r.id}" data-step="${esc(s.key)}" data-value="${esc(c.value)}" data-label="${esc(c.label)}"${c.confirm ? ` data-confirm="${esc(c.confirm)}"` : ''}>${esc(c.label)}</button>`).join('');
+  return (a.choices || []).map(c => `<button class="btn ${c.recommended ? 'btn-primary' : 'btn-ghost'} btn-sm" type="button" data-pl="choose" data-id="${id}" data-run="${r.id}" data-step="${esc(s.key)}" data-value="${esc(c.value)}" data-label="${esc(c.label)}" data-sig="${plAskSig(s)}"${c.confirm ? ` data-confirm="${esc(c.confirm)}"` : ''}>${esc(c.label)}</button>`).join('');
 }
 // 묻는 단계(ask.inline)를 그 자리에서 — 적는 칸(free)이 있으면 선택지 위에 칸과 [free_label]을 둔다. 보낸 뒤에는 plChoices가 '하는 중'을 보인다
 function plFreeForm(id, r, s){
-  const a = s.ask || {}; if (!a.free || PL.picked[r.id] || PL.sent[r.id]) return '';
+  const a = s.ask || {}; if (!a.free || plPickedNow(r, s) || PL.sent[r.id]) return '';
   const eid = `pl-ia-err-${String(r.id).replace(/[^\w-]/g, '')}`, num = a.free_type === 'number';
-  return `<form class="pl-ianswer" data-pl-form="inline-answer" data-id="${esc(id)}" data-run="${esc(r.id)}" data-step="${esc(s.key)}" data-label="${esc(a.free_label || '이걸로 하기')}" novalidate>
+  return `<form class="pl-ianswer" data-pl-form="inline-answer" data-id="${esc(id)}" data-run="${esc(r.id)}" data-step="${esc(s.key)}" data-label="${esc(a.free_label || '이걸로 하기')}" data-sig="${plAskSig(s)}" novalidate>
     <input class="input" name="v" value="${esc(a.value || '')}" placeholder="${esc(a.placeholder || '')}" aria-label="${esc(a.question || '답')}" aria-describedby="${eid}" autocomplete="off" spellcheck="false"${num ? ' inputmode="numeric"' : ''}>
     <button class="btn btn-primary btn-sm" type="submit">${esc(a.free_label || '이걸로 하기')}</button>
     <p class="err" id="${eid}" hidden>${num ? '숫자를 적어 주세요' : '내용을 적어 주세요'}</p></form>`;
@@ -5021,10 +5033,8 @@ function plInlineFeed(id, x, f){
     const startBtn = (text, cls = 'btn-tonal') => plIsRunner() || plRunner() ? `<button class="btn ${cls} btn-sm" type="button" data-pl="start" data-id="${id}" data-feed="${esc(f.name)}" data-item="${esc(it.id)}" data-label="${esc(it.title)}" aria-label="${esc(it.title)} ${esc(text)}" ${PL.sent[`item:${it.id}`] ? 'disabled' : ''}>${esc(text)}</button>` : '';
     // 워크플로우가 여럿이면(start: 최신화, 받기, 띄우기 …) 워크플로우마다 버튼 — 첫 번째만 강조. 도는 중인 워크플로우 버튼은 잠근다
     const live = w => runs.some(z => z.item.id === it.id && z.workflow === w && ['queued', 'running', 'waiting', 'input'].includes(z.status));
-    // 항목이 starts를 내면 그 워크플로우만 버튼으로(목록 start 순서대로) — 상태에 따라 실행 또는 중지만 보일 때
-    const shown = f.starts && Array.isArray(it.starts) ? f.starts.filter(w => it.starts.includes(w)) : f.starts;
     const multi = f.starts && f.starts.length > 1 && !gone && (plIsRunner() || plRunner())
-      ? shown.map((w, i) => {
+      ? plStartsOf(f, it).map((w, i) => {
         // 내 답을 기다리며 멈춘 워크플로우는 잠그지 않고 답하는 화면으로 보낸다 — 다른 워크플로우를 나중에 돌리면 카드 상태가 그쪽으로 바뀌어 [답하러 가기]가 사라진다
         const asked = runs.find(z => z.item.id === it.id && z.workflow === w && z.status === 'input');
         if (asked) return `<a class="btn ${i ? 'btn-text' : 'btn-tonal'} btn-sm" href="#/plugins/${id}/run/${asked.id}" aria-label="${esc(it.title)} ${esc(w)} 이어서 답하기">${esc(i ? w : f.start_label || w)} 이어서</a>`;
@@ -5098,9 +5108,9 @@ function vPlugins(id){
   if (!PL.st) return `<div class="page"><h1 tabindex="-1">플러그인</h1>${PL.error ? `<div class="ai-state bad" style="margin-top:16px"><b>플러그인 상태를 읽지 못했어요</b><span>${esc(PL.error)}</span></div>` : '<p class="muted" style="margin-top:8px" role="status">불러오는 중이에요</p>'}</div>`;
   const ids = plIds(), cks = pckList().filter(c => !ids.includes(c.id));
   // 목록이 없는 체크인 플러그인(성과 평가 글)은 탭으로 바로 그 화면에 간다
-  const rgs = prgIds().filter(k => !ids.includes(k) && !cks.some(c => c.id === k));
-  // 목록이 없는 레인지 표 플러그인도 탭으로 바로 그 화면에 간다
-  if (rgs.includes(id) || (rgs.length && !ids.length && !cks.length)) return vRange(rgs.includes(id) ? id : rgs[0]);
+  const rgs = [...prgIds(), ...phdIds()].filter(k => !ids.includes(k) && !cks.some(c => c.id === k));
+  // 목록이 없는 레인지 표·홀덤 테이블 플러그인도 탭으로 바로 그 화면에 간다
+  if (rgs.includes(id) || (rgs.length && !ids.length && !cks.length)){ const k = rgs.includes(id) ? id : rgs[0]; return phdIds().includes(k) && !prgIds().includes(k) ? vTable(k) : vRange(k); }
   if (cks.length && (!ids.length || cks.some(c => c.id === id))){ const c = cks.find(x => x.id === id) || cks[0]; return vCheckin(c.id, c.name, 'main'); }
   if (!ids.length) return vPluginManage();
   if (!ids.includes(id)){ const last = LS.get(`pkm:v1:pl-tab:${S.profile}`, ''); id = ids.includes(last) ? last : ids[0]; }
@@ -5169,7 +5179,7 @@ function vPlugins(id){
 }
 /* 플러그인 메뉴의 탭 — 목록 플러그인 + 목록 없이 자기 화면이 있는 것(체크인 · 레인지 표) */
 function plTabs(cur){
-  const ids = plIds(), cks = pckList().filter(c => !ids.includes(c.id)), rgs = prgIds().filter(k => !ids.includes(k) && !cks.some(c => c.id === k));
+  const ids = plIds(), cks = pckList().filter(c => !ids.includes(c.id)), rgs = [...new Set([...prgIds(), ...phdIds()])].filter(k => !ids.includes(k) && !cks.some(c => c.id === k));
   const n = ids.length + cks.length + rgs.length;
   return n > 1 ? seg([...ids.map(k => [k, `#/plugins/${k}`, `${esc(plName(k))}${plCount(k) ? ` <span class="num">${plCount(k)}</span>` : ''}`]), ...cks.map(c => [`ck:${c.id}`, `#/plugins/${c.id}`, esc(c.name)]), ...rgs.map(k => [`rg:${k}`, `#/plugins/${k}`, esc(plName(k))])], cur, 'seg-compact', n > 3 ? '플러그인 보기' : '') : '';
 }
@@ -5209,6 +5219,28 @@ function vRange(id, name){
     ${g.note ? `<p class="faint rg-note">${esc(g.note)}</p>` : ''}
   </div>`;
 }
+/* ---------------- 홀덤 테이블: 플러그인이 블라인드·좌석·전략 표(JSON)를 주면 앱이 테이블을 그리고 봇을 돌린다 ----------------
+   규격: docs/PLUGIN.md › 홀덤 테이블. 엔진 js/pkm-holdem.js · 화면 js/pkm-holdem-ui.js. 판과 기록은 이 브라우저에 둔다 */
+const phdIds = () => PL.st && PL.p === S.profile ? Object.keys(PL.st.plugins || {}).filter(id => (PL.st.plugins[id].tables || []).length) : [];
+const phdHref = (id, name) => `#/plugins/${encodeURIComponent(id)}/table/${encodeURIComponent(name)}`;
+let HD_NOW = null;   // 지금 화면의 테이블 — render 뒤에 그 조각을 자리에 붙인다
+function vTable(id, name){
+  if (plOK()) plLoad();
+  HD_NOW = null;
+  const x = PL.st && PL.p === S.profile ? PL.st.plugins[id] : null, list = (x && x.tables) || [];
+  if (!list.length) return PL.st ? vNotFound() : `<div class="page"><p class="faint" role="status">불러오는 중…</p></div>`;
+  const g = list.find(r => r.name === name) || list[0];
+  HD_NOW = { key:`pkm:v1:hd:${S.profile}:${id}/${g.name}`, id, table:g };
+  const more = list.length > 1 ? chipNav(list.map(r => [r.name, phdHref(id, r.name)]), g.name, '홀덤 테이블') : '';
+  return `<div class="page page-hd">
+    <header class="page-head"><h1 tabindex="-1">${esc(plName(id))}</h1><div class="pl-head-acts">${chPluginBtn(id)}<a class="btn btn-ghost btn-sm" href="#/plugins/_manage">관리</a></div></header>
+    ${plTabs(`rg:${id}`)}${more}
+    ${g.description ? `<p class="muted hd-desc">${esc(g.description)}</p>` : ''}
+    <div id="hd-slot"></div>
+    ${g.note ? `<p class="faint rg-note">${esc(g.note)}</p>` : ''}
+  </div>`;
+}
+function hdMount(){ const slot = $('#hd-slot'); if (slot && HD_NOW && window.PKMHoldemUI) PKMHoldemUI.mount(slot, HD_NOW); }
 const chipNav = (items, cur, label) => `<nav class="chip-bar rg-tables" aria-label="${label}">${items.map(([n, href]) => `<a class="chip-btn" href="${href}" ${n === cur ? 'aria-current="page"' : ''}>${esc(n)}</a>`).join('')}</nav>`;
 document.addEventListener('change', e => { const t = e.target; if (!t.matches || !t.matches('input[data-rg]')) return;
   const id = t.dataset.rg, g = ((PL.st && PL.st.plugins[id] || {}).ranges || []).find(r => r.name === t.dataset.name); if (!g) return;
@@ -5514,7 +5546,7 @@ function vPluginSetup(id){
     : ready ? `<div class="ai-state ok"><b>준비됐어요</b><span>${esc(plWho())}에서 가져와요</span><div><a class="btn btn-primary btn-sm" href="#/plugins/${id}">목록 보기</a></div></div>`
     : m.at || !here.ai ? `<div class="ai-state wait"><b>준비가 ${left.length}개 남았어요</b><span>${esc(left.join(' · '))}</span></div>` : '';
   return `<div class="page">
-    <a class="back" href="#/plugins/${x && (x.feeds.length || (x.ranges || []).length) ? id : '_manage'}"><span aria-hidden="true">‹</span> ${x && (x.feeds.length || (x.ranges || []).length) ? esc(mf.name) : '플러그인 관리'}</a>
+    <a class="back" href="#/plugins/${x && (x.feeds.length || (x.ranges || []).length || (x.tables || []).length) ? id : '_manage'}"><span aria-hidden="true">‹</span> ${x && (x.feeds.length || (x.ranges || []).length || (x.tables || []).length) ? esc(mf.name) : '플러그인 관리'}</a>
     <h1 tabindex="-1">${esc(mf.name)} 준비와 설정</h1>
     ${pckList().filter(c => c.id === id).map(c => `<p style="margin:8px 0 0"><a class="btn btn-tonal btn-sm" href="${pckHref(c)}">${esc(c.name)} 열기</a></p>`).join('')}
     ${card}
@@ -5570,7 +5602,7 @@ document.addEventListener('change', e => { const t = e.target; if (!t.matches ||
 function plTraits(z){
   const x = PL.st && PL.st.plugins[z.id], mf = z.manifest; if (!x || !mf) return '';
   const chats = x.chats || [], perm = mf.permissions || {}, ai = perm.ai || [], scripts = (perm.bundled || []).length;
-  const room = x.feeds.length || (x.ranges || []).length ? '플러그인 메뉴의 자기 칸' : (x.checkins || []).length || (x.editors || []).length ? '노트에서 여는 편집 화면' : '없음';
+  const room = x.feeds.length || (x.ranges || []).length || (x.tables || []).length ? '플러그인 메뉴의 자기 칸' : (x.checkins || []).length || (x.editors || []).length ? '노트에서 여는 편집 화면' : '없음';
   const card = (x.links || []).length || (x.checkins || []).some(c => c.card) || chats.some(c => c.scope === 'card' || c.scope === 'project');
   const into = [x.feeds.length && '지금', card && '단기 카드', ((x.checkins || []).length || (x.editors || []).length) && '노트', (x.searches || []).length && '찾기', chats.some(c => c.scope === 'profile') && '챗봇 버튼'].filter(Boolean);
   const does = [ai.includes('agent') && `<span class="pl-danger">AI가 파일 고침·명령 실행</span>`, !ai.includes('agent') && ai.includes('chat') && 'AI 대화', (x.editors || []).length && '노트 내용 고침', scripts && `스크립트 ${scripts}개`].filter(Boolean);
@@ -5595,7 +5627,7 @@ function vPluginAdd(){
   const review = !ins ? '' : !ins.ok ? `<div class="ai-state bad" role="alert"><b>설치할 수 없어요 — 규격에 맞지 않는 곳이 ${ins.errors.length}개 있어요</b><ul>${ins.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul><div><button class="btn btn-ghost btn-sm" type="button" data-pl="inspect-reset">다른 주소로 다시 하기</button></div></div>` : `
     <section class="section pl-review" aria-labelledby="pl-rv-h"><h2 id="pl-rv-h" tabindex="-1">${esc(mf.name)} <span class="faint num">${esc(mf.version)}</span></h2>${mf.description ? `<p class="pl-text">${esc(mf.description)}</p>` : ''}
       ${changes}
-      <h3>하는 일</h3><ul>${(ins.feeds || []).map(f => `<li>「${esc(f.name)}」 목록을 ${f.days === 'weekdays' ? '평일 ' : ''}${f.hours ? `${esc(f.hours.replace('-', '–'))} ` : ''}${f.every}분마다 가져와요</li>`).join('')}${(ins.checkins || []).map(c => `<li>체크인 「${esc(c.name)}」 — 주요 업무·과제를 한 화면에서 고치고, 제출 미리보기·점검${c.prompts && c.prompts.score ? '·점수' : ''}${c.card ? `, 단기 카드에 [${esc(c.card)}]` : ''}</li>`).join('')}${(ins.ranges || []).map(r => `<li>레인지 표 「${esc(r.name)}」 — ${esc(r.pick)}${r.then ? `·${esc(r.then)}` : ''}만 고르면 13×13 표로 봐요(${r.spots.length}가지)</li>`).join('')}${ins.workflows.map(w => `<li>작업 「${esc(w.name)}」 ${w.steps.length}단계${(ins.feeds || []).some(f => f.start === w.name && f.start_mode === 'auto') ? ' — 시작하기 버튼, 켜면 새 항목을 자동으로 시작' : ''}</li>`).join('')}${(ins.chats || []).map(c => `<li>${c.scope === 'card' ? `단기 카드마다 「${esc(c.label || c.name)}」 세션 — 이 컴퓨터의 작업 폴더에서, 카드끼리 동시에` : `오른쪽 아래 AI 챗봇 버튼 — 「${esc(c.name)}」, 이 프로필 데이터를 말로 고쳐요`}</li>`).join('')}</ul>
+      <h3>하는 일</h3><ul>${(ins.feeds || []).map(f => `<li>「${esc(f.name)}」 목록을 ${f.days === 'weekdays' ? '평일 ' : ''}${f.hours ? `${esc(f.hours.replace('-', '–'))} ` : ''}${f.every}분마다 가져와요</li>`).join('')}${(ins.checkins || []).map(c => `<li>체크인 「${esc(c.name)}」 — 주요 업무·과제를 한 화면에서 고치고, 제출 미리보기·점검${c.prompts && c.prompts.score ? '·점수' : ''}${c.card ? `, 단기 카드에 [${esc(c.card)}]` : ''}</li>`).join('')}${(ins.ranges || []).map(r => `<li>레인지 표 「${esc(r.name)}」 — ${esc(r.pick)}${r.then ? `·${esc(r.then)}` : ''}만 고르면 13×13 표로 봐요(${r.spots.length}가지)</li>`).join('')}${(ins.tables || []).map(r => `<li>홀덤 테이블 「${esc(r.name)}」 — ${r.seats}명 · 블라인드 ${r.blinds.join('/')} · ${r.stack}bb, 봇 유형 ${r.types}가지. 이 브라우저에서 돌고 기록도 여기에 남아요</li>`).join('')}${ins.workflows.map(w => `<li>작업 「${esc(w.name)}」 ${w.steps.length}단계${(ins.feeds || []).some(f => f.start === w.name && f.start_mode === 'auto') ? ' — 시작하기 버튼, 켜면 새 항목을 자동으로 시작' : ''}</li>`).join('')}${(ins.chats || []).map(c => `<li>${c.scope === 'card' ? `단기 카드마다 「${esc(c.label || c.name)}」 세션 — 이 컴퓨터의 작업 폴더에서, 카드끼리 동시에` : `오른쪽 아래 AI 챗봇 버튼 — 「${esc(c.name)}」, 이 프로필 데이터를 말로 고쳐요`}</li>`).join('')}</ul>
       <h3>쓰는 권한</h3><ul>
         ${mf.permissions.ai.includes('agent') ? `<li class="pl-danger"><b>AI가 파일을 고치고 명령을 실행해요</b> (에이전트 · 상한 ${esc(mf.permissions.agent_mode)})</li>` : mf.permissions.ai.includes('chat') ? '<li>AI와 대화만 해요</li>' : ''}
         ${mf.permissions.browser ? '<li class="pl-danger"><b>AI가 이 컴퓨터의 브라우저를 다뤄요</b> — pkm 전용 Chrome 프로필이라 거기서 한 로그인이 남아요. 로그인·결제 정보는 사람이 직접 넣어요</li>' : ''}
@@ -5645,7 +5677,7 @@ function plCardsFeed(id, x, f){
     const body = (it.detail || []).filter(d => d.text && (!hide || d.kind !== hide)).map(d => d.kind ? box(d) : `<p class="pl-cbody">${esc(d.text)}</p>`).join('');
     const ans = hide && !shut ? (it.detail || []).filter(d => d.kind === hide).map(d => `<div class="pl-callout pl-ans" id="pla-${PL.reveal[key]}" tabindex="-1"><span class="lbl">${esc(d.kind)}</span><p>${esc(d.text)}</p></div>`).join('') : '';
     const btns = shut ? `<button class="btn btn-primary btn-sm" type="button" data-pl="reveal" data-key="${esc(key)}" aria-label="${name} ${esc(hide)} 보기">${esc(hide)} 보기</button>`
-      : f.starts.map((w, i) => `<button class="btn ${i ? 'btn-ghost' : 'btn-primary'} btn-sm" type="button" data-pl="start" data-id="${id}" data-feed="${esc(f.name)}" data-item="${esc(it.id)}" data-wf="${esc(w)}" data-title="${esc(it.title)}" aria-label="${name} ${esc(w)}" ${locked || live(it, w) || PL.sent[`item:${it.id}`] ? 'disabled' : ''}>${esc(w)}</button>`).join('');
+      : plStartsOf(f, it).map((w, i) => `<button class="btn ${i ? 'btn-ghost' : 'btn-primary'} btn-sm" type="button" data-pl="start" data-id="${id}" data-feed="${esc(f.name)}" data-item="${esc(it.id)}" data-wf="${esc(w)}" data-title="${esc(it.title)}" aria-label="${name} ${esc(w)}" ${locked || live(it, w) || PL.sent[`item:${it.id}`] ? 'disabled' : ''}>${esc(w)}</button>`).join('');
     const chips = [...(it.tags || []).map(t => plBadge(t, 'review')), ...(it.meta || []).slice(0, 5).map(m => `<span class="pl-chip">${esc(m)}</span>`)].join('');
     const src = plUrl(it.url) ? `<a class="pl-src" href="${esc(plUrl(it.url))}" target="_blank" rel="noopener">출처 보기 <span aria-hidden="true">↗</span><span class="sr-only">— ${name}, 새 창</span></a>` : '';
     return `<li class="pl-ccard${tk && tk.t.leaving ? ' pl-leave' : ''}" data-pl-row="${esc(key)}">
@@ -5689,14 +5721,14 @@ function plMultiFeed(id, x, f){
     const tk = plTrackOf(id, x, f, it) || (open ? { t:{ n:`r${String(open.id).replace(/[^\w-]/g, '')}` }, run:open, fb:PKMPlugin.runFeedback(open) } : null), locked = tk && plTrackBusy(tk), leaving = tk && tk.fb.phase === 'done' && plDoneLeaves(f);
     const ttl = plUrl(it.url) ? `<a class="title" href="${esc(plUrl(it.url))}" target="_blank" rel="noopener">${esc(it.title)} <span aria-hidden="true">↗</span><span class="sr-only">새 창</span></a>` : `<span class="title">${esc(it.title)}</span>`;
     const ask = tk && tk.fb.phase === 'input';   // 내 확인을 기다리는 워크플로우는 [확인하기]가 대신한다 — 잠긴 버튼을 겹쳐 두지 않는다
-    const btns = f.starts.map((w, i) => ask && live(it, w) ? '' : `<button class="btn ${i ? 'btn-text' : 'btn-tonal'} btn-sm" type="button" data-pl="start" data-id="${id}" data-feed="${esc(f.name)}" data-item="${esc(it.id)}" data-wf="${esc(w)}" data-title="${esc(it.title)}" aria-label="${esc(it.title)} ${esc(w)}" ${locked || live(it, w) || PL.sent[`item:${it.id}`] ? 'disabled' : ''}>${esc(w)}${live(it, w) ? ' 중' : ''}</button>`).join('');
+    const btns = plStartsOf(f, it).map((w, i) => ask && live(it, w) ? '' : `<button class="btn ${i ? 'btn-text' : 'btn-tonal'} btn-sm" type="button" data-pl="start" data-id="${id}" data-feed="${esc(f.name)}" data-item="${esc(it.id)}" data-wf="${esc(w)}" data-title="${esc(it.title)}" aria-label="${esc(it.title)} ${esc(w)}" ${locked || live(it, w) || PL.sent[`item:${it.id}`] ? 'disabled' : ''}>${esc(w)}${live(it, w) ? ' 중' : ''}</button>`).join('');
     // 항목에 붙은 내용(예: 볼 파일)은 제목과 버튼 사이에 — 보고 나서 누르게
     const see = (it.detail || []).map((d, k) => { const key = `pl-see-${id}-${it.id}-${k}`;   // 목록을 다시 가져와도 펼친 칸은 그대로
       const mdText = d.kind === 'file' && /\.md$/i.test(d.who) && d.text.replace(/^#{1,6}\s+(.+)$/gm, '**$1**');   // 목록 항목 안이라 파일의 제목은 강조 글자로
       const fk = d.kind === 'file' && `${d.who}\n${d.text}`, again = fk && seenFile.has(fk); if (fk) seenFile.add(fk);
       if (again) return `<div class="pl-see"><details class="more" data-key="${esc(key)}"><summary>${esc(d.who)}<span class="faint">&nbsp;· 위 항목과 같은 파일</span></summary>${mdText ? `<div class="md pl-md">${md(mdText)}</div>` : `<p class="pl-text">${esc(d.text)}</p>`}</details></div>`;
       return `<div class="pl-see">${d.who ? `<p class="pl-see-path">${esc(d.who)}</p>` : ''}${mdText ? plMd(mdText, 300, key, it.title) : plText(d.text, 300, key, it.title)}</div>`; }).join('');
-    return `<li data-pl-row="${esc(plTrackKey(id, f.name, it.id))}"${plTone(it) ? ` class="${plTone(it)}"` : ''}><div class="row pl-multi-row"><span class="body">${ttl}${(it.tags || []).map(t => plBadge(t, 'ok')).join(' ')}<span class="meta">${(it.meta || []).slice(0, 4).map(mm => `<span>${esc(mm)}</span>`).join('')}</span></span>${see}${tk ? plTrackLine(id, f, it, tk) : ''}${leaving ? '' : `<span class="pl-btns">${btns}</span>`}</div></li>`;
+    return `<li data-pl-row="${esc(plTrackKey(id, f.name, it.id))}"${plTone(it) ? ` class="${plTone(it)}"` : ''}><div class="row pl-multi-row"><span class="body">${ttl}${(it.tags || []).map(t => plBadge(t, 'ok')).join(' ')}<span class="meta">${(it.meta || []).slice(0, 4).map(mm => `<span>${esc(mm)}</span>`).join('')}</span></span>${see}${it.chart ? `<div class="pl-mchart">${plChart(it.chart)}</div>` : ''}${tk ? plTrackLine(id, f, it, tk) : ''}${leaving ? '' : `<span class="pl-btns">${btns}</span>`}</div></li>`;
   };
   // 목록에 있는 항목의 실행은 그 줄에 보이므로 '내 차례'·'진행 중'에 다시 올리지 않는다(목록에서 빠진 항목의 실행만)
   const listed = new Set(items.map(it => it.id)), apart = r => !listed.has(r.item.id);
@@ -5705,7 +5737,7 @@ function plMultiFeed(id, x, f){
   return `${err}
     ${mineR.length ? section(`내 차례 <span class="count">${mineR.length}</span>`, plList(mineR.map(r => plRunRow(id, x, r)))) : ''}
     ${going.length ? section(`진행 중 <span class="count">${going.length}</span>`, plList(going.map(r => plRunRow(id, x, r)))) : ''}
-    ${section(`${esc(f.name)}${shown.length ? ` <span class="count">${shown.length}</span>` : ''}`, `${f.description ? `<p class="faint" style="margin:-4px 0 12px">${esc(f.description)}</p>` : ''}${chips}${shown.length ? plList(shown.map(row)) : items.length ? `<p class="faint">${esc(f.empty || '비어 있어요')}</p>` : fs_.at || fs_.ok ? `<p class="faint">${esc(f.empty || '비어 있어요')}</p><a class="btn btn-tonal btn-sm" href="#/plugins/${id}/setup">설정 열기</a>` : ''}`)}
+    ${section(`${esc(f.name)}${shown.length ? ` <span class="count">${shown.length}</span>` : ''}`, `${f.description ? `<p class="faint" style="margin:-4px 0 12px">${esc(f.description)}</p>` : ''}${fs_.note && shown.length ? `<p class="faint" style="margin:-4px 0 12px">${esc(fs_.note)}</p>` : ''}${chips}${shown.length ? plList(shown.map(row)) : items.length ? `<p class="faint">${esc(f.empty || '비어 있어요')}</p>` : fs_.at || fs_.ok ? `<p class="faint">${esc(f.empty || '비어 있어요')}</p><a class="btn btn-tonal btn-sm" href="#/plugins/${id}/setup">설정 열기</a>` : ''}`)}
     ${ended.length ? `<details class="more" data-key="pl-ended-${id}-${esc(f.name)}"><summary>끝난 작업 ${ended.length}</summary>${plList(ended.map(r => plRunRow(id, x, r)))}</details>` : ''}`;
 }
 async function plAct(id, a, okMsg){
@@ -5794,7 +5826,7 @@ document.addEventListener('click', async e => {
       plAct(id, a, b.dataset.wf ? `${ttl} · ${b.dataset.wf} 시작했어요` : `${ttl}을 시작했어요`); break;
     }
     case 'choose': {   // 목록 줄의 선택지 버튼 — 고른 자리에 '하는 중'을 두고 보낸다. 선택지에 confirm 말이 있으면 한 번 더 묻는다
-      const send = () => { if (b.dataset.find) (PL.fq[run] ||= {})[b.dataset.value] = Date.now(); else PL.picked[run] = b.dataset.label; render(); plAct(id, { type:'answer', run, step, value:b.dataset.value }); };
+      const send = () => { if (b.dataset.find) (PL.fq[run] ||= {})[b.dataset.value] = Date.now(); else { PL.picked[run] = b.dataset.label; if (b.dataset.sig) PL.pickedSig[run] = b.dataset.sig; } render(); plAct(id, { type:'answer', run, step, value:b.dataset.value }); };
       if (b.dataset.confirm) plAsk({ title:`${b.dataset.label} — 진행할까요?`, body:`<p>${esc(b.dataset.confirm)}</p>`, ok:b.dataset.label, danger:true }, send); else send();
       break;
     }
@@ -5929,7 +5961,7 @@ document.addEventListener('submit', async e => {
   } else if (kind === 'inline-answer'){   // 목록 줄·작업 화면의 적는 칸 — 보낸 자리에 '하는 중'
     const v = f.v.value.trim(), err = f.querySelector('.err');
     if (!v){ err.hidden = false; f.v.setAttribute('aria-invalid', 'true'); return focusEl(f.v); }
-    PL.picked[f.dataset.run] = f.dataset.label; render();
+    PL.picked[f.dataset.run] = f.dataset.label; PL.pickedSig[f.dataset.run] = f.dataset.sig; render();
     plAct(id, { type:'answer', run:f.dataset.run, step:f.dataset.step, value:v });
   } else if (kind === 'project-answer'){
     if (!f.reportValidity()) return;
@@ -6073,7 +6105,7 @@ function route(p){
       return vAction(b);
     }
     case 'plugins': if (p[1] === '_manage') return vPluginManage(); if (p[1] === '_add') return vPluginAdd();
-      if (p[2] === 'setup') return vPluginSetup(p[1]); if (p[2] === 'run') return vPluginRun(p[1], p[3]); if (p[2] === 'edit') return vPluginEditor(p[1], p[3]); if (p[2] === 'checkin') return vCheckin(p[1], p[3], p[4], p[5]); if (p[2] === 'range') return vRange(p[1], p[3]); return vPlugins(p[1]);
+      if (p[2] === 'setup') return vPluginSetup(p[1]); if (p[2] === 'run') return vPluginRun(p[1], p[3]); if (p[2] === 'edit') return vPluginEditor(p[1], p[3]); if (p[2] === 'checkin') return vCheckin(p[1], p[3], p[4], p[5]); if (p[2] === 'range') return vRange(p[1], p[3]); if (p[2] === 'table') return vTable(p[1], p[3]); return vPlugins(p[1]);
     default: return vNotFound();
   }
 }
@@ -6929,7 +6961,8 @@ function render(){
   document.querySelectorAll('.store-line').forEach(x => x.textContent = storeText(S.profile));
   document.querySelectorAll('.profile-btn').forEach(x => x.setAttribute('aria-label', `프로필 바꾸기, 지금 ${S.profile}`));
   const openKeys = navChanged ? [] : [...main.querySelectorAll('details[data-key][open]')].map(d => d.dataset.key);
-  const pwAt = !navChanged && PW.el && PW.el.contains(document.activeElement) ? document.activeElement : null;   // 브라우저 보기 조각은 옮겨 붙여도 같은 요소다 — 쓰던 자리로 포커스를 돌려준다
+  const pwAt = !navChanged && PW.el && PW.el.contains(document.activeElement) ? document.activeElement : null;
+  const hdIn = document.activeElement && document.activeElement.closest && document.activeElement.closest('.hd-root'), hdAt = hdIn ? document.activeElement : null;   // 홀덤 테이블 조각도 옮겨 붙인다 — 누르던 자리로 포커스를 돌려준다   // 브라우저 보기 조각은 옮겨 붙여도 같은 요소다 — 쓰던 자리로 포커스를 돌려준다
   mdKey = 0; mdShift = 2; WL_BOOK = '';
   main.innerHTML = S.mode === 'connect' ? vConnect() : S.mode === 'loading' ? vLoading() : S.mode === 'error' ? vError() : route(p);
   if (S.mode === 'connect' && PKMStore.github.auth() && !GH.repos.length && !GH.loading){
@@ -6937,6 +6970,7 @@ function render(){
   }
   openKeys.forEach(k => { const d = main.querySelector(`details[data-key="${CSS.escape(k)}"]`); if (d) d.open = true; });
   pwMount(); if (pwAt && pwAt.isConnected) pwAt.focus({ preventScroll:true });
+  hdMount(); if (hdAt && hdAt.isConnected) hdAt.focus({ preventScroll:true });
   const cur = main.querySelector('.seg-scroll a[aria-current]'); if (cur) cur.parentElement.scrollLeft = cur.offsetLeft - 48;   // 왼쪽 탭이 반쯤 보이게 — 옆에 탭이 더 있다는 단서
   const wd0 = main.querySelector('.week a.day[aria-current]'); if (wd0){ const ol = wd0.closest('ol'); if (ol.scrollWidth > ol.clientWidth) ol.scrollLeft = wd0.parentElement.offsetLeft - ol.clientWidth / 2; }   // 큰 글씨에서도 고른 날이 보이게   // 기록 종류가 많아도 지금 탭이 보이게
   const h1 = main.querySelector('h1');

@@ -72,22 +72,56 @@ export function replay(bars, strat, { noStops = false } = {}){
   return { hold, why, conditions: { buy: buyC.map(c => c.label), sell: sellC.map(c => c.label) } };
 }
 
+/* 비트코인 조건(gate) — 구성 전략 하나의 매수에 붙는다: 매수 신호가 난 봉의 종가 시점에 KRW-BTC 수익률(지금 종가 ÷ n봉 전 종가 − 1)이 min 이상일 때만 산다.
+   gate: { min, bars, check(t) → { ok, ret } } — check는 부르는 쪽이 넣는다(BTC 봉·한 번 내린 판정을 기억). check가 없으면 사지 않는다(안전한 쪽).
+   못 산 신호는 그 보유 구간(매도 조건이 올 때까지)을 통째로 건너뛴다 — 같은 구간에서 나중에 조건이 맞아도 사지 않는다. 판정은 매수 신호 봉에서 한 번만 */
+export function btcRet(btc, t, n){
+  let lo = 0, hi = (btc || []).length - 1;
+  while (lo <= hi){ const mid = (lo + hi) >> 1; if (btc[mid].t === t) return mid >= n && btc[mid - n].c > 0 ? btc[mid].c / btc[mid - n].c - 1 : null; if (btc[mid].t < t) lo = mid + 1; else hi = mid - 1; }
+  return null;
+}
+function gateHold(bars, hold, gate){
+  const out = Uint8Array.from(hold), skipped = [];
+  let ok = true;
+  for (let i = 0; i < bars.length; i++){
+    if (hold[i] && (i === 0 || !hold[i - 1])){ const g = typeof gate.check === 'function' ? gate.check(bars[i].t) : { ok: false, ret: null }; ok = !!g.ok; if (!ok) skipped.push({ t: bars[i].t, ret: g.ret }); }
+    if (hold[i] && !ok) out[i] = 0;
+  }
+  return { hold: out, skipped };
+}
+/* 구성 전략마다 돌린 결과 — 비트코인 조건이 붙은 것은 건너뛴 구간을 뺀 보유(hold)와 원래 보유(raw)·건너뛴 신호(skipped) */
+function memberRuns(bars, entry){
+  return entry.members.map(m => { const r = replay(bars, m.strategy, { noStops: true }); if (!m.gate) return { ...r, raw: r.hold, skipped: [] };
+    const g = gateHold(bars, r.hold, m.gate); return { ...r, raw: r.hold, hold: g.hold, skipped: g.skipped }; });
+}
+/* 켜 둔 전략 손보기(설정값) — 이격도 매수 기준을 dispBuy로, 켈트너 상단 돌파 매수에 비트코인 조건을. 원래 전략은 그대로 두고 고친 사본을 낸다 */
+export function tune(entry, { dispBuy, btcMin, btcBars }){
+  if (!entry.members) return entry;
+  const members = entry.members.map(m => {
+    const buy = (m.strategy.buy || []).map(c => c.left && c.left.type === 'disparity' && c.op === 'crossBelow' ? { ...c, right: dispBuy } : c);
+    const kel = buy.some(c => c.left && c.left.type === 'price' && c.op === 'crossAbove' && isSpec(c.right) && c.right.type === 'keltner' && (c.right.output || 'upper') === 'upper');
+    const name = String(m.name || '').replace(/이격도 95 매수/, `이격도 ${dispBuy} 매수`) + (kel ? ` · BTC ${btcBars}봉 ${btcMin >= 0 ? '+' : ''}${btcMin}% 이상` : '');
+    return { ...m, name, strategy: { ...m.strategy, buy }, ...(kel ? { gate: { min: btcMin / 100, bars: btcBars } } : {}) };
+  });
+  return { ...entry, members, tuned: true, name: members.map(m => m.name).join(entry.mode === 'and' ? ' ∧ ' : ' ∨ ') };
+}
+
 /* 등록된 전략(단일 또는 혼합)의 보유 상태. 혼합은 구성 전략을 각각 돌린 뒤(손절·익절 없이 — runCombo와 같다) 봉마다 합친다.
-   and: 모두 보유 중일 때만 / or: 하나라도 보유 중이면 */
+   and: 모두 보유 중일 때만 / or: 하나라도 보유 중이면. skipped: 비트코인 조건으로 건너뛴 매수 신호 */
 export function holdOf(bars, entry){
   if (entry.members){
     if (!['and', 'or'].includes(entry.mode)) throw new Error('혼합 방식은 and 또는 or');
     if (entry.members.length < 2) throw new Error('혼합하려면 전략이 2개 이상 필요합니다');
-    const rs = entry.members.map(m => replay(bars, m.strategy, { noStops: true }));
+    const rs = memberRuns(bars, entry);
     const hold = new Uint8Array(bars.length);
     for (let i = 0; i < bars.length; i++) hold[i] = (entry.mode === 'and' ? rs.every(r => r.hold[i]) : rs.some(r => r.hold[i])) ? 1 : 0;
     // 보유로 바뀐 이유 — 그 봉에서 보유인 구성 전략의 이름(방금 조건이 맞은 것은 그 조건도)
     const EXIT = ['signal', 'maxBars', 'stopLoss', 'takeProfit'];
     return { hold, why: i => !hold[i] ? '' : rs.map((r, j) => r.hold[i] ? `${entry.members[j].name || `전략 ${j + 1}`}${r.why[i] && !EXIT.includes(r.why[i]) ? `(${r.why[i]})` : ''}` : '').filter(Boolean).join(entry.mode === 'and' ? ' 그리고 ' : ' / '),
-      conditions: { buy: rs.map(r => `(${r.conditions.buy.join(' & ')})`), sell: rs.map(r => `(${r.conditions.sell.join(' & ')})`) } };
+      conditions: { buy: rs.map(r => `(${r.conditions.buy.join(' & ')})`), sell: rs.map(r => `(${r.conditions.sell.join(' & ')})`) }, skipped: rs.flatMap(r => r.skipped) };
   }
   const r = replay(bars, entry.strategy);
-  return { hold: r.hold, why: i => r.why[i], conditions: r.conditions };
+  return { hold: r.hold, why: i => r.why[i], conditions: r.conditions, skipped: [] };
 }
 
 /* 닫힌 봉까지 보고 지금 상태를 정한다.
@@ -102,7 +136,55 @@ export function desired(bars, entry){
   const w = h.why(k);
   return { hold: !!h.hold[last], fresh: flipped && k === last, since: flipped ? bars[k].t : null, price: bars[k].c, bar: bars[last].t,
     reason: h.hold[last] ? (w && !['signal', 'maxBars', 'stopLoss', 'takeProfit'].includes(w) ? w : h.conditions.buy.join(' & ')) : ({ maxBars: '최대 보유 봉 수를 채움', stopLoss: '손절선에 닿음', takeProfit: '익절선에 닿음' }[w] || h.conditions.sell.join(' & ') || '매도 조건'),
+    skip: h.skipped.find(s => s.t === bars[last].t) || null,   // 방금 닫힌 봉의 매수 신호를 비트코인 조건으로 건너뛰었다
     ready: true };
+}
+
+/* 직접 산 것(조건과 상관없이 산 것)을 전략이 이어받았나 — 산 때의 상태(그때 마지막으로 닫힌 봉)부터 한 번이라도 '보유'였으면 그때부터 전략대로 판다.
+   이어받기 전에는 전략이 '보유 아님'이어도 팔지 않는다(사자마자 팔지 않게) */
+export function adoptedSince(bars, entry, buySec){
+  const step = INTERVALS[entry.interval].sec, h = holdOf(bars, entry).hold;
+  return bars.some((b, i) => h[i] && b.t + step > buySec - step);
+}
+/* 판매 조건 고르기 — 등록된 전략(혼합이면 구성 전략마다)의 매도 조건을 같은 것끼리 하나로. 직접 산 것에 골라 붙인다.
+   rule: { id, interval, sell, sellLogic, label } — 장부에 그대로 복사해 둔다(등록부가 바뀌어도 산 때 고른 조건으로 판다) */
+// 버튼에 쓸 쉬운 말 — 모양을 아는 조건만. 모르는 모양은 지표 이름 그대로
+const sideOf = x => isSpec(x) ? `${x.type}${x.output ? `.${x.output}` : ''}` : String(x);
+const EASY = {
+  'price|crossBelow|keltner.middle': () => '켈트너 중심선 아래로 내려가면',
+  'disparity|crossAbove|100': c => `${c.left.period || 20}봉 평균 위로 돌아오면`,
+  'bb.percentB|crossAbove|1': () => '볼린저 상단을 넘으면',
+  'bb.percentB|crossAbove|0.5': () => '볼린저 중심선을 넘으면',
+  'bb.percentB|crossBelow|0.5': () => '볼린저 중심선 아래로 내려가면',
+  'ibs|>|0.8': () => 'IBS 0.8 넘게 마감하면',
+  'rsi|crossAbove|70': c => `RSI(${c.left.period}) 70을 넘으면`,
+  'rsi|>|70': c => `RSI(${c.left.period}) 70 위에서 마감하면`,
+  'price|>|sma': c => `${c.right.period}봉 평균 위에서 마감하면`,
+  'cci|crossBelow|0': () => 'CCI 0 아래로 내려가면',
+  'obv.obv|crossBelow|obv.ma': c => `OBV가 ${c.right.period}봉 평균 아래로 내려가면`
+};
+const easyOf = (c, fallback) => (EASY[`${sideOf(c.left)}|${c.op}|${sideOf(c.right)}`] || (() => fallback))(c);
+export function exitRules(strategies){
+  const out = [], seen = new Set();
+  for (const s of strategies) (s.members ? s.members.map(m => m.strategy) : [s.strategy]).forEach((st, j) => {
+    if (!st || !(st.sell || []).length) return;
+    const sig = JSON.stringify([s.interval, st.sell, st.sellLogic || 'and']); if (seen.has(sig)) return; seen.add(sig);
+    const label = buildConditions(st.sell, [], new Map()).map((c, k) => easyOf(st.sell[k], c.label)).join(st.sellLogic === 'or' ? ' 또는 ' : ' 그리고 ');
+    out.push({ id: `${s.id}~${j}`, interval: s.interval, sell: st.sell, sellLogic: st.sellLogic || 'and', label: `${s.interval === '1h' ? '' : `${INTERVALS[s.interval].label} · `}${label}` });
+  });
+  return out;
+}
+/* 고른 판매 조건이 산 뒤 닫힌 봉에서 맞았나 — 처음 맞은 봉. 산 때 걸쳐 있던 봉(산 뒤에 닫힌 봉)부터 본다 */
+export function ruleExit(bars, rule, buySec){
+  const step = INTERVALS[rule.interval].sec, test = combine(buildConditions(rule.sell, bars, new Map()), rule.sellLogic);
+  for (let i = 0; i < bars.length; i++) if (bars[i].t + step > buySec && test(i)) return { at: bars[i].t, price: bars[i].c };
+  return null;
+}
+/* 봉이 닫히기 전 — 아직 닫히지 않은 봉(live)이 지금 값으로 닫힌다면 조건이 어떻게 되나. 기준선(켈트너 등)도 그 봉을 넣고 다시 계산한다.
+   buy: 닫힌 봉까지는 보유 아님인데 지금 값으로 닫히면 매수 신호 · sell: 보유인데 지금 값으로 닫히면 매도 */
+export function earlyOf(bars, live, entry){
+  const closed = desired(bars, entry), next = live ? desired([...bars, live], entry) : closed;
+  return { buy: !closed.hold && next.hold && next.fresh, sell: closed.hold && !next.hold, reason: next.reason, closed, next };
 }
 
 /* ---------- 감시: 지금 무엇을 기다리고, 얼마나 남았나 ---------- */
@@ -132,6 +214,11 @@ function condView(c, bars, cache){
   if (level && level.values[last] != null) return { kind: 'level', name: level.name, above: level.above, cross, met, now: close, target: level.values[last], gap_pct: (level.values[last] / close - 1) * 100, values: level.values };
   return { kind: 'value', name: specLabel(c.left), above: up, cross, met, now: a, target: b, target_name: R ? specLabel(c.right) : null };
 }
+/* 고른 판매 조건(rule)을 감시 중 줄로 — 가격선으로 풀 수 있으면 level(그래프에 긋는다), 아니면 value. need: 'any'(하나만 되면) | 'all' */
+export function ruleView(bars, rule){
+  const cache = new Map();
+  return { conds: rule.sell.map(c => condView(c, bars, cache)), need: rule.sellLogic === 'or' || rule.sell.length <= 1 ? 'any' : 'all' };
+}
 /* 등록 전략 하나를 이 봉들로 본 지금 상태와, 상태가 바뀌려면 남은 조건.
    hold: 전략상 지금 들고 있는 구간인가 · parts: 구성 전략마다 { name, hold, conds } — 들고 있지 않으면 매수 조건, 들고 있으면 매도 조건
    need: 'any'(하나만 되면) | 'all'(모두 돼야) — 지금 상태가 바뀌려면 parts의 조건 중 얼마나 돼야 하나 · wait: 그 조건을 봐야 하는 parts */
@@ -139,8 +226,10 @@ export function watchOf(bars, entry){
   const d = desired(bars, entry), last = bars.length - 1;
   const members = entry.members ? entry.members.map(m => ({ name: m.name, strategy: m.strategy })) : [{ name: entry.name, strategy: entry.strategy }];
   const cache = new Map();
-  const parts = members.map(m => { const r = replay(bars, m.strategy, { noStops: !!entry.members }), hold = !!r.hold[last], s = m.strategy;
-    return { name: m.name, hold, logic: (hold ? s.sellLogic : s.buyLogic) === 'or' ? 'any' : 'all', conds: ((hold ? s.sell : s.buy) || []).map(c => condView(c, bars, cache)) }; });
+  const runs = entry.members ? memberRuns(bars, entry) : [replay(bars, entry.strategy)];
+  // skipped: 비트코인 조건으로 건너뛴 보유 구간 안 — 매도 조건(중심선 이탈)이 온 뒤 새 신호부터 다시 본다
+  const parts = members.map((m, j) => { const r = runs[j], hold = !!r.hold[last], skipped = !hold && !!(r.raw && r.raw[last]), s = m.strategy, look = hold || skipped;
+    return { name: m.name, hold, skipped, gate: (entry.members && entry.members[j].gate) || null, logic: (look ? s.sellLogic : s.buyLogic) === 'or' ? 'any' : 'all', conds: ((look ? s.sell : s.buy) || []).map(c => condView(c, bars, cache)) }; });
   // 혼합: or는 하나라도 보유면 보유, and는 모두 보유여야 보유
   const or = !entry.members || entry.mode === 'or';
   const wait = d.hold ? parts.filter(p => p.hold) : parts.filter(p => !p.hold);

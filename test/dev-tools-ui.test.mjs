@@ -94,7 +94,7 @@ function inline(item, runs, feed = {}){
     plKept:(id,f,items)=>items.map(it=>({it,gone:false})), plBulk:()=>'', plBadge:t=>`<i>${t}</i>`, plTime:()=>'14:02', plMin:()=>1, plRunLine:()=>'',
     plStepNow:r=>r.steps.find(s=>!['done','skipped'].includes(s.status))||r.steps[r.steps.length-1],
     plVerdictOf:r=>{ const st=[...r.steps].reverse().find(s=>s.output&&s.output.verdict); return st?{v:st.output.verdict,findings:[],step:st}:null; },
-    plFindAct:()=>null, plFinds:()=>'', plFoldOf:()=>null, plAskActs:()=>'<button>끄고 실행</button>', plLastChange:()=>null, plChangeBtn:()=>'', plUnfilled:()=>false });
+    plFindAct:()=>null, plStartsOf:(f,it)=>Array.isArray(it&&it.starts)?f.starts.filter(w=>it.starts.includes(w)):f.starts, plFinds:()=>'', plFoldOf:()=>null, plAskActs:()=>'<button>끄고 실행</button>', plLastChange:()=>null, plChangeBtn:()=>'', plUnfilled:()=>false });
   vm.runInContext(inlineCode, ctx);
   return ctx.plInlineFeed('dev-tools', x, f);
 }
