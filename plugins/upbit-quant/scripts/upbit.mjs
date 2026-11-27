@@ -82,6 +82,12 @@ export function client({ access = '', secret = '', base = API, fetchFn = globalT
       }
       return [...byT.values()].filter(b => b.t > since && b.t + STEP[interval] <= nowSec).sort((a, b) => a.t - b.t);   // 아직 닫히지 않은 마지막 봉은 뺀다
     },
+    /* 아직 닫히지 않은 지금 봉 — 이 봉에 거래가 없었으면 null */
+    async liveBar(market, interval, { now = Date.now() } = {}){
+      const rows = await call('GET', `/v1/candles/${PATH[interval]}`, { market, count: 1 }), c = Array.isArray(rows) && rows[0];
+      const t = c ? Date.parse(`${c.candle_date_time_utc}Z`) / 1000 : 0;
+      return c && t + STEP[interval] > Math.floor(now / 1000) ? { t, o: c.opening_price, h: c.high_price, l: c.low_price, c: c.trade_price, v: c.candle_acc_trade_volume ?? 0 } : null;
+    },
     /* ---------- 거래(JWT) ---------- */
     accounts: () => call('GET', '/v1/accounts', null, { auth: true }),
     chance: market => call('GET', '/v1/orders/chance', { market }, { auth: true }),
