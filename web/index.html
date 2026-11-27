@@ -1205,6 +1205,7 @@ body.has-chat-fab main{padding-bottom:120px}
 @keyframes pl-leave{to{transform:translateX(32px);opacity:0}}
 @media (prefers-reduced-motion:reduce){.pl-leave{animation:none}}
 @media (max-width:599px){.pl-ccard{padding:16px}.pl-ccard .btn{min-height:44px}}
+.pl-mchart{flex:1 0 100%;min-width:0}.pl-mchart .pl-chart{padding:0}
 .pl-see{flex:1 0 100%;min-width:0;padding:10px 12px;background:var(--surface-2);border-radius:var(--r-md)}
 .pl-see+.pl-see{margin-top:-4px}
 .pl-see~.pl-btns{margin-left:auto}
@@ -4439,7 +4440,7 @@ function vNotFound(){
 /* ---------------- 플러그인 (SPEC §0-3 · 설계 prototype/plugins-ux.md) ----------------
    설치·승인·비밀값·실행은 로컬 서버(server/runner.js)가 맡는다. 화면은 상태를 읽고, 누른 것을 보낸다.
    돌리는 컴퓨터가 아닌 기기에서 누른 것은 서버가 받은편지함 파일로 남겨 동기화로 보낸다. */
-const PL = { p:null, st:null, list:null, machine:{}, scripts:{}, bundled:null, at:0, loading:false, error:null, inspect:null, inspecting:false, busy:'', sent:{}, confirm:null, live:'', keep:{}, keepTab:null, picked:{}, fq:{}, track:{}, trackN:0, trackTimer:0, reveal:{}, revealN:0, web:{} };
+const PL = { p:null, st:null, list:null, machine:{}, scripts:{}, bundled:null, at:0, loading:false, error:null, inspect:null, inspecting:false, busy:'', sent:{}, confirm:null, live:'', keep:{}, keepTab:null, picked:{}, pickedSig:{}, fq:{}, track:{}, trackN:0, trackTimer:0, reveal:{}, revealN:0, web:{} };
 const plOK = () => !!STORE && STORE.kind === 'server';
 const papi = (sub, body, method) => STORE.json(`/api/profile/${encodeURIComponent(S.profile)}${sub}`,
   body !== undefined || method ? { method:method || 'POST', headers:{ 'content-type':'application/json' }, body:body !== undefined ? JSON.stringify(body) : undefined } : undefined);
@@ -4522,7 +4523,7 @@ async function plStateGet(){
 }
 async function plLoad(force){
   if (!plOK() || PL.loading) return;
-  if (PL.p !== S.profile) Object.assign(PL, { p:S.profile, st:null, etag:null, list:null, machine:{}, scripts:{}, at:0, inspect:null, sent:{}, keep:{}, picked:{}, fq:{}, track:{}, reveal:{}, web:{} });
+  if (PL.p !== S.profile) Object.assign(PL, { p:S.profile, st:null, etag:null, list:null, machine:{}, scripts:{}, at:0, inspect:null, sent:{}, keep:{}, picked:{}, pickedSig:{}, fq:{}, track:{}, reveal:{}, web:{} });
   if (!force && PL.at && Date.now() - PL.at < 10000) return;
   PL.loading = true;
   try {
@@ -4757,6 +4758,8 @@ document.addEventListener('keydown', e => {
   if (to != null){ e.preventDefault(); plChartAt(el, to); }
 });
 // 항목의 손익 색(tone: up 이익 빨강 · down 손해 파랑) — 제목 글자색과 왼쪽 막대. 뜻은 플러그인이 제목 부호·배지로도 적는다
+// 이 항목에 둘 워크플로우 버튼 — 항목이 starts를 내면 목록의 start 중 그것만(예: 이미 산 코인에는 [지금 사기]를 두지 않는다)
+const plStartsOf = (f, it) => Array.isArray(it && it.starts) ? f.starts.filter(w => it.starts.includes(w)) : f.starts;
 const plTone = it => ['up', 'down'].includes(it && it.tone) ? `pl-tone-${it.tone}` : '';
 function plItemRow(it, hide){
   const ex = it.detail && it.detail.length ? it.detail[it.detail.length - 1] : null;
@@ -4894,17 +4897,24 @@ function hwpxRender(view, { xmls, images }){
 // 묻는 단계의 선택지를 버튼으로(ask.inline). 누른 뒤에는 같은 자리에 '하는 중'을 둔다
 // 앞 단계 결과가 비어 이 단계의 값을 못 채워 멈춘 것
 const plUnfilled = s => /^채우지 못한 값이 있어요/.test((s && s.error) || '');
+// 묻는 말의 서명 — 고른 뒤 같은 단계가 곧바로 다른 것을 물으면(예: 금액 → 판매 조건) 서명이 달라져 '하는 중'을 거둔다.
+// 중간의 '하는 중' 상태를 못 보고 지나쳐도 새 질문이 보이게(시계를 견주지 않는다 — 휴대폰과 서버의 시계가 달라도 된다)
+const plAskSig = s => { const a = s.ask || {}, t = JSON.stringify([s.key, a.question, a.hint, (a.choices || []).map(c => c.value), a.value]); let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+function plPickedNow(r, s){
+  const sig = PL.pickedSig[r.id];
+  if (PL.picked[r.id] && (s.status !== 'input' || (sig && sig !== plAskSig(s)))){ delete PL.picked[r.id]; delete PL.pickedSig[r.id]; }
+  return PL.picked[r.id];
+}
 function plChoices(id, r, s){
-  const a = s.ask || {}, picked = PL.picked[r.id];
-  if (picked && s.status !== 'input') delete PL.picked[r.id];
+  const a = s.ask || {}, picked = plPickedNow(r, s);
   if (picked || PL.sent[r.id]) return `<span class="pl-acts-note" role="status">${esc(picked ? `${picked} 하는 중…` : '보냈어요')}</span>`;
-  return (a.choices || []).map(c => `<button class="btn ${c.recommended ? 'btn-primary' : 'btn-ghost'} btn-sm" type="button" data-pl="choose" data-id="${id}" data-run="${r.id}" data-step="${esc(s.key)}" data-value="${esc(c.value)}" data-label="${esc(c.label)}"${c.confirm ? ` data-confirm="${esc(c.confirm)}"` : ''}>${esc(c.label)}</button>`).join('');
+  return (a.choices || []).map(c => `<button class="btn ${c.recommended ? 'btn-primary' : 'btn-ghost'} btn-sm" type="button" data-pl="choose" data-id="${id}" data-run="${r.id}" data-step="${esc(s.key)}" data-value="${esc(c.value)}" data-label="${esc(c.label)}" data-sig="${plAskSig(s)}"${c.confirm ? ` data-confirm="${esc(c.confirm)}"` : ''}>${esc(c.label)}</button>`).join('');
 }
 // 묻는 단계(ask.inline)를 그 자리에서 — 적는 칸(free)이 있으면 선택지 위에 칸과 [free_label]을 둔다. 보낸 뒤에는 plChoices가 '하는 중'을 보인다
 function plFreeForm(id, r, s){
-  const a = s.ask || {}; if (!a.free || PL.picked[r.id] || PL.sent[r.id]) return '';
+  const a = s.ask || {}; if (!a.free || plPickedNow(r, s) || PL.sent[r.id]) return '';
   const eid = `pl-ia-err-${String(r.id).replace(/[^\w-]/g, '')}`, num = a.free_type === 'number';
-  return `<form class="pl-ianswer" data-pl-form="inline-answer" data-id="${esc(id)}" data-run="${esc(r.id)}" data-step="${esc(s.key)}" data-label="${esc(a.free_label || '이걸로 하기')}" novalidate>
+  return `<form class="pl-ianswer" data-pl-form="inline-answer" data-id="${esc(id)}" data-run="${esc(r.id)}" data-step="${esc(s.key)}" data-label="${esc(a.free_label || '이걸로 하기')}" data-sig="${plAskSig(s)}" novalidate>
     <input class="input" name="v" value="${esc(a.value || '')}" placeholder="${esc(a.placeholder || '')}" aria-label="${esc(a.question || '답')}" aria-describedby="${eid}" autocomplete="off" spellcheck="false"${num ? ' inputmode="numeric"' : ''}>
     <button class="btn btn-primary btn-sm" type="submit">${esc(a.free_label || '이걸로 하기')}</button>
     <p class="err" id="${eid}" hidden>${num ? '숫자를 적어 주세요' : '내용을 적어 주세요'}</p></form>`;
@@ -5024,7 +5034,7 @@ function plInlineFeed(id, x, f){
     // 워크플로우가 여럿이면(start: 최신화, 받기, 띄우기 …) 워크플로우마다 버튼 — 첫 번째만 강조. 도는 중인 워크플로우 버튼은 잠근다
     const live = w => runs.some(z => z.item.id === it.id && z.workflow === w && ['queued', 'running', 'waiting', 'input'].includes(z.status));
     const multi = f.starts && f.starts.length > 1 && !gone && (plIsRunner() || plRunner())
-      ? f.starts.map((w, i) => `<button class="btn ${i ? 'btn-text' : 'btn-tonal'} btn-sm" type="button" data-pl="start" data-id="${id}" data-feed="${esc(f.name)}" data-item="${esc(it.id)}" data-wf="${esc(w)}" data-title="${esc(it.title)}" aria-label="${esc(it.title)} ${esc(w)}" ${live(w) || PL.sent[`item:${it.id}`] ? 'disabled' : ''}>${esc(i ? w : f.start_label || w)}${live(w) ? ' 중' : ''}</button>`).join('') : '';
+      ? plStartsOf(f, it).map((w, i) => `<button class="btn ${i ? 'btn-text' : 'btn-tonal'} btn-sm" type="button" data-pl="start" data-id="${id}" data-feed="${esc(f.name)}" data-item="${esc(it.id)}" data-wf="${esc(w)}" data-title="${esc(it.title)}" aria-label="${esc(it.title)} ${esc(w)}" ${live(w) || PL.sent[`item:${it.id}`] ? 'disabled' : ''}>${esc(i ? w : f.start_label || w)}${live(w) ? ' 중' : ''}</button>`).join('') : '';
     let tone = '', head = '', body = '', acts = '';
     const s = r && plStepNow(r), vd = r && plVerdictOf(r);
     if (r && ['done', 'stopped', 'canceled'].includes(r.status)) delete PL.picked[r.id];
@@ -5661,7 +5671,7 @@ function plCardsFeed(id, x, f){
     const body = (it.detail || []).filter(d => d.text && (!hide || d.kind !== hide)).map(d => d.kind ? box(d) : `<p class="pl-cbody">${esc(d.text)}</p>`).join('');
     const ans = hide && !shut ? (it.detail || []).filter(d => d.kind === hide).map(d => `<div class="pl-callout pl-ans" id="pla-${PL.reveal[key]}" tabindex="-1"><span class="lbl">${esc(d.kind)}</span><p>${esc(d.text)}</p></div>`).join('') : '';
     const btns = shut ? `<button class="btn btn-primary btn-sm" type="button" data-pl="reveal" data-key="${esc(key)}" aria-label="${name} ${esc(hide)} 보기">${esc(hide)} 보기</button>`
-      : f.starts.map((w, i) => `<button class="btn ${i ? 'btn-ghost' : 'btn-primary'} btn-sm" type="button" data-pl="start" data-id="${id}" data-feed="${esc(f.name)}" data-item="${esc(it.id)}" data-wf="${esc(w)}" data-title="${esc(it.title)}" aria-label="${name} ${esc(w)}" ${locked || live(it, w) || PL.sent[`item:${it.id}`] ? 'disabled' : ''}>${esc(w)}</button>`).join('');
+      : plStartsOf(f, it).map((w, i) => `<button class="btn ${i ? 'btn-ghost' : 'btn-primary'} btn-sm" type="button" data-pl="start" data-id="${id}" data-feed="${esc(f.name)}" data-item="${esc(it.id)}" data-wf="${esc(w)}" data-title="${esc(it.title)}" aria-label="${name} ${esc(w)}" ${locked || live(it, w) || PL.sent[`item:${it.id}`] ? 'disabled' : ''}>${esc(w)}</button>`).join('');
     const chips = [...(it.tags || []).map(t => plBadge(t, 'review')), ...(it.meta || []).slice(0, 5).map(m => `<span class="pl-chip">${esc(m)}</span>`)].join('');
     const src = plUrl(it.url) ? `<a class="pl-src" href="${esc(plUrl(it.url))}" target="_blank" rel="noopener">출처 보기 <span aria-hidden="true">↗</span><span class="sr-only">— ${name}, 새 창</span></a>` : '';
     return `<li class="pl-ccard${tk && tk.t.leaving ? ' pl-leave' : ''}" data-pl-row="${esc(key)}">
@@ -5705,14 +5715,14 @@ function plMultiFeed(id, x, f){
     const tk = plTrackOf(id, x, f, it) || (open ? { t:{ n:`r${String(open.id).replace(/[^\w-]/g, '')}` }, run:open, fb:PKMPlugin.runFeedback(open) } : null), locked = tk && plTrackBusy(tk), leaving = tk && tk.fb.phase === 'done' && plDoneLeaves(f);
     const ttl = plUrl(it.url) ? `<a class="title" href="${esc(plUrl(it.url))}" target="_blank" rel="noopener">${esc(it.title)} <span aria-hidden="true">↗</span><span class="sr-only">새 창</span></a>` : `<span class="title">${esc(it.title)}</span>`;
     const ask = tk && tk.fb.phase === 'input';   // 내 확인을 기다리는 워크플로우는 [확인하기]가 대신한다 — 잠긴 버튼을 겹쳐 두지 않는다
-    const btns = f.starts.map((w, i) => ask && live(it, w) ? '' : `<button class="btn ${i ? 'btn-text' : 'btn-tonal'} btn-sm" type="button" data-pl="start" data-id="${id}" data-feed="${esc(f.name)}" data-item="${esc(it.id)}" data-wf="${esc(w)}" data-title="${esc(it.title)}" aria-label="${esc(it.title)} ${esc(w)}" ${locked || live(it, w) || PL.sent[`item:${it.id}`] ? 'disabled' : ''}>${esc(w)}${live(it, w) ? ' 중' : ''}</button>`).join('');
+    const btns = plStartsOf(f, it).map((w, i) => ask && live(it, w) ? '' : `<button class="btn ${i ? 'btn-text' : 'btn-tonal'} btn-sm" type="button" data-pl="start" data-id="${id}" data-feed="${esc(f.name)}" data-item="${esc(it.id)}" data-wf="${esc(w)}" data-title="${esc(it.title)}" aria-label="${esc(it.title)} ${esc(w)}" ${locked || live(it, w) || PL.sent[`item:${it.id}`] ? 'disabled' : ''}>${esc(w)}${live(it, w) ? ' 중' : ''}</button>`).join('');
     // 항목에 붙은 내용(예: 볼 파일)은 제목과 버튼 사이에 — 보고 나서 누르게
     const see = (it.detail || []).map((d, k) => { const key = `pl-see-${id}-${it.id}-${k}`;   // 목록을 다시 가져와도 펼친 칸은 그대로
       const mdText = d.kind === 'file' && /\.md$/i.test(d.who) && d.text.replace(/^#{1,6}\s+(.+)$/gm, '**$1**');   // 목록 항목 안이라 파일의 제목은 강조 글자로
       const fk = d.kind === 'file' && `${d.who}\n${d.text}`, again = fk && seenFile.has(fk); if (fk) seenFile.add(fk);
       if (again) return `<div class="pl-see"><details class="more" data-key="${esc(key)}"><summary>${esc(d.who)}<span class="faint">&nbsp;· 위 항목과 같은 파일</span></summary>${mdText ? `<div class="md pl-md">${md(mdText)}</div>` : `<p class="pl-text">${esc(d.text)}</p>`}</details></div>`;
       return `<div class="pl-see">${d.who ? `<p class="pl-see-path">${esc(d.who)}</p>` : ''}${mdText ? plMd(mdText, 300, key, it.title) : plText(d.text, 300, key, it.title)}</div>`; }).join('');
-    return `<li data-pl-row="${esc(plTrackKey(id, f.name, it.id))}"${plTone(it) ? ` class="${plTone(it)}"` : ''}><div class="row pl-multi-row"><span class="body">${ttl}${(it.tags || []).map(t => plBadge(t, 'ok')).join(' ')}<span class="meta">${(it.meta || []).slice(0, 4).map(mm => `<span>${esc(mm)}</span>`).join('')}</span></span>${see}${tk ? plTrackLine(id, f, it, tk) : ''}${leaving ? '' : `<span class="pl-btns">${btns}</span>`}</div></li>`;
+    return `<li data-pl-row="${esc(plTrackKey(id, f.name, it.id))}"${plTone(it) ? ` class="${plTone(it)}"` : ''}><div class="row pl-multi-row"><span class="body">${ttl}${(it.tags || []).map(t => plBadge(t, 'ok')).join(' ')}<span class="meta">${(it.meta || []).slice(0, 4).map(mm => `<span>${esc(mm)}</span>`).join('')}</span></span>${see}${it.chart ? `<div class="pl-mchart">${plChart(it.chart)}</div>` : ''}${tk ? plTrackLine(id, f, it, tk) : ''}${leaving ? '' : `<span class="pl-btns">${btns}</span>`}</div></li>`;
   };
   // 목록에 있는 항목의 실행은 그 줄에 보이므로 '내 차례'·'진행 중'에 다시 올리지 않는다(목록에서 빠진 항목의 실행만)
   const listed = new Set(items.map(it => it.id)), apart = r => !listed.has(r.item.id);
@@ -5721,7 +5731,7 @@ function plMultiFeed(id, x, f){
   return `${err}
     ${mineR.length ? section(`내 차례 <span class="count">${mineR.length}</span>`, plList(mineR.map(r => plRunRow(id, x, r)))) : ''}
     ${going.length ? section(`진행 중 <span class="count">${going.length}</span>`, plList(going.map(r => plRunRow(id, x, r)))) : ''}
-    ${section(`${esc(f.name)}${shown.length ? ` <span class="count">${shown.length}</span>` : ''}`, `${f.description ? `<p class="faint" style="margin:-4px 0 12px">${esc(f.description)}</p>` : ''}${chips}${shown.length ? plList(shown.map(row)) : items.length ? `<p class="faint">${esc(f.empty || '비어 있어요')}</p>` : fs_.at || fs_.ok ? `<p class="faint">${esc(f.empty || '비어 있어요')}</p><a class="btn btn-tonal btn-sm" href="#/plugins/${id}/setup">설정 열기</a>` : ''}`)}
+    ${section(`${esc(f.name)}${shown.length ? ` <span class="count">${shown.length}</span>` : ''}`, `${f.description ? `<p class="faint" style="margin:-4px 0 12px">${esc(f.description)}</p>` : ''}${fs_.note && shown.length ? `<p class="faint" style="margin:-4px 0 12px">${esc(fs_.note)}</p>` : ''}${chips}${shown.length ? plList(shown.map(row)) : items.length ? `<p class="faint">${esc(f.empty || '비어 있어요')}</p>` : fs_.at || fs_.ok ? `<p class="faint">${esc(f.empty || '비어 있어요')}</p><a class="btn btn-tonal btn-sm" href="#/plugins/${id}/setup">설정 열기</a>` : ''}`)}
     ${ended.length ? `<details class="more" data-key="pl-ended-${id}-${esc(f.name)}"><summary>끝난 작업 ${ended.length}</summary>${plList(ended.map(r => plRunRow(id, x, r)))}</details>` : ''}`;
 }
 async function plAct(id, a, okMsg){
@@ -5810,7 +5820,7 @@ document.addEventListener('click', async e => {
       plAct(id, a, b.dataset.wf ? `${ttl} · ${b.dataset.wf} 시작했어요` : `${ttl}을 시작했어요`); break;
     }
     case 'choose': {   // 목록 줄의 선택지 버튼 — 고른 자리에 '하는 중'을 두고 보낸다. 선택지에 confirm 말이 있으면 한 번 더 묻는다
-      const send = () => { if (b.dataset.find) (PL.fq[run] ||= {})[b.dataset.value] = Date.now(); else PL.picked[run] = b.dataset.label; render(); plAct(id, { type:'answer', run, step, value:b.dataset.value }); };
+      const send = () => { if (b.dataset.find) (PL.fq[run] ||= {})[b.dataset.value] = Date.now(); else { PL.picked[run] = b.dataset.label; if (b.dataset.sig) PL.pickedSig[run] = b.dataset.sig; } render(); plAct(id, { type:'answer', run, step, value:b.dataset.value }); };
       if (b.dataset.confirm) plAsk({ title:`${b.dataset.label} — 진행할까요?`, body:`<p>${esc(b.dataset.confirm)}</p>`, ok:b.dataset.label, danger:true }, send); else send();
       break;
     }
@@ -5945,7 +5955,7 @@ document.addEventListener('submit', async e => {
   } else if (kind === 'inline-answer'){   // 목록 줄·작업 화면의 적는 칸 — 보낸 자리에 '하는 중'
     const v = f.v.value.trim(), err = f.querySelector('.err');
     if (!v){ err.hidden = false; f.v.setAttribute('aria-invalid', 'true'); return focusEl(f.v); }
-    PL.picked[f.dataset.run] = f.dataset.label; render();
+    PL.picked[f.dataset.run] = f.dataset.label; PL.pickedSig[f.dataset.run] = f.dataset.sig; render();
     plAct(id, { type:'answer', run:f.dataset.run, step:f.dataset.step, value:v });
   } else if (kind === 'project-answer'){
     if (!f.reportValidity()) return;
