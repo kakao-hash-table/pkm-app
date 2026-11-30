@@ -1164,7 +1164,7 @@ body.has-chat-fab main{padding-bottom:120px}
 .pl-ihead .meta{display:flex;flex-wrap:wrap;gap:4px 12px;color:var(--text-2);font-size:.875rem}.pl-acts-note{color:var(--text-2);font-size:.875rem}
 .pl-finds{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:10px;counter-reset:f}
 .pl-finds>li{padding:10px 12px;border-radius:var(--r-md);background:var(--surface);border:1px solid var(--line)}
-.pl-find-acts{margin-top:8px}.pl-find-more{margin-top:4px}.pl-find-more>summary{font-size:.8125rem;color:var(--text-2);cursor:pointer}.pl-find-head{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.pl-where{font-weight:700;overflow-wrap:anywhere}.pl-where code{font-size:.8125rem;overflow-wrap:anywhere}
+.pl-diff{margin-top:8px;border:1px solid var(--line,rgba(127,127,127,.3));border-radius:8px;overflow:hidden}.pl-diff-file{padding:6px 10px;font-size:.8125rem;border-bottom:1px solid var(--line,rgba(127,127,127,.3));overflow-wrap:anywhere}.pl-diff pre{margin:0;padding:6px 0;overflow-x:auto;font-size:.8125rem;line-height:1.5;white-space:pre}.pl-diff pre span{display:block;padding:0 10px;min-width:max-content}.pl-diff-add{background:rgba(46,160,67,.2)}.pl-diff-del{background:rgba(248,81,73,.2)}.pl-diff-hunk{color:var(--text-2);background:rgba(127,127,127,.12)}.pl-find-acts{margin-top:8px}.pl-find-more{margin-top:4px}.pl-find-more>summary{font-size:.8125rem;color:var(--text-2);cursor:pointer}.pl-find-head{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.pl-where{font-weight:700;overflow-wrap:anywhere}.pl-where code{font-size:.8125rem;overflow-wrap:anywhere}
 .pl-find-title{display:block;margin-top:6px}.pl-find-text{margin:4px 0 0;color:var(--text-2);overflow-wrap:anywhere;white-space:pre-wrap}
 .pl-say{margin-top:8px;padding:8px 10px;border-left:3px solid var(--line-strong);background:var(--surface-2);border-radius:0 var(--r-md) var(--r-md) 0;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
 .pl-hide-row{display:flex;align-items:stretch}.pl-hide-row>.row{flex:1;min-width:0}
@@ -4795,6 +4795,17 @@ const plVerdictOf = r => { for (let i = r.steps.length - 1; i >= 0; i--){ const 
 // fold: true인 줄(자동으로 채운 것처럼 내가 할 일이 아닌 것)은 접힌 한 묶음으로 아래에 — 펼친 상태는 다시 그려도 남는다(data-key)
 const plFoldOf = (r, vd) => ({ key:`pl-fold-${r.id}-${vd.step.key}`.replace(/[^\w가-힣-]/g, '_'), label:String((vd.step.output || {}).fold_label || '').slice(0, 30) });
 // act({ run, step })가 있으면(그 단계가 inline으로 묻고 있을 때) 줄의 choose({ value, label, confirm })를 그 줄의 답 버튼으로 그린다 — 짚은 곳마다 따로 하게
+// 짚은 곳의 diff(바꿀 코드) — "--- 파일" · "@@ 줄 @@" · "-지울 줄" · "+넣을 줄" · " 그대로인 줄". 색만으로 뜻을 전하지 않게 줄 앞의 -/+ 기호를 그대로 둔다
+function plDiff(text){
+  const blocks = []; let cur = null;
+  for (const line of String(text || '').split('\n')){
+    if (line.startsWith('--- ')){ cur = { file: line.slice(4).trim(), rows: [] }; blocks.push(cur); continue; }
+    if (!cur){ cur = { file: '', rows: [] }; blocks.push(cur); }
+    const k = line.startsWith('@@') ? 'hunk' : line.startsWith('+') ? 'add' : line.startsWith('-') ? 'del' : 'ctx';
+    cur.rows.push(`<span class="pl-diff-${k}">${esc(k === 'hunk' ? line : (line[0] === '+' || line[0] === '-' ? line[0] : ' ') + ' ' + (k === 'ctx' ? line.replace(/^ /, '') : line.slice(1))) || ' '}</span>`);
+  }
+  return blocks.filter(b => b.rows.length).map(b => `<div class="pl-diff" role="group" aria-label="${esc(b.file ? `${b.file}에서 바꿀 코드` : '바꿀 코드')}">${b.file ? `<div class="pl-diff-file"><code>${esc(b.file)}</code></div>` : ''}<pre tabindex="0">${b.rows.join('\n')}</pre></div>`).join('');
+}
 function plFinds(list, id, fold, act){
   if (!list.length) return '';
   const folded = fold ? list.filter(f => f && f.fold) : [];
@@ -4804,6 +4815,7 @@ function plFinds(list, id, fold, act){
     ${f.title ? `<b class="pl-find-title">${esc(f.title)}</b>` : ''}
     ${f.more && (f.text || f.copy) ? `<details class="more pl-find-more" data-key="${esc(`pl-more-${id}-${f.where || k}`.replace(/[^\w가-힣-]/g, '_'))}"><summary>자세히</summary>` : ''}
     ${f.text ? `<p class="pl-find-text">${esc(f.text)}</p>` : ''}
+    ${f.diff ? plDiff(f.diff) : ''}
     ${f.file && id ? plFileRow(id, f.file, [f.where, f.title].filter(Boolean).join(' · ')) : ''}
     ${f.copy ? `<div class="pl-say">${f.rich ? `<div class="pl-text pl-rich md">${plRich(f.copy)}</div>` : `<p class="pl-text">${esc(f.copy)}</p>`}<button class="btn btn-text btn-sm" type="button" data-pl="copy" data-text="${esc(f.copy)}"${f.rich ? ' data-rich="1"' : ''} data-msg="${f.title ? `‘${esc(f.title)}’ 문구를 복사했어요` : `${k + 1}번째 문구를 복사했어요`}" aria-label="${f.title ? `‘${esc(f.title)}’ 문구 복사` : `${k + 1}번째 문구 복사`}">문구 복사</button></div>` : ''}
     ${f.more && (f.text || f.copy) ? '</details>' : ''}

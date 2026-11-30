@@ -302,16 +302,20 @@ if (cmd === 'thread'){
     const L = text.split('\n'), at = Math.max(1, Number(line) || 1), a = Math.max(1, at - 25), b = Math.min(L.length, at + 25);
     return L.slice(a - 1, b).map((x, i) => `${String(a + i).padStart(5)}│${a + i === at ? '▶' : ' '}${x}`).join('\n');
   };
-  const comments = [], parts = [];
+  const comments = [], parts = [], src = {};
   for (const [i, e] of open.entries()){
     const id = `c${i + 1}`, inline = e.kind === '인라인';
     comments.push({ id, type: inline ? 'inline' : 'issue', kind: e.kind, who: e.who, at: e.at, path: e.path || '', line: e.line || null, url: e.url || '', cid: e.cid, root: e.root || null, body: e.body });
     const code = inline && e.path ? await excerpt(e.path, e.line) : '';
+    if (code && files.get(e.path) != null){   // AI가 낸 고칠 코드(edits)가 지금 코드에 실제로 있는지, 몇 번째 줄인지 다음 단계가 맞춰 본다
+      const L = files.get(e.path).split('\n'), at = Math.max(1, Number(e.line) || 1), a = Math.max(1, at - 25);
+      (src[e.path] ||= []).push({ start: a, text: L.slice(a - 1, Math.min(L.length, at + 25)).join('\n') });
+    }
     parts.push([`### ${id} · ${e.who} · ${e.kind}${e.path ? ` · ${e.path}${e.line ? `:${e.line}` : ''}` : ''}`, e.body || '(본문 없음)',
       ...(e.hunk ? ['', '코멘트가 달린 diff:', e.hunk] : []), ...(code ? ['', `지금 코드(${e.path}, ▶ = 코멘트가 달린 줄):`, code] : [])].join('\n'));
   }
   done({ summary: `답할 말 ${comments.length}개 · ${[...new Set(comments.map(c => c.who))].join(', ')}`, open: true, mine, head: pr.head.sha, branch: pr.head.ref,
-    _comments: comments, _context: parts.join('\n\n').slice(0, 60000), _body: short(pr.body, 2000) || '(설명 없음)' });
+    _comments: comments, _src: src, _context: parts.join('\n\n').slice(0, 60000), _body: short(pr.body, 2000) || '(설명 없음)' });
 }
 
 const STANCE = { apply: '반영 제안', reply: '답글 제안', none: '답 불필요' };
@@ -320,14 +324,26 @@ if (cmd === 'plan'){
   const comments = parseJSON(opt.comments, []), items = parseJSON(opt.items, []), mine = String(opt.mine) === 'true';
   if (!Array.isArray(comments) || !comments.length) done({ summary: '답할 차례인 말이 없어요', apply: false, verdict: { tone: 'ok', title: '답할 차례인 말이 없어요', text: '' }, outcome: { title: '답할 말 없음' } });
   const byId = new Map((Array.isArray(items) ? items : []).filter(x => x && x.id).map(x => [String(x.id), x]));
+  // 고칠 코드(edits: [{path, before, after}]) → GitHub처럼 지울 줄(-)·넣을 줄(+)로. before가 지금 코드에 있으면 줄 번호를 붙이고, 없으면 그 사실을 알린다
+  const src = parseJSON(opt.src, {}) || {};
+  const tidy = t => String(t ?? '').replace(/\r/g, '').replace(/^\n+|\s+$/g, '').split('\n').slice(0, 60);
+  const locate = (p, before) => { const want = before.map(l => l.trim()).join('\n'); if (!want) return 0;
+    for (const x of Array.isArray(src[p]) ? src[p] : []){ const L = String(x.text).split('\n').map(l => l.trim()); for (let i = 0; i + before.length <= L.length; i++) if (L.slice(i, i + before.length).join('\n') === want) return x.start + i; }
+    return 0; };
+  const editsOf = j => (Array.isArray(j.edits) ? j.edits : []).filter(e => e && typeof e.path === 'string' && e.path.trim() && !/[\n\r]/.test(e.path)).slice(0, 6).map(e => {
+    const before = tidy(e.before), after = tidy(e.after).filter((l, i, a) => a.length > 1 || l !== ''); const line = locate(e.path.trim(), before);
+    return { path: e.path.trim(), before, after: String(e.after ?? '').trim() ? after : [], line }; }).filter(e => e.before.join('').trim() || e.after.join('').trim());
+  const diffOf = edits => edits.map(e => [`--- ${e.path}`, e.line ? `@@ ${e.line}번째 줄부터 @@` : e.before.join('').trim() ? '@@ 지금 코드에서 이 줄을 찾지 못했어요 @@' : '@@ 새로 넣을 줄 @@', ...e.before.filter((l, i, a) => a.join('').trim()).map(l => `-${l}`), ...e.after.map(l => `+${l}`)].join('\n')).join('\n');
   // 내 PR이 아니면 코드를 고칠 수 없다 — 반영 제안은 답글 제안으로 낮춘다
   const rows = comments.map(c => { const j = byId.get(c.id) || {}, st = STANCE[j.stance] ? j.stance : 'reply';
-    return { c, stance: st === 'apply' && !(mine && String(j.change || '').trim()) ? 'reply' : st, gist: short(j.gist, 200) || short(c.body, 120), reason: short(j.reason, 400), change: String(j.change || '').trim().slice(0, 1500), reply: String(j.reply || '').trim().slice(0, 1500) }; });
+    const stance = st === 'apply' && !(mine && String(j.change || '').trim()) ? 'reply' : st;
+    return { c, stance, gist: short(j.gist, 200) || short(c.body, 120), reason: short(j.reason, 400), change: String(j.change || '').trim().slice(0, 1500), reply: String(j.reply || '').trim().slice(0, 1500), edits: stance === 'apply' ? editsOf(j) : [] }; });
   const applies = rows.filter(r => r.stance === 'apply'), replies = rows.filter(r => r.stance === 'reply');
   const confirmOf = n => `AI가 코드를 고쳐 PR 브랜치에 커밋 하나를 올리고, 답변 ${n}개에 커밋 번호와 함께 답글을 달아요. 팀에 보이는 일이라 되돌리려면 직접 되돌려야 해요.`;
   const findings = (ask, picked) => rows.map(r => ({
     where: r.c.path ? `${r.c.path}${r.c.line ? `:${r.c.line}` : ''}` : r.c.kind, url: r.c.url, tag: picked && picked.has(r.c.id) ? '반영함' : STANCE[r.stance], title: r.gist,
     text: [`${r.c.who}: ${short(r.c.body, 300)}`, r.reason && `판단: ${r.reason}`, r.stance === 'apply' && `고칠 것: ${short(r.change, 500)}`].filter(Boolean).join('\n'),
+    ...(r.edits.length ? { diff: diffOf(r.edits).slice(0, 8000), ...(r.edits.some(e => !e.line && e.before.join('').trim()) ? { note: '지금 코드와 다를 수 있어요' } : {}) } : {}),
     ...(r.reply && r.stance !== 'none' ? { copy: r.reply } : {}),
     ...(ask && r.stance === 'apply' && applies.length > 1 ? { choose: { value: `apply:${r.c.id}`, label: '이것만 반영', confirm: confirmOf(1) } } : {}) }));
   const title = [applies.length && `반영할 의견 ${applies.length}개`, replies.length && `답글만 달 것 ${replies.length}개`].filter(Boolean).join(' · ') || '답할 것이 없어요';
@@ -338,7 +354,8 @@ if (cmd === 'plan'){
     if (answer !== 'apply' && one === null) failWith(`모르는 답이에요: ${answer}`);
     const pick = applies.filter(r => one === null || r.c.id === one);
     if (!pick.length) failWith('반영할 의견이 없어요');
-    const todo = pick.map((r, i) => [`${i + 1}. ${r.c.path ? `${r.c.path}${r.c.line ? `:${r.c.line}` : ''}` : '(파일 지정 없음)'} — ${r.c.who}의 의견`, `   의견: ${short(r.c.body, 600)}`, `   고칠 것: ${r.change}`].join('\n')).join('\n\n');
+    const todo = pick.map((r, i) => [`${i + 1}. ${r.c.path ? `${r.c.path}${r.c.line ? `:${r.c.line}` : ''}` : '(파일 지정 없음)'} — ${r.c.who}의 의견`, `   의견: ${short(r.c.body, 600)}`, `   고칠 것: ${r.change}`,
+      ...r.edits.map(e => `   ${e.path}${e.line ? ` ${e.line}번째 줄부터` : ''}\n     지금:\n${e.before.map(l => `       ${l}`).join('\n') || '       (없음 — 새로 넣는다)'}\n     바꾼 뒤:\n${e.after.map(l => `       ${l}`).join('\n') || '       (지운다)'}`)].join('\n')).join('\n\n');
     done({ ...judged, findings: findings(false, new Set(pick.map(r => r.c.id))), apply: true, ids: pick.map(r => r.c.id).join(','), summary: `의견 ${pick.length}개를 반영해요`,
       _todo: todo, _replies: pick.map(r => ({ id: r.c.id, type: r.c.type, cid: r.c.cid, root: r.c.root, who: r.c.who, url: r.c.url, quote: short(r.c.body, 200), reply: r.reply })) });
   }

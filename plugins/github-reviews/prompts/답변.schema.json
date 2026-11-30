@@ -21,6 +21,7 @@
           "stance",
           "reason",
           "change",
+          "edits",
           "reply"
         ],
         "properties": {
@@ -46,6 +47,30 @@
           },
           "reply": {
             "type": "string"
+          },
+          "edits": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path",
+                "before",
+                "after"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "before": {
+                  "type": "string"
+                },
+                "after": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }

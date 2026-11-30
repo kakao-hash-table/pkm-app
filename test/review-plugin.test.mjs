@@ -182,18 +182,24 @@ test('답변 살펴보기: 답할 말과 주변 코드를 모으고, 타당한 �
   assert.match(th._context, /### c1 · lee · 인라인 · README\.md:3/);
   assert.match(th._context, /    3│▶Node\.js 24\.22\.1 이상을 권장합니다\./, '코멘트가 달린 줄 주변의 지금 코드를 함께 넘긴다');
 
-  const items = JSON.stringify([{ id: 'c1', gist: 'README의 Node 버전 표기도 올려 달라', stance: 'apply', reason: '.nvmrc와 어긋난다', change: 'README.md 3번째 줄의 24.22.1을 24.22.3으로', reply: 'README도 24.22.3으로 맞췄습니다.' },
+  const items = JSON.stringify([{ id: 'c1', gist: 'README의 Node 버전 표기도 올려 달라', stance: 'apply', reason: '.nvmrc와 어긋난다', change: 'README.md 3번째 줄의 24.22.1을 24.22.3으로', reply: 'README도 24.22.3으로 맞췄습니다.', edits: [{ path: 'README.md', before: 'Node.js 24.22.1 이상을 권장합니다.', after: 'Node.js 24.22.3 이상을 권장합니다.' }, { path: 'docs/x.md', before: '없는 줄', after: '새 줄' }] },
     { id: 'c2', gist: '배포 일정을 묻는다', stance: 'reply', reason: '질문이라 답하면 된다', change: '', reply: '다음 정기 배포에 나갑니다.' }]);
-  const base = ['plan', '--repo=o/web', '--number=7', `--comments=${JSON.stringify(th._comments)}`, `--items=${items}`, '--summary=README만 고치면 돼요'];
+  assert.deepEqual(th._src['README.md'].map(x => x.start), [1]);
+  const base = ['plan', '--repo=o/web', '--number=7', `--comments=${JSON.stringify(th._comments)}`, `--src=${JSON.stringify(th._src)}`, `--items=${items}`, '--summary=README만 고치면 돼요'];
   const ask = await runScript([...base, '--mine=true']);
   assert.equal(ask.verdict.title, '반영할 의견 1개 · 답글만 달 것 1개');
   assert.deepEqual(ask.ask.choices.map(c => c.value), ['apply', 'done']);
   assert.match(ask.ask.choices[0].confirm, /커밋 하나를 올리고/);
   assert.deepEqual(ask.findings.map(f => [f.where, f.tag, f.copy]), [['README.md:3', '반영 제안', 'README도 24.22.3으로 맞췄습니다.'], ['대화', '답글 제안', '다음 정기 배포에 나갑니다.']]);
   assert.match(ask.findings[0].text, /판단: \.nvmrc와 어긋난다\n고칠 것: README\.md 3번째 줄/);
+  // 바꿀 코드는 diff로 — 지금 코드에 있는 줄이면 줄 번호를, 없으면 못 찾았다고 알린다
+  assert.equal(ask.findings[0].diff, ['--- README.md', '@@ 3번째 줄부터 @@', '-Node.js 24.22.1 이상을 권장합니다.', '+Node.js 24.22.3 이상을 권장합니다.',
+    '--- docs/x.md', '@@ 지금 코드에서 이 줄을 찾지 못했어요 @@', '-없는 줄', '+새 줄'].join('\n'));
+  assert.equal(ask.findings[0].note, '지금 코드와 다를 수 있어요'); assert.equal(ask.findings[1].diff, undefined);
   const go = await runScript([...base, '--mine=true', '--answer=apply']);
   assert.equal(go.apply, true); assert.equal(go.ids, 'c1'); assert.equal(go.ask, undefined);
   assert.match(go._todo, /1\. README\.md:3 — lee의 의견\n   의견: README\.md가 24\.22\.1로[\s\S]*고칠 것: README\.md 3번째 줄/);
+  assert.match(go._todo, /README\.md 3번째 줄부터\n     지금:\n       Node\.js 24\.22\.1 이상을 권장합니다\.\n     바꾼 뒤:\n       Node\.js 24\.22\.3 이상을 권장합니다\./);
   assert.deepEqual(go._replies.map(r => [r.id, r.type, r.root, r.reply]), [['c1', 'inline', 31, 'README도 24.22.3으로 맞췄습니다.']]);
   assert.equal((await runScript([...base, '--mine=true', '--answer=done'])).apply, false);
   // 내 PR이 아니면 코드를 고치지 않는다 — 반영 제안도 답글 제안으로
@@ -347,4 +353,17 @@ test('바뀐 코드 결과가 잘리면 그 단계에서 멈추고, 빈 값은 �
   r = await until(r => r.status === 'input');
   assert.equal(r.steps[0].output.head, GH.head); assert.equal(r.steps[2].lenient, undefined);
   assert.equal(r.steps[2].output.verdict.title, '큰 문제 없음');
+});
+
+test('짚은 곳의 diff: 파일마다 나누고 지울 줄·넣을 줄을 기호와 함께 그리며, 코드 안의 태그는 글자로 보인다', async () => {
+  const vm = await import('node:vm');
+  const html = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
+  const code = html.slice(html.indexOf('function plDiff('), html.indexOf('function plFinds('));
+  const ctx = vm.createContext({ esc: v => String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;') });
+  vm.runInContext(code, ctx);
+  const out = ctx.plDiff(['--- src/A.vue', '@@ 3번째 줄부터 @@', '-  <b>old</b>', '+  <b>new</b>', ' same', '--- README.md', '+added'].join('\n'));
+  assert.equal((out.match(/class="pl-diff"/g) || []).length, 2);
+  assert.match(out, /<code>src\/A\.vue<\/code>/);
+  assert.match(out, /<span class="pl-diff-hunk">@@ 3번째 줄부터 @@<\/span>\n<span class="pl-diff-del">-   &lt;b>old&lt;\/b><\/span>\n<span class="pl-diff-add">\+   &lt;b>new&lt;\/b><\/span>\n<span class="pl-diff-ctx">  same<\/span>/);
+  assert.doesNotMatch(out, /<b>/);
 });
