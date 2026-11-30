@@ -341,10 +341,12 @@ if (cmd === 'plan'){
   const applies = rows.filter(r => r.stance === 'apply'), replies = rows.filter(r => r.stance === 'reply');
   const confirmOf = n => `AI가 코드를 고쳐 PR 브랜치에 커밋 하나를 올리고, 답변 ${n}개에 커밋 번호와 함께 답글을 달아요. 팀에 보이는 일이라 되돌리려면 직접 되돌려야 해요.`;
   const findings = (ask, picked) => rows.map(r => ({
-    where: r.c.path ? `${r.c.path}${r.c.line ? `:${r.c.line}` : ''}` : r.c.kind, url: r.c.url, tag: picked && picked.has(r.c.id) ? '반영함' : STANCE[r.stance], title: r.gist,
-    text: [`${r.c.who}: ${short(r.c.body, 300)}`, r.reason && `판단: ${r.reason}`, r.stance === 'apply' && `고칠 것: ${short(r.change, 500)}`].filter(Boolean).join('\n'),
+    // 위에서부터: 한 줄 요약(title) → 판단 한 줄(text) → 바꿀 코드(diff) → 접어 둔 원문·설명(long). 긴 글은 접어서 한눈에 들어오게
+    where: r.c.path ? `${r.c.path}${r.c.line ? `:${r.c.line}` : ''}` : r.c.kind, url: r.c.url, tag: picked && picked.has(r.c.id) ? '반영함' : STANCE[r.stance], title: short(r.gist, 90),
+    text: r.reason ? `판단: ${short(r.reason, 220)}` : '',
+    long: [`${r.c.who}의 말\n${String(r.c.body || '').trim().slice(0, 1200)}`, r.stance === 'apply' && r.change && `고칠 것\n${r.change.slice(0, 900)}`, r.stance === 'apply' && r.reply && `반영한 뒤 달 답글\n${r.reply}`].filter(Boolean).join('\n\n'),
     ...(r.edits.length ? { diff: diffOf(r.edits).slice(0, 8000), ...(r.edits.some(e => !e.line && e.before.join('').trim()) ? { note: '지금 코드와 다를 수 있어요' } : {}) } : {}),
-    ...(r.reply && r.stance !== 'none' ? { copy: r.reply } : {}),
+    ...(r.reply && r.stance === 'reply' ? { copy: r.reply } : {}),   // 답글만 달 것은 초안을 바로 복사할 수 있게 밖에 둔다(반영할 것은 접은 칸 안에)
     ...(ask && r.stance === 'apply' && applies.length > 1 ? { choose: { value: `apply:${r.c.id}`, label: '이것만 반영', confirm: confirmOf(1) } } : {}) }));
   const title = [applies.length && `반영할 의견 ${applies.length}개`, replies.length && `답글만 달 것 ${replies.length}개`].filter(Boolean).join(' · ') || '답할 것이 없어요';
   const judged = { summary: title, verdict: { tone: applies.length || replies.length ? 'bad' : 'ok', title, text: short(opt.summary, 300) } };

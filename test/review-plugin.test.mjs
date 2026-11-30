@@ -190,8 +190,11 @@ test('답변 살펴보기: 답할 말과 주변 코드를 모으고, 타당한 �
   assert.equal(ask.verdict.title, '반영할 의견 1개 · 답글만 달 것 1개');
   assert.deepEqual(ask.ask.choices.map(c => c.value), ['apply', 'done']);
   assert.match(ask.ask.choices[0].confirm, /커밋 하나를 올리고/);
-  assert.deepEqual(ask.findings.map(f => [f.where, f.tag, f.copy]), [['README.md:3', '반영 제안', 'README도 24.22.3으로 맞췄습니다.'], ['대화', '답글 제안', '다음 정기 배포에 나갑니다.']]);
-  assert.match(ask.findings[0].text, /판단: \.nvmrc와 어긋난다\n고칠 것: README\.md 3번째 줄/);
+  assert.deepEqual(ask.findings.map(f => [f.where, f.tag, f.copy]), [['README.md:3', '반영 제안', undefined], ['대화', '답글 제안', '다음 정기 배포에 나갑니다.']], '답글만 달 것만 초안을 밖에 둔다');
+  // 한눈에: 요약(제목) → 판단 한 줄. 원문·고칠 것·달 답글은 접어 둔다
+  assert.equal(ask.findings[0].title, 'README의 Node 버전 표기도 올려 달라'); assert.equal(ask.findings[0].text, '판단: .nvmrc와 어긋난다');
+  assert.equal(ask.findings[0].long, 'lee의 말\nREADME.md가 24.22.1로 남아 있는데 같이 수정해주심 좋을 것 같습니다\n\n고칠 것\nREADME.md 3번째 줄의 24.22.1을 24.22.3으로\n\n반영한 뒤 달 답글\nREADME도 24.22.3으로 맞췄습니다.');
+  assert.equal(ask.findings[1].long, 'park의 말\n이 변경은 배포 일정이 언제인가요?');
   // 바꿀 코드는 diff로 — 지금 코드에 있는 줄이면 줄 번호를, 없으면 못 찾았다고 알린다
   assert.equal(ask.findings[0].diff, ['--- README.md', '@@ 3번째 줄부터 @@', '-Node.js 24.22.1 이상을 권장합니다.', '+Node.js 24.22.3 이상을 권장합니다.',
     '--- docs/x.md', '@@ 지금 코드에서 이 줄을 찾지 못했어요 @@', '-없는 줄', '+새 줄'].join('\n'));
@@ -355,15 +358,18 @@ test('바뀐 코드 결과가 잘리면 그 단계에서 멈추고, 빈 값은 �
   assert.equal(r.steps[2].output.verdict.title, '큰 문제 없음');
 });
 
-test('짚은 곳의 diff: 파일마다 나누고 지울 줄·넣을 줄을 기호와 함께 그리며, 코드 안의 태그는 글자로 보인다', async () => {
+test('짚은 곳의 diff: 지금과 바꾼 뒤를 양옆에 나란히 두고, 줄 수가 달라도 짝을 맞추며, 코드 안의 태그는 글자로 보인다', async () => {
   const vm = await import('node:vm');
   const html = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
   const code = html.slice(html.indexOf('function plDiff('), html.indexOf('function plFinds('));
   const ctx = vm.createContext({ esc: v => String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;') });
   vm.runInContext(code, ctx);
-  const out = ctx.plDiff(['--- src/A.vue', '@@ 3번째 줄부터 @@', '-  <b>old</b>', '+  <b>new</b>', ' same', '--- README.md', '+added'].join('\n'));
-  assert.equal((out.match(/class="pl-diff"/g) || []).length, 2);
-  assert.match(out, /<code>src\/A\.vue<\/code>/);
-  assert.match(out, /<span class="pl-diff-hunk">@@ 3번째 줄부터 @@<\/span>\n<span class="pl-diff-del">-   &lt;b>old&lt;\/b><\/span>\n<span class="pl-diff-add">\+   &lt;b>new&lt;\/b><\/span>\n<span class="pl-diff-ctx">  same<\/span>/);
+  const out = ctx.plDiff(['--- src/A.vue', '@@ 3번째 줄부터 @@', '-  <b>old</b>', '+  <b>new</b>', '+  extra', ' same', '--- README.md', '+added'].join('\n'));
+  assert.equal((out.match(/class="pl-diff"/g) || []).length, 2, '파일마다 상자 하나');
+  assert.match(out, /<code>src\/A\.vue<\/code>/); assert.match(out, /<span>지금<\/span><span>바꾼 뒤<\/span>/);
+  assert.match(out, /<div class="pl-diff-hunk">3번째 줄부터<\/div>/);
+  const rows = out.split('<div class="pl-diff-row">').slice(1).map(r => [...r.matchAll(/pl-diff-(del|add|ctx|none)"[^>]*>(?:<i[^>]*>[^<]*<\/i>)<span>([^<]*(?:&lt;[^<]*)*)<\/span>/g)].map(m => `${m[1]}:${m[2]}`));
+  assert.deepEqual(rows.slice(0, 3), [['del:  &lt;b>old&lt;/b>', 'add:  &lt;b>new&lt;/b>'], ['none: ', 'add:  extra'], ['ctx:same', 'ctx:same']], '왼쪽이 모자라면 빈 칸으로 짝을 맞춘다');
+  assert.deepEqual(rows[3], ['none: ', 'add:added']);
   assert.doesNotMatch(out, /<b>/);
 });
