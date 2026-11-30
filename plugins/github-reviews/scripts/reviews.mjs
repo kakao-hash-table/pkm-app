@@ -5,8 +5,17 @@
 //   node reviews.mjs decide --api=… --repo=… --number=… --head=<검토한 커밋> --verdict=ok|block --findings=<JSON> --lines=<JSON> [--answer=approve|done]
 //     답 없이 부르면 판정과 문제 위치를 정리해 묻고, --answer=approve면 검토한 커밋에 승인을 남긴다(GitHub에 쓰는 것은 이것 하나)
 //     --head·--lines가 비어 오면(앞 단계 결과를 잃음) PR에서 다시 읽는다. head가 없으면 AI가 코드를 못 본 것이라 승인을 권하지 않는다
-// 토큰은 환경 변수 GITHUB_TOKEN(pkm-ai-server가 승인한 플러그인에만 넣어 준다).
+//   node reviews.mjs thread --api=… --repo=… --number=…                 그 PR에서 내가 답할 차례인 말과 그 주변 코드(AI에게 넘길 꼴)
+//   node reviews.mjs plan --repo=… --number=… --comments=<JSON> --items=<AI 판단 JSON> [--answer=apply|apply:<id>|done]
+//     답 없이 부르면 말마다 요약·판단·제안을 정리해 묻고, apply면 반영할 것(_todo)과 달 답글(_replies)을 다음 단계에 넘긴다
+//   node reviews.mjs worktree --repo=… --number=… --projects=<폴더 목록> --worktrees=~/.pkm-worktrees/reviews   PR 브랜치 끝을 떼어 낸 작업 폴더(내 체크아웃은 건드리지 않는다)
+//   node reviews.mjs ship --repo=… --number=… --dir=<작업 폴더> --branch=… --base=<시작 커밋> --replies=<JSON> --worktrees=…
+//     AI가 만든 커밋을 PR 브랜치에 올리고(강제 push 없음), 답변마다 커밋 번호를 붙여 답글을 단다. GitHub에 쓰는 것은 승인과 이것뿐
+// 토큰은 환경 변수 GITHUB_TOKEN(pkm-ai-server가 승인한 플러그인에만 넣어 준다). push는 이 컴퓨터의 git 로그인으로 한다.
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 const [cmd, ...rest] = process.argv.slice(2);
 // 1,800자가 넘는 인자는 실행기가 임시 파일에 쓰고 --키=@file:<경로>로 넘긴다 — 그 파일 내용을 값으로 읽는다
 const big = v => typeof v === 'string' && v.startsWith('@file:') ? (() => { try { return fs.readFileSync(v.slice(6), 'utf8'); } catch { return ''; } })() : v;
@@ -19,7 +28,7 @@ const writeAll = s => { const b = Buffer.from(s); for (let o = 0; o < b.length;)
 const done = (obj, code = 0) => { writeAll(JSON.stringify(obj) + '\n'); process.exit(code); };
 const failWith = msg => done({ error: msg }, 1);
 
-if (!['requested', 'mine', 'replies', 'diff', 'decide'].includes(cmd)) failWith('명령은 requested, mine, replies, diff, decide 중 하나예요');
+if (!['requested', 'mine', 'replies', 'diff', 'decide', 'thread', 'plan', 'worktree', 'ship'].includes(cmd)) failWith('명령은 requested, mine, replies, diff, decide, thread, plan, worktree, ship 중 하나예요');
 if (!TOKEN) failWith('GitHub 토큰이 없어요. 플러그인 설정에서 토큰을 넣어 주세요');
 const host = (() => { try { return new URL(API).host; } catch { return failWith(`GitHub API 주소가 맞지 않아요: ${API}`); } })();
 
@@ -42,9 +51,9 @@ const days = iso => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()
 const ago = iso => { const d = days(iso); return d === 0 ? '오늘' : `${d}일 전`; };
 const waited = iso => days(iso) === 0 ? '오늘부터 기다림' : `${days(iso)}일 기다림`;
 const short = (s, n = 160) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
-const me = ['diff', 'decide'].includes(cmd) ? null : (await gh('/user')).login;
+const me = ['requested', 'mine', 'replies', 'thread'].includes(cmd) ? (await gh('/user')).login : null;
 const REPO = String(opt.repo || ''), NUM = String(opt.number || '');
-if (['diff', 'decide'].includes(cmd) && (!/^[\w.-]+\/[\w.-]+$/.test(REPO) || !/^\d+$/.test(NUM))) failWith('--repo=owner/name과 --number가 필요해요');
+if (['diff', 'decide', 'thread', 'plan', 'worktree', 'ship'].includes(cmd) && (!/^[\w.-]+\/[\w.-]+$/.test(REPO) || !/^\d+$/.test(NUM))) failWith('--repo=owner/name과 --number가 필요해요');
 const inBatches = async (list, fn, n = 5) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(...await Promise.all(list.slice(i, i + n).map(fn))); return out; };
 
 // 사람마다 마지막 판정 — COMMENTED는 판정이 아니라 승인·변경 요청을 덮지 않는다
@@ -116,10 +125,11 @@ async function events(r, n){
   const out = [], add = (kind, c, extra = {}) => {
     const u = c.user && c.user.login, at = c.created_at || c.submitted_at;
     if (!u || !at || (u !== me && BOT_RE.test(u))) return;
-    out.push({ kind, who: u, at, text: short(c.body), url: c.html_url, mentions_me: new RegExp(`@${me}\\b`, 'i').test(String(c.body || '')), ...extra });
+    out.push({ kind, who: u, at, text: short(c.body), url: c.html_url, mentions_me: new RegExp(`@${me}\\b`, 'i').test(String(c.body || '')), body: String(c.body || '').trim().slice(0, 3000), cid: c.id, ...extra });
   };
   for (const c of ic) add('대화', c);
-  for (const c of rc) add('인라인', c, { id: c.id, path: c.path });
+  // 인라인은 답글을 달 스레드의 첫 코멘트(root)와 그 줄·주변 diff도 함께 — 답변 반영이 쓴다
+  for (const c of rc) add('인라인', c, { id: c.id, path: c.path, root: c.in_reply_to_id || c.id, line: c.line || c.original_line || null, hunk: String(c.diff_hunk || '').split('\n').slice(-12).join('\n') });
   // 남의 리뷰는 본문이 있어야 대화다. 내 판정은 본문이 없어도 센다(승인하면 내 차례는 끝난 것)
   for (const v of rv) if ((v.body || '').trim() || v.state === 'CHANGES_REQUESTED' || (v.user && v.user.login === me && /^(APPROVED|CHANGES_REQUESTED|COMMENTED)$/.test(v.state)))
     add(v.state === 'CHANGES_REQUESTED' ? '변경 요청' : v.state === 'APPROVED' ? '승인' : '리뷰', v);
@@ -135,13 +145,18 @@ async function events(r, n){
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }
 
+// 그 PR에서 내가 답할 차례인 말 — 목록(replies)과 답변 반영(thread)이 같은 기준을 쓴다
+function openOf(ev, mode){
+  const lastMine = ev.filter(e => e.who === me).map(e => e.at).pop() || null;
+  const after = ev.filter(e => e.who !== me && (!lastMine || e.at > lastMine));
+  return (mode === 'mine' ? after : after.filter(e => e.reply_to_me || e.mentions_me)).filter(substantive);
+}
+
 if (cmd === 'replies'){
   const [mine, commented] = await Promise.all([search(`is:pr is:open author:${me}`), search(`is:pr is:open commenter:${me} -author:${me}`)]);
   const build = mode => async it => {
     const r = repoOf(it), ev = await events(r, it.number);
-    const lastMine = ev.filter(e => e.who === me).map(e => e.at).pop() || null;
-    const after = ev.filter(e => e.who !== me && (!lastMine || e.at > lastMine));
-    const open = (mode === 'mine' ? after : after.filter(e => e.reply_to_me || e.mentions_me)).filter(substantive);
+    const open = openOf(ev, mode);
     if (!open.length) return null;
     const tags = [mode === 'mine' ? '내 PR' : '내 코멘트에 답장'];
     if (open.some(e => e.kind === '변경 요청')) tags.push('변경 요청');
@@ -149,7 +164,7 @@ if (cmd === 'replies'){
     return { id: it.html_url, title: it.title, url: it.html_url, at: open[0].at, version: open[open.length - 1].at,
       meta: [`${r}#${it.number}`, `안 답한 말 ${open.length}`, [...new Set(open.map(e => e.who))].join(', '), waited(open[0].at)], tags,
       detail: open.slice(-8).map(e => ({ who: e.who, at: e.at, kind: e.path ? `${e.kind} · ${e.path.split('/').pop()}` : e.kind, text: e.text, url: e.url })),
-      vars: { repo: r, number: String(it.number) } };
+      vars: { repo: r, number: String(it.number), mode } };
   };
   const items = [...await inBatches(mine, build('mine')), ...await inBatches(commented, build('replies'))].filter(Boolean);
   items.sort((a, b) => a.at.localeCompare(b.at));   // 오래 기다린 것 먼저
@@ -257,4 +272,175 @@ if (cmd === 'decide'){
   done({ ...judged, ask: clean
     ? { question: '승인할까요?', inline: true, choices: [{ value: 'approve', label: truncated ? '본 부분만 보고 승인' : '승인하기', recommended: !truncated }] }
     : { question: '리뷰를 남겨 주세요', inline: true, choices: [{ value: 'done', label: '리뷰 남겼어요' }, { value: 'approve', label: '그래도 승인', confirm: blind ? 'AI가 코드를 보지 못했어요. 직접 확인했으면 승인해요.' : 'AI가 큰 문제로 짚은 곳이 있어요. 직접 확인했으면 승인해요.' }] } });
+}
+
+/* ---------- 답변 반영: thread → (AI 판단) → plan → worktree → (에이전트 수정) → ship ---------- */
+const home = p => String(p || '').trim().replace(/^~(?=\/|$)/, os.homedir());
+const gitIn = (dir, args, timeout = 120000) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', timeout, maxBuffer: 16 << 20, stdio: ['ignore', 'pipe', 'pipe'],
+  env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || 'ssh -o BatchMode=yes' } }).trim();
+const tryGit = (dir, args) => { try { return gitIn(dir, args); } catch { return null; } };
+const gitWhy = e => String(e.stderr || e.message || '').trim().split('\n').filter(Boolean).slice(-2).join(' ').slice(0, 300);
+const webHost = () => /^api\.github\.com$/i.test(host) ? 'github.com' : host.replace(/:\d+$/, '');
+// origin 주소 → { host, repo: 'owner/name' }
+const remoteOf = u => { const m = String(u || '').trim().match(/^(?:ssh:\/\/)?(?:[\w.-]+@)?([\w.-]+)[:/](?:\d+\/)?([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/) || String(u || '').trim().match(/^https?:\/\/(?:[^@/]+@)?([\w.-]+)(?::\d+)?\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/); return m ? { host: m[1].toLowerCase(), repo: m[2] } : null; };
+
+if (cmd === 'thread'){
+  const pr = await gh(`/repos/${REPO}/pulls/${NUM}`);
+  const mine = pr.user && pr.user.login === me;
+  const open = openOf(await events(REPO, NUM), mine ? 'mine' : 'replies').slice(-8);
+  if (!open.length) done({ summary: '답할 차례인 말이 없어요', open: false, mine, head: pr.head.sha, branch: pr.head.ref, _comments: [], _context: '(없음)' });
+  // 인라인 코멘트는 지금 코드의 그 줄 주변(±25줄)을 함께 넘긴다 — AI가 어떻게 고칠지 제안할 수 있게
+  const files = new Map();
+  const excerpt = async (p, line) => {
+    if (!files.has(p)){
+      let text = null;
+      try { const r = await fetch(`${API}/repos/${REPO}/contents/${p.split('/').map(encodeURIComponent).join('/')}?ref=${pr.head.sha}`, { headers: { authorization: `Bearer ${TOKEN}`, accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(20000) });
+        if (r.ok){ const d = await r.json(); if (d && d.encoding === 'base64' && Number(d.size) < 400000) text = Buffer.from(d.content, 'base64').toString('utf8'); } } catch {}
+      files.set(p, text);
+    }
+    const text = files.get(p); if (text == null) return '';
+    const L = text.split('\n'), at = Math.max(1, Number(line) || 1), a = Math.max(1, at - 25), b = Math.min(L.length, at + 25);
+    return L.slice(a - 1, b).map((x, i) => `${String(a + i).padStart(5)}│${a + i === at ? '▶' : ' '}${x}`).join('\n');
+  };
+  const comments = [], parts = [];
+  for (const [i, e] of open.entries()){
+    const id = `c${i + 1}`, inline = e.kind === '인라인';
+    comments.push({ id, type: inline ? 'inline' : 'issue', kind: e.kind, who: e.who, at: e.at, path: e.path || '', line: e.line || null, url: e.url || '', cid: e.cid, root: e.root || null, body: e.body });
+    const code = inline && e.path ? await excerpt(e.path, e.line) : '';
+    parts.push([`### ${id} · ${e.who} · ${e.kind}${e.path ? ` · ${e.path}${e.line ? `:${e.line}` : ''}` : ''}`, e.body || '(본문 없음)',
+      ...(e.hunk ? ['', '코멘트가 달린 diff:', e.hunk] : []), ...(code ? ['', `지금 코드(${e.path}, ▶ = 코멘트가 달린 줄):`, code] : [])].join('\n'));
+  }
+  done({ summary: `답할 말 ${comments.length}개 · ${[...new Set(comments.map(c => c.who))].join(', ')}`, open: true, mine, head: pr.head.sha, branch: pr.head.ref,
+    _comments: comments, _context: parts.join('\n\n').slice(0, 60000), _body: short(pr.body, 2000) || '(설명 없음)' });
+}
+
+const STANCE = { apply: '반영 제안', reply: '답글 제안', none: '답 불필요' };
+if (cmd === 'plan'){
+  const answer = opt.answer == null ? null : String(opt.answer);
+  const comments = parseJSON(opt.comments, []), items = parseJSON(opt.items, []), mine = String(opt.mine) === 'true';
+  if (!Array.isArray(comments) || !comments.length) done({ summary: '답할 차례인 말이 없어요', apply: false, verdict: { tone: 'ok', title: '답할 차례인 말이 없어요', text: '' }, outcome: { title: '답할 말 없음' } });
+  const byId = new Map((Array.isArray(items) ? items : []).filter(x => x && x.id).map(x => [String(x.id), x]));
+  // 내 PR이 아니면 코드를 고칠 수 없다 — 반영 제안은 답글 제안으로 낮춘다
+  const rows = comments.map(c => { const j = byId.get(c.id) || {}, st = STANCE[j.stance] ? j.stance : 'reply';
+    return { c, stance: st === 'apply' && !(mine && String(j.change || '').trim()) ? 'reply' : st, gist: short(j.gist, 200) || short(c.body, 120), reason: short(j.reason, 400), change: String(j.change || '').trim().slice(0, 1500), reply: String(j.reply || '').trim().slice(0, 1500) }; });
+  const applies = rows.filter(r => r.stance === 'apply'), replies = rows.filter(r => r.stance === 'reply');
+  const confirmOf = n => `AI가 코드를 고쳐 PR 브랜치에 커밋 하나를 올리고, 답변 ${n}개에 커밋 번호와 함께 답글을 달아요. 팀에 보이는 일이라 되돌리려면 직접 되돌려야 해요.`;
+  const findings = (ask, picked) => rows.map(r => ({
+    where: r.c.path ? `${r.c.path}${r.c.line ? `:${r.c.line}` : ''}` : r.c.kind, url: r.c.url, tag: picked && picked.has(r.c.id) ? '반영함' : STANCE[r.stance], title: r.gist,
+    text: [`${r.c.who}: ${short(r.c.body, 300)}`, r.reason && `판단: ${r.reason}`, r.stance === 'apply' && `고칠 것: ${short(r.change, 500)}`].filter(Boolean).join('\n'),
+    ...(r.reply && r.stance !== 'none' ? { copy: r.reply } : {}),
+    ...(ask && r.stance === 'apply' && applies.length > 1 ? { choose: { value: `apply:${r.c.id}`, label: '이것만 반영', confirm: confirmOf(1) } } : {}) }));
+  const title = [applies.length && `반영할 의견 ${applies.length}개`, replies.length && `답글만 달 것 ${replies.length}개`].filter(Boolean).join(' · ') || '답할 것이 없어요';
+  const judged = { summary: title, verdict: { tone: applies.length || replies.length ? 'bad' : 'ok', title, text: short(opt.summary, 300) } };
+  if (answer === 'done') done({ ...judged, findings: findings(false), apply: false, outcome: { title: '직접 처리함' } });
+  if (answer != null){
+    const one = answer.startsWith('apply:') ? answer.slice(6) : null;
+    if (answer !== 'apply' && one === null) failWith(`모르는 답이에요: ${answer}`);
+    const pick = applies.filter(r => one === null || r.c.id === one);
+    if (!pick.length) failWith('반영할 의견이 없어요');
+    const todo = pick.map((r, i) => [`${i + 1}. ${r.c.path ? `${r.c.path}${r.c.line ? `:${r.c.line}` : ''}` : '(파일 지정 없음)'} — ${r.c.who}의 의견`, `   의견: ${short(r.c.body, 600)}`, `   고칠 것: ${r.change}`].join('\n')).join('\n\n');
+    done({ ...judged, findings: findings(false, new Set(pick.map(r => r.c.id))), apply: true, ids: pick.map(r => r.c.id).join(','), summary: `의견 ${pick.length}개를 반영해요`,
+      _todo: todo, _replies: pick.map(r => ({ id: r.c.id, type: r.c.type, cid: r.c.cid, root: r.c.root, who: r.c.who, url: r.c.url, quote: short(r.c.body, 200), reply: r.reply })) });
+  }
+  done({ ...judged, findings: findings(true), ask: applies.length
+    ? { question: '답변을 반영할까요?', inline: true, choices: [{ value: 'apply', label: applies.length > 1 ? `${applies.length}개 반영하고 답글 달기` : '반영하고 답글 달기', recommended: true, confirm: confirmOf(applies.length) }, { value: 'done', label: '직접 처리할게요' }] }
+    : { question: '답글은 직접 남겨 주세요', hint: mine ? '코드를 고쳐 반영할 의견은 없어요. 답글 초안은 [문구 복사]로 가져가요' : '내 PR이 아니라 코드는 고치지 않아요. 답글 초안은 [문구 복사]로 가져가요', inline: true, choices: [{ value: 'done', label: '확인했어요', recommended: true }] } });
+}
+
+// 개발 도구 플러그인의 프로젝트 목록 — 이 플러그인의 "저장소 폴더"를 비워 두면 쓴다
+function devToolsProjects(){
+  const conf = parseJSON((() => { try { return fs.readFileSync(path.join(os.homedir(), '.pkm-app', 'runner.json'), 'utf8'); } catch { return ''; } })(), null);
+  for (const prof of Object.values((conf && conf.profiles) || {})){
+    const v = prof && prof.plugins && prof.plugins['dev-tools'] && prof.plugins['dev-tools'].settings && prof.plugins['dev-tools'].settings.projects;
+    if (v && String(v).trim()) return String(v);
+  }
+  return '';
+}
+function localRepo(spec){
+  const dirs = [];
+  for (const line of String(spec || '').split('\n').map(x => x.trim()).filter(Boolean)){
+    const p = home(line);
+    if (p.endsWith('/*')){ try { for (const n of fs.readdirSync(p.slice(0, -2))) dirs.push(path.join(p.slice(0, -2), n)); } catch {} }
+    else dirs.push(p);
+  }
+  for (const d of dirs){
+    if (!fs.existsSync(path.join(d, '.git'))) continue;
+    const r = remoteOf(tryGit(d, ['config', '--get', 'remote.origin.url']));   // 적어 둔 주소 그대로(insteadOf로 바꾸기 전)
+    if (r && r.repo.toLowerCase() === REPO.toLowerCase() && r.host === webHost()) return d;
+  }
+  return null;
+}
+const wtRoot = () => path.resolve(home(opt.worktrees || '~/.pkm-worktrees/reviews'));
+
+if (cmd === 'worktree'){
+  const pr = await gh(`/repos/${REPO}/pulls/${NUM}`);
+  if (pr.state !== 'open') failWith('이미 닫힌 PR이에요');
+  if (!pr.head.repo || String(pr.head.repo.full_name).toLowerCase() !== REPO.toLowerCase()) failWith('포크에서 올린 PR이라 여기서 커밋을 올릴 수 없어요');
+  const branch = String(pr.head.ref);
+  const spec = String(opt.projects || '').trim() || devToolsProjects();
+  const repo = localRepo(spec);
+  if (!repo) failWith(`이 컴퓨터에서 ${REPO} 저장소 폴더를 찾지 못했어요. 플러그인 설정의 "저장소 폴더"에 그 저장소를 받은 폴더를 적어 주세요`);
+  try { gitIn(repo, ['fetch', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`]); } catch (e) { failWith(`원격을 받지 못했어요(${gitWhy(e)}). 회사망·VPN과 git 로그인을 확인해 주세요`); }
+  const base = gitIn(repo, ['rev-parse', `refs/remotes/origin/${branch}`]);
+  const wt = path.join(wtRoot(), `${REPO.split('/')[1]}-pr${NUM}`);
+  // 지난번에 만든 작업 폴더는 지우고 새로 뗀다 — 반쯤 고친 것이 섞이지 않게(이 폴더는 이 플러그인만 쓴다)
+  if (fs.existsSync(wt)){ tryGit(repo, ['worktree', 'remove', '--force', wt]); fs.rmSync(wt, { recursive: true, force: true }); tryGit(repo, ['worktree', 'prune']); }
+  fs.mkdirSync(path.dirname(wt), { recursive: true });
+  // 브랜치를 체크아웃하지 않고 그 끝 커밋에 떼어 놓는다(detached) — 내가 그 브랜치를 다른 폴더에서 쓰고 있어도 건드리지 않는다
+  try { gitIn(repo, ['worktree', 'add', '--detach', wt, base]); } catch (e) { failWith(`작업 폴더를 만들지 못했어요: ${gitWhy(e)}`); }
+  done({ path: wt, branch, base, repo_dir: repo, summary: `${branch} 끝(${base.slice(0, 7)})에서 작업 폴더를 만들었어요` });
+}
+
+if (cmd === 'ship'){
+  const dir = path.resolve(home(opt.dir)), branch = String(opt.branch || ''), base = String(opt.base || '');
+  if (!(dir + path.sep).startsWith(wtRoot() + path.sep) || !fs.existsSync(dir)) failWith(`작업 폴더를 찾지 못했어요: ${dir}`);
+  if (!branch || !/^[0-9a-f]{7,40}$/.test(base)) failWith('올릴 브랜치와 시작 커밋이 없어요');
+  const gitDir = gitIn(dir, ['rev-parse', '--absolute-git-dir']), stateFile = path.join(gitDir, 'pkm-ship.json');
+  const state = parseJSON((() => { try { return fs.readFileSync(stateFile, 'utf8'); } catch { return ''; } })(), null) || { posted: {} };
+  const save = () => fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
+  if (!state.pushed){
+    const dirty = gitIn(dir, ['status', '--porcelain']).split('\n').filter(Boolean);
+    if (dirty.length) failWith(`AI가 커밋하지 않은 파일이 ${dirty.length}개 남아 있어요(${dirty.slice(0, 3).map(l => l.slice(3)).join(', ')}). 올리지 않았어요. 작업 폴더: ${dir}`);
+    const n = Number(gitIn(dir, ['rev-list', '--count', `${base}..HEAD`]));
+    if (!n) failWith('AI가 커밋을 만들지 않았어요. 고칠 것이 없었거나 실패했을 수 있어요. 올리지 않았어요');
+    if (tryGit(dir, ['merge-base', '--is-ancestor', base, 'HEAD']) === null) failWith('작업 폴더의 커밋이 PR 브랜치에서 이어지지 않아요. 올리지 않았어요');
+    try { gitIn(dir, ['fetch', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`]); } catch (e) { failWith(`원격을 받지 못했어요(${gitWhy(e)})`); }
+    const tip = gitIn(dir, ['rev-parse', `refs/remotes/origin/${branch}`]);
+    if (tip !== base) failWith(`그 사이 PR 브랜치에 새 커밋이 올라왔어요(${base.slice(0, 7)} → ${tip.slice(0, 7)}). 올리지 않았어요. 처음부터 다시 해 주세요`);
+    try { gitIn(dir, ['push', 'origin', `HEAD:refs/heads/${branch}`], 240000); } catch (e) { failWith(`push하지 못했어요: ${gitWhy(e)}. 답글은 달지 않았어요`); }
+    Object.assign(state, { pushed: true, sha: gitIn(dir, ['rev-parse', 'HEAD']), commits: n }); save();
+  }
+  const sha = state.sha, shortSha = sha.slice(0, 10);
+  // 답글: 인라인은 그 스레드에, 대화·리뷰 본문은 인용을 붙여 PR 대화에. 단 것은 적어 둬서 다시 눌러도 두 번 달지 않는다
+  const post = async (p, body) => {
+    let r;
+    try { r = await fetch(`${API}${p}`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, accept: 'application/vnd.github+json', 'content-type': 'application/json' }, body: JSON.stringify({ body }), signal: AbortSignal.timeout(20000) }); }
+    catch { throw new Error(`GitHub(${host})에 닿지 않아요`); }
+    if (r.status === 401) throw new Error('GitHub 토큰이 맞지 않거나 만료됐어요');
+    if (r.status === 403 || r.status === 404) throw new Error('토큰에 코멘트를 남길 권한이 없어요(classic은 repo, fine-grained는 Pull requests 쓰기)');
+    if (!r.ok) throw new Error(`GitHub 오류 ${r.status}: ${(await r.text()).slice(0, 160)}`);
+    return r.json();
+  };
+  const replies = parseJSON(opt.replies, []), out = [], failed = [];
+  for (const x of Array.isArray(replies) ? replies : []){
+    if (!x || !x.id) continue;
+    const text = `${String(x.reply || '').trim() || '의견 주신 대로 반영했습니다.'}\n\n반영 커밋: ${shortSha}`;
+    try {
+      if (!state.posted[x.id]){
+        const made = x.type === 'inline' && x.root
+          ? await post(`/repos/${REPO}/pulls/${NUM}/comments/${x.root}/replies`, text)
+          : await post(`/repos/${REPO}/issues/${NUM}/comments`, `> @${x.who}: ${String(x.quote || '').replace(/\n/g, ' ')}\n\n${text}`);
+        state.posted[x.id] = made.html_url || true; save();
+      }
+      out.push({ where: x.who, url: typeof state.posted[x.id] === 'string' ? state.posted[x.id] : x.url || '', tag: '답글 남김', title: short(x.quote, 100), text: text });
+    } catch (e) { failed.push(x.id); out.push({ where: x.who, url: x.url || '', tag: '답글 실패', title: short(x.quote, 100), text: `${e.message}\n달려던 답글:\n${text}`, copy: text }); }
+  }
+  if (!failed.length){   // 다 끝났으면 작업 폴더를 치운다(남기면 다음에 같은 PR을 할 때 지우고 다시 만든다)
+    const common = tryGit(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+    if (common) tryGit(path.dirname(common), ['worktree', 'remove', '--force', dir]);
+  }
+  const commitUrl = `${webBase()}/${REPO}/pull/${NUM}/commits/${sha}`;
+  done({ sha, commit_url: commitUrl, summary: `커밋 ${shortSha} 올림 · 답글 ${out.length - failed.length}개`,
+    verdict: { tone: failed.length ? 'bad' : 'ok', title: failed.length ? `커밋은 올렸지만 답글 ${failed.length}개를 달지 못했어요` : `커밋 ${shortSha}를 올리고 답글 ${out.length}개를 달았어요`, text: `${branch}에 커밋 ${state.commits}개를 올렸어요\n${commitUrl}` },
+    findings: out, outcome: { title: failed.length ? '커밋 올림 · 답글 일부 실패' : '반영하고 답글 남김', text: shortSha } });
 }

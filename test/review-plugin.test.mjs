@@ -14,7 +14,7 @@ const DATA = path.join(T, 'data'), P = '회사', ID = 'github-reviews', FEED = '
 fs.mkdirSync(path.join(DATA, P), { recursive: true });
 
 // 가짜 GitHub — PR 하나(o/web#7). 승인하면 리뷰 요청에서 빠진다
-const GH = { head: 'a'.repeat(40), requested: true, posted: [], big: false };
+const GH = { head: 'a'.repeat(40), requested: true, posted: [], big: false, author: 'kim', inline: [], issue: [], said: [] };
 const BIG = '@@ -0,0 +1,2000 @@\n' + Array.from({ length: 2000 }, (_, i) => `+export const value${i} = '${'x'.repeat(24)}';`).join('\n');   // 64KB가 넘는 diff
 const PATCH = '@@ -10,3 +10,4 @@ function A(){\n   const a = 1;\n-  old();\n+  el.innerHTML = props.html;\n+  track(a);\n   return a;';
 const gh = http.createServer(async (req, res) => {
@@ -22,12 +22,12 @@ const gh = http.createServer(async (req, res) => {
   if (req.headers.authorization !== 'Bearer ghp_test') return send(401, {});
   let body = ''; for await (const c of req) body += c;
   const u = new URL(req.url, 'http://x'), p = u.pathname.replace(/^\/api\/v3/, '');
-  const pr = { html_url: 'http://gh/o/web/pull/7', number: 7, title: 'XSS 고치기', state: 'open', user: { login: 'kim' }, created_at: '2026-10-26T00:00:00Z', updated_at: '2026-10-26T00:00:00Z',
-    additions: 2, deletions: 1, head: { sha: GH.head, ref: 'feature/x' }, requested_reviewers: [], body: '설명' };
+  const pr = { html_url: 'http://gh/o/web/pull/7', number: 7, title: 'XSS 고치기', state: 'open', user: { login: GH.author }, created_at: '2026-10-26T00:00:00Z', updated_at: '2026-10-26T00:00:00Z',
+    additions: 2, deletions: 1, head: { sha: GH.head, ref: 'feature/x', repo: { full_name: 'o/web' } }, requested_reviewers: [], body: '설명' };
   if (p === '/user') return send(200, { login: 'me' });
   if (p === '/search/issues'){
     const q = u.searchParams.get('q');
-    return send(200, { items: q.includes('review-requested:me') && GH.requested ? [{ id: 1, number: 7, title: pr.title, html_url: pr.html_url, repository_url: 'http://gh/api/v3/repos/o/web' }] : [] });
+    return send(200, { items: (q.includes('review-requested:me') && GH.requested) || (q.includes(' author:me') && !q.includes('-author:me') && GH.author === 'me') ? [{ id: 1, number: 7, title: pr.title, html_url: pr.html_url, repository_url: 'http://gh/api/v3/repos/o/web' }] : [] });
   }
   if (p === '/repos/o/web/pulls/7') return send(200, pr);
   if (p === '/repos/o/web/pulls/7/files') return send(200, u.searchParams.get('page') === '1' ? [
@@ -36,6 +36,13 @@ const gh = http.createServer(async (req, res) => {
     { filename: 'src/icon.svg', status: 'added', patch: '@@ -0,0 +1 @@\n+<svg/>' }, ...(GH.big ? [{ filename: 'src/Big.ts', status: 'added', patch: BIG }] : [])] : []);
   if (p === '/repos/o/web/pulls/7/reviews' && req.method === 'POST'){ GH.posted.push(JSON.parse(body)); GH.requested = false; return send(200, { id: 1 }); }
   if (p === '/repos/o/web/pulls/7/reviews') return send(200, []);
+  // 답변 반영: 코멘트 목록, 그 줄 주변 코드, 답글 달기
+  if (p === '/repos/o/web/issues/7/comments' && req.method === 'POST'){ GH.said.push({ to: 'issue', ...JSON.parse(body) }); return send(201, { html_url: 'http://gh/o/web/pull/7#issuecomment-9' }); }
+  if (p === '/repos/o/web/issues/7/comments') return send(200, GH.issue);
+  if (p === '/repos/o/web/pulls/7/comments') return send(200, GH.inline);
+  const rp = p.match(/^\/repos\/o\/web\/pulls\/7\/comments\/(\d+)\/replies$/);
+  if (rp && req.method === 'POST'){ GH.said.push({ to: Number(rp[1]), ...JSON.parse(body) }); return send(201, { html_url: `http://gh/o/web/pull/7#discussion_r${rp[1]}9` }); }
+  if (p === '/repos/o/web/contents/README.md') return send(200, { encoding: 'base64', size: 60, content: Buffer.from('# web\n\nNode.js 24.22.1 이상을 권장합니다.\n끝\n').toString('base64') });
   send(404, { message: p });
 });
 
@@ -163,17 +170,139 @@ test('검토한 뒤 새 커밋이 오면 승인하지 않고, 새 버전으로 �
   await assert.rejects(runner.act(P, ID, { type: 'start', feed: FEED, item: it.id }), /이미 진행 중/);
 });
 
-test('나한테 달린 답변은 확인하고 닫을 수 있고(버전째), 목록에서 빠지면 닫은 기록도 지운다', async () => {
-  const R = '나한테 달린 답변', it = 'http://gh/o/web/pull/7';
-  await runner.act(P, ID, { type: 'hide', feed: R, item: it, version: '2026-10-27T00:00:00Z' });
-  assert.deepEqual((await state()).hidden[R], { [it]: '2026-10-27T00:00:00Z' });
-  await assert.rejects(runner.act(P, ID, { type: 'hide', feed: FEED, item: it }), /닫을 수 없는 목록/);
-  await runner.act(P, ID, { type: 'unhide', feed: R, item: it });
-  assert.deepEqual((await state()).hidden[R], {});
-  await runner.act(P, ID, { type: 'hide', feed: R, item: 'http://gh/o/web/pull/99', version: '1' });
+// 답변 반영 — 스크립트 단위: 대화 모으기 → 판단 정리 → 작업 폴더 → (에이전트 자리에 손으로 커밋) → 올리고 답글
+test('답변 살펴보기: 답할 말과 주변 코드를 모으고, 타당한 의견만 반영 버튼을 주며, 내 PR이 아니면 답글 제안으로 낮춘다', async () => {
+  GH.author = 'me';
+  GH.inline = [{ id: 31, user: { login: 'lee' }, created_at: '2026-11-30T01:00:00Z', body: 'README.md가 24.22.1로 남아 있는데 같이 수정해주심 좋을 것 같습니다', path: 'README.md', line: 3, diff_hunk: '@@ -1,3 +1,3 @@\n-old\n+new', html_url: 'http://gh/o/web/pull/7#discussion_r31' }];
+  GH.issue = [{ id: 41, user: { login: 'park' }, created_at: '2026-11-30T02:00:00Z', body: '이 변경은 배포 일정이 언제인가요?', html_url: 'http://gh/o/web/pull/7#issuecomment-41' },
+    { id: 42, user: { login: 'lee' }, created_at: '2026-11-30T03:00:00Z', body: 'LGTM 👍', html_url: 'http://gh/o/web/pull/7#issuecomment-42' }];
+  const th = await runScript(['thread', '--repo=o/web', '--number=7']);
+  assert.equal(th.open, true); assert.equal(th.mine, true); assert.equal(th.branch, 'feature/x');
+  assert.deepEqual(th._comments.map(c => [c.id, c.type, c.who, c.path, c.line, c.root]), [['c1', 'inline', 'lee', 'README.md', 3, 31], ['c2', 'issue', 'park', '', null, null]], '박수(LGTM)는 뺀다');
+  assert.match(th._context, /### c1 · lee · 인라인 · README\.md:3/);
+  assert.match(th._context, /    3│▶Node\.js 24\.22\.1 이상을 권장합니다\./, '코멘트가 달린 줄 주변의 지금 코드를 함께 넘긴다');
+
+  const items = JSON.stringify([{ id: 'c1', gist: 'README의 Node 버전 표기도 올려 달라', stance: 'apply', reason: '.nvmrc와 어긋난다', change: 'README.md 3번째 줄의 24.22.1을 24.22.3으로', reply: 'README도 24.22.3으로 맞췄습니다.' },
+    { id: 'c2', gist: '배포 일정을 묻는다', stance: 'reply', reason: '질문이라 답하면 된다', change: '', reply: '다음 정기 배포에 나갑니다.' }]);
+  const base = ['plan', '--repo=o/web', '--number=7', `--comments=${JSON.stringify(th._comments)}`, `--items=${items}`, '--summary=README만 고치면 돼요'];
+  const ask = await runScript([...base, '--mine=true']);
+  assert.equal(ask.verdict.title, '반영할 의견 1개 · 답글만 달 것 1개');
+  assert.deepEqual(ask.ask.choices.map(c => c.value), ['apply', 'done']);
+  assert.match(ask.ask.choices[0].confirm, /커밋 하나를 올리고/);
+  assert.deepEqual(ask.findings.map(f => [f.where, f.tag, f.copy]), [['README.md:3', '반영 제안', 'README도 24.22.3으로 맞췄습니다.'], ['대화', '답글 제안', '다음 정기 배포에 나갑니다.']]);
+  assert.match(ask.findings[0].text, /판단: \.nvmrc와 어긋난다\n고칠 것: README\.md 3번째 줄/);
+  const go = await runScript([...base, '--mine=true', '--answer=apply']);
+  assert.equal(go.apply, true); assert.equal(go.ids, 'c1'); assert.equal(go.ask, undefined);
+  assert.match(go._todo, /1\. README\.md:3 — lee의 의견\n   의견: README\.md가 24\.22\.1로[\s\S]*고칠 것: README\.md 3번째 줄/);
+  assert.deepEqual(go._replies.map(r => [r.id, r.type, r.root, r.reply]), [['c1', 'inline', 31, 'README도 24.22.3으로 맞췄습니다.']]);
+  assert.equal((await runScript([...base, '--mine=true', '--answer=done'])).apply, false);
+  // 내 PR이 아니면 코드를 고치지 않는다 — 반영 제안도 답글 제안으로
+  const other = await runScript([...base, '--mine=false']);
+  assert.deepEqual(other.findings.map(f => f.tag), ['답글 제안', '답글 제안']);
+  assert.deepEqual(other.ask.choices.map(c => c.value), ['done']);
+  GH.author = 'kim'; GH.inline = []; GH.issue = [];
+});
+
+test('답변 반영: PR 브랜치 끝을 떼어 낸 작업 폴더에서 만든 커밋을 올리고, 커밋 번호와 함께 답글을 단다', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const sh = (cwd, ...a) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }).trim();
+  const bare = path.join(T, 'origin.git'), repo = path.join(T, 'code', 'web'), wts = path.join(T, 'wts'), url = 'http://127.0.0.1/o/web.git';
+  fs.mkdirSync(repo, { recursive: true });
+  execFileSync('git', ['init', '-q', '--bare', bare]);
+  sh(repo, 'init', '-q', '-b', 'main'); fs.writeFileSync(path.join(repo, 'README.md'), 'Node.js 24.22.1\n');
+  sh(repo, 'add', '.'); sh(repo, 'commit', '-q', '-m', 'base'); sh(repo, 'checkout', '-q', '-b', 'feature/x');
+  sh(repo, 'remote', 'add', 'origin', url); sh(repo, 'config', `url.${bare}.insteadOf`, url);
+  sh(repo, 'push', '-q', 'origin', 'feature/x'); sh(repo, 'checkout', '-q', 'main');   // 내 체크아웃은 다른 브랜치에 있다
+  GH.head = sh(repo, 'rev-parse', 'feature/x'); GH.author = 'me'; GH.said = [];
+  const args = ['--repo=o/web', '--number=7', `--worktrees=${wts}`];
+  assert.match((await runScript(['worktree', ...args, `--projects=${path.join(T, 'nope')}`])).error, /저장소 폴더를 찾지 못했어요/);
+  const wt = await runScript(['worktree', ...args, `--projects=${path.join(T, 'code')}/*`]);
+  assert.equal(wt.path, path.join(wts, 'web-pr7')); assert.equal(wt.branch, 'feature/x'); assert.equal(wt.base, GH.head);
+  assert.equal(sh(wt.path, 'rev-parse', '--abbrev-ref', 'HEAD'), 'HEAD', '브랜치를 체크아웃하지 않고 떼어 놓는다');
+  const replies = JSON.stringify([{ id: 'c1', type: 'inline', cid: 31, root: 31, who: 'lee', url: 'http://gh/x', quote: 'README도 고쳐 주세요', reply: 'README도 24.22.3으로 맞췄습니다.' },
+    { id: 'c2', type: 'issue', cid: 41, root: null, who: 'park', url: 'http://gh/y', quote: '테스트도 부탁', reply: '' }]);
+  const ship = ['ship', ...args, `--dir=${wt.path}`, '--branch=feature/x', `--base=${wt.base}`, `--replies=${replies}`];
+  // 커밋이 없으면, 또는 커밋하지 않은 파일이 남았으면 올리지 않는다
+  assert.match((await runScript(ship)).error, /커밋을 만들지 않았어요/);
+  fs.writeFileSync(path.join(wt.path, 'README.md'), 'Node.js 24.22.3\n');
+  assert.match((await runScript(ship)).error, /커밋하지 않은 파일이 1개/);
+  assert.equal(GH.said.length, 0);
+  sh(wt.path, 'commit', '-q', '-am', 'XSS 고치기');
+  const sha = sh(wt.path, 'rev-parse', 'HEAD');
+  const out = await runScript(ship);
+  assert.equal(out.sha, sha); assert.equal(out.verdict.tone, 'ok');
+  assert.match(out.verdict.title, new RegExp(`커밋 ${sha.slice(0, 10)}를 올리고 답글 2개`));
+  assert.equal(execFileSync('git', ['-C', bare, 'rev-parse', 'feature/x'], { encoding: 'utf8' }).trim(), sha, 'PR 브랜치에 올라갔다');
+  assert.equal(sh(repo, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main', '내 체크아웃은 그대로');
+  assert.deepEqual(GH.said.map(x => x.to), [31, 'issue']);
+  assert.equal(GH.said[0].body, `README도 24.22.3으로 맞췄습니다.\n\n반영 커밋: ${sha.slice(0, 10)}`);
+  assert.match(GH.said[1].body, /^> @park: 테스트도 부탁\n\n의견 주신 대로 반영했습니다\.\n\n반영 커밋: /);
+  assert.equal(fs.existsSync(wt.path), false, '끝나면 작업 폴더를 치운다');
+  // 그 사이 PR 브랜치에 새 커밋이 올라왔으면 올리지 않는다
+  GH.head = sha;
+  const wt2 = await runScript(['worktree', ...args, `--projects=${repo}`]);
+  fs.writeFileSync(path.join(wt2.path, 'a.txt'), 'a'); sh(wt2.path, 'add', '.'); sh(wt2.path, 'commit', '-q', '-m', 'mine');
+  sh(repo, 'checkout', '-q', 'feature/x'); sh(repo, 'pull', '-q', 'origin', 'feature/x'); fs.writeFileSync(path.join(repo, 'b.txt'), 'b'); sh(repo, 'add', '.'); sh(repo, 'commit', '-q', '-m', 'someone'); sh(repo, 'push', '-q', 'origin', 'feature/x');
+  const late = await runScript(['ship', ...args, `--dir=${wt2.path}`, '--branch=feature/x', `--base=${wt2.base}`, `--replies=${replies}`]);
+  assert.match(late.error, /새 커밋이 올라왔어요/);
+  assert.equal(GH.said.length, 2, '답글도 달지 않는다');
+  GH.head = 'a'.repeat(40); GH.author = 'kim';
+});
+
+test('나한테 달린 답변 → AI가 요약·판단 → 반영 버튼을 띄우고, 직접 처리하면 뒤 단계(작업 폴더·수정·올리기)는 건너뛴다', async () => {
+  const R = '나한테 달린 답변';
+  GH.author = 'me'; GH.said = [];
+  GH.inline = [{ id: 31, user: { login: 'lee' }, created_at: '2026-11-30T01:00:00Z', body: 'README.md가 24.22.1로 남아 있는데 같이 수정해주심 좋을 것 같습니다', path: 'README.md', line: 3, diff_hunk: '@@ -1 +1 @@\n+x', html_url: 'http://gh/o/web/pull/7#discussion_r31' }];
   await runner.act(P, ID, { type: 'refresh', feed: R });
-  assert.equal((await state()).feeds[R].ok, true);
-  assert.deepEqual((await state()).hidden[R], {});
+  const items = (await state()).feeds[R].items;
+  assert.equal(items.length, 1); assert.deepEqual(items[0].tags, ['내 PR']); assert.equal(items[0].vars.mode, 'mine');
+  AI_ANSWER = { summary: 'README만 고치면 돼요', items: [{ id: 'c1', gist: 'README의 Node 버전도 올려 달라', stance: 'apply', reason: '.nvmrc와 어긋난다', change: 'README.md의 24.22.1을 24.22.3으로', reply: 'README도 맞췄습니다.' }] };
+  const before = aiCalls.length;
+  await runner.act(P, ID, { type: 'start', feed: R, item: items[0].id }).catch(() => {});   // 자동 시작(start_mode: auto)이 먼저 잡았으면 그 실행을 본다
+  const mine = async () => (await state()).runs.find(r => r.feed === R);
+  let r; for (let i = 0; i < 12; i++){ await runner.tick(P); r = await mine(); if (r.status === 'input') break; }
+  assert.equal(r.status, 'input');
+  const call = aiCalls.slice(before).find(c => /내 PR:/.test(c.prompt));   // 다른 목록의 자동 검토 호출과 섞이지 않게 프롬프트로 찾는다
+  assert.equal(call.json_schema.properties.items.items.properties.stance.enum.join(), 'apply,reply,none');
+  assert.match(call.prompt, /내 PR: true/); assert.match(call.prompt, /### c1 · lee · 인라인 · README\.md:3/); assert.match(call.prompt, /▶Node\.js 24\.22\.1/);
+  const s = r.steps.find(z => z.status === 'input');
+  assert.equal(s.key, '제안'); assert.equal(s.ask.inline, true);
+  assert.deepEqual(s.ask.choices.map(c => c.label), ['반영하고 답글 달기', '직접 처리할게요']);
+  assert.equal(s.output.findings[0].title, 'README의 Node 버전도 올려 달라');
+  await runner.act(P, ID, { type: 'answer', run: r.id, step: s.key, value: 'done' });
+  for (let i = 0; i < 12; i++){ await runner.tick(P); r = await mine(); if (r.status === 'done') break; }
+  assert.equal(r.status, 'done');
+  assert.deepEqual(r.steps.map(z => [z.key, z.status]), [['대화', 'done'], ['판단', 'done'], ['제안', 'done'], ['폴더', 'skipped'], ['수정', 'skipped'], ['올리기', 'skipped']]);
+  assert.equal(GH.said.length, 0, '누르기 전에는 GitHub에 아무것도 쓰지 않는다');
+  GH.author = 'kim'; GH.inline = [];
+});
+
+test('나한테 달린 답변은 자동 시작을 켜기 전부터 있던 것도 저절로 살펴보고, 새 답변이 오면 기다리던 실행을 그만두고 다시 본다', async () => {
+  const R = '나한테 달린 답변', mineRuns = async () => (await state()).runs.filter(r => r.feed === R);
+  GH.author = 'me';
+  const say = (id, at, body) => ({ id, user: { login: 'lee' }, created_at: at, body, path: 'README.md', line: 3, diff_hunk: '@@ -1 +1 @@\n+x', html_url: `http://gh/o/web/pull/7#discussion_r${id}` });
+  GH.inline = [say(51, '2026-11-30T05:00:00Z', '여기 변수 이름을 더 구체적으로 바꿔 주실 수 있을까요?')];
+  await runner.act(P, ID, { type: 'refresh', feed: R });
+  const n0 = (await mineRuns()).length;
+  assert.equal((await mineRuns()).filter(r => r.item.version === '2026-11-30T05:00:00Z').length, 0, '자동 시작이 꺼져 있으면 시작하지 않는다');
+  await runner.setLocal(P, ID, { auto: true });
+  AI_ANSWER = { summary: '이름만 바꾸면 돼요', items: [{ id: 'c1', gist: '변수 이름을 구체적으로', stance: 'apply', reason: '뜻이 모호하다', change: 'README.md의 x를 nodeVersion으로', reply: '바꿨습니다.' }] };
+  await runner.act(P, ID, { type: 'refresh', feed: R });
+  let runs = await mineRuns();
+  assert.equal(runs.length, n0 + 1, '켜기 전부터 있던 항목도 저절로 시작한다');
+  assert.equal(runs[0].by, 'auto'); assert.equal(runs[0].item.version, '2026-11-30T05:00:00Z');
+  for (let i = 0; i < 12 && (await mineRuns())[0].status !== 'input'; i++) await runner.tick(P);
+  assert.equal((await mineRuns())[0].status, 'input');
+  await runner.act(P, ID, { type: 'refresh', feed: R });
+  assert.equal((await mineRuns()).length, n0 + 1, '같은 버전은 한 번만 돈다');
+  // 새 답변이 달리면(version이 바뀌면) 내 답을 기다리던 실행은 그만두고 새로 본다
+  GH.inline.push(say(52, '2026-11-30T06:00:00Z', '테스트도 하나 추가해 주시면 좋겠습니다. 가능할까요?'));
+  await runner.act(P, ID, { type: 'refresh', feed: R });
+  runs = await mineRuns();
+  assert.equal(runs.length, n0 + 2);
+  assert.deepEqual([runs[0].status, runs[0].item.version, runs[1].status, runs[1].note], ['queued', '2026-11-30T06:00:00Z', 'canceled', '항목이 바뀌어서 새로 시작했어요']);
+  await runner.setLocal(P, ID, { auto: false });
+  GH.author = 'kim'; GH.inline = [];
 });
 
 test('diff: 64KB가 넘는 출력도 잘리지 않고 끝까지 JSON으로 나온다', async () => {

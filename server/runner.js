@@ -380,7 +380,16 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
       }
       if (feed.start_mode === 'auto' && pc.auto && pc.auto_since){
         for (const it of f.items){
-          if (f.first[it.id] < pc.auto_since || st.runs.some(r => r.feed === feed.name && r.item.id === it.id)) continue;
+          const mine = st.runs.filter(r => r.feed === feed.name && r.item.id === it.id && r.workflow === feed.start);
+          if (feed.auto_scope === 'all'){
+            // auto_scope: all — 자동 시작을 켜기 전부터 있던 항목도, 항목이 바뀌면(새 답변 등 version) 다시도 저절로 시작한다.
+            // 같은 버전을 이미 돌렸거나(그만둔 것 포함) 지금 하는 중이면 두고, 사람을 기다리던 옛 버전 실행은 그만두고 새로 한다
+            if (mine.some(r => (r.item.version ?? null) === (it.version ?? null) || ['queued', 'running', 'waiting'].includes(r.status))) continue;
+            for (const r of mine.filter(r => ['input', 'stopped'].includes(r.status))){
+              for (const z of r.steps) if (z.job && ['running', 'waiting', 'input'].includes(z.status)) await ai(conn, `/v1/jobs/${z.job}`, { method: 'DELETE' }).catch(() => {});
+              Object.assign(r, { status: 'canceled', note: '항목이 바뀌어서 새로 시작했어요', updated: now() }); slim(r);
+            }
+          } else if (f.first[it.id] < pc.auto_since || st.runs.some(r => r.feed === feed.name && r.item.id === it.id)) continue;
           newRun(st, x, feed, it, 'auto');
         }
       }
