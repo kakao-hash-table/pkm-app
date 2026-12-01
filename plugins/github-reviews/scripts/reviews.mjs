@@ -356,8 +356,9 @@ if (cmd === 'plan'){
     if (answer !== 'apply' && one === null) failWith(`모르는 답이에요: ${answer}`);
     const pick = applies.filter(r => one === null || r.c.id === one);
     if (!pick.length) failWith('반영할 의견이 없어요');
-    const todo = pick.map((r, i) => [`${i + 1}. ${r.c.path ? `${r.c.path}${r.c.line ? `:${r.c.line}` : ''}` : '(파일 지정 없음)'} — ${r.c.who}의 의견`, `   의견: ${short(r.c.body, 600)}`, `   고칠 것: ${r.change}`,
-      ...r.edits.map(e => `   ${e.path}${e.line ? ` ${e.line}번째 줄부터` : ''}\n     지금:\n${e.before.map(l => `       ${l}`).join('\n') || '       (없음 — 새로 넣는다)'}\n     바꾼 뒤:\n${e.after.map(l => `       ${l}`).join('\n') || '       (지운다)'}`)].join('\n')).join('\n\n');
+    const todo = pick.map((r, i) => [`${i + 1}. [id: ${r.c.id}] ${r.c.path ? `${r.c.path}${r.c.line ? `:${r.c.line}` : ''}` : '(파일 지정 없음)'} — ${r.c.who}의 의견`, `   의견: ${short(r.c.body, 600)}`, `   고칠 것: ${r.change}`,
+      ...r.edits.map(e => `   ${e.path}${e.line ? ` ${e.line}번째 줄부터` : ''}\n     지금:\n${e.before.map(l => `       ${l}`).join('\n') || '       (없음 — 새로 넣는다)'}\n     바꾼 뒤:\n${e.after.map(l => `       ${l}`).join('\n') || '       (지운다)'}`),
+      r.reply && `   답글 초안(실제로 반영한 내용에 맞게 고쳐 쓴다): ${r.reply}`].filter(Boolean).join('\n')).join('\n\n');
     done({ ...judged, findings: findings(false, new Set(pick.map(r => r.c.id))), apply: true, ids: pick.map(r => r.c.id).join(','), summary: `의견 ${pick.length}개를 반영해요`,
       _todo: todo, _replies: pick.map(r => ({ id: r.c.id, type: r.c.type, cid: r.c.cid, root: r.c.root, who: r.c.who, url: r.c.url, quote: short(r.c.body, 200), reply: r.reply })) });
   }
@@ -407,7 +408,10 @@ if (cmd === 'worktree'){
   fs.mkdirSync(path.dirname(wt), { recursive: true });
   // 브랜치를 체크아웃하지 않고 그 끝 커밋에 떼어 놓는다(detached) — 내가 그 브랜치를 다른 폴더에서 쓰고 있어도 건드리지 않는다
   try { gitIn(repo, ['worktree', 'add', '--detach', wt, base]); } catch (e) { failWith(`작업 폴더를 만들지 못했어요: ${gitWhy(e)}`); }
-  done({ path: wt, branch, base, repo_dir: repo, summary: `${branch} 끝(${base.slice(0, 7)})에서 작업 폴더를 만들었어요` });
+  // 내 저장소의 node_modules를 이어 둔다 — 에이전트가 설치 없이 타입 검사·린트·테스트를 돌릴 수 있게(올릴 때 이 이음은 바뀐 파일로 세지 않는다)
+  let linked = false;
+  try { if (fs.existsSync(path.join(repo, 'node_modules')) && !fs.existsSync(path.join(wt, 'node_modules'))){ fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'), 'dir'); linked = true; } } catch {}
+  done({ path: wt, branch, base, repo_dir: repo, summary: `${branch} 끝(${base.slice(0, 7)})에서 작업 폴더를 만들었어요${linked ? ' · node_modules 이어 둠' : ''}` });
 }
 
 if (cmd === 'ship'){
@@ -418,7 +422,7 @@ if (cmd === 'ship'){
   const state = parseJSON((() => { try { return fs.readFileSync(stateFile, 'utf8'); } catch { return ''; } })(), null) || { posted: {} };
   const save = () => fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
   if (!state.pushed){
-    const dirty = gitIn(dir, ['status', '--porcelain']).split('\n').filter(Boolean);
+    const dirty = gitIn(dir, ['status', '--porcelain']).split('\n').filter(Boolean).filter(l => l.slice(3).replace(/\/$/, '') !== 'node_modules');   // 이어 둔 node_modules는 뺀다
     if (dirty.length) failWith(`AI가 커밋하지 않은 파일이 ${dirty.length}개 남아 있어요(${dirty.slice(0, 3).map(l => l.slice(3)).join(', ')}). 올리지 않았어요. 작업 폴더: ${dir}`);
     const n = Number(gitIn(dir, ['rev-list', '--count', `${base}..HEAD`]));
     if (!n) failWith('AI가 커밋을 만들지 않았어요. 고칠 것이 없었거나 실패했을 수 있어요. 올리지 않았어요');
@@ -440,10 +444,21 @@ if (cmd === 'ship'){
     if (!r.ok) throw new Error(`GitHub 오류 ${r.status}: ${(await r.text()).slice(0, 160)}`);
     return r.json();
   };
-  const replies = parseJSON(opt.replies, []), out = [], failed = [];
+  // 답글은 에이전트가 실제로 한 것(--results: [{id, result: done|partial|none, what, reply}])에 맞춘다 — 미리 써 둔 초안은 반영 전의 계획이라 실제와 다를 수 있다.
+  // 반영하지 못한 의견에는 '반영했습니다'를 달지 않고, 결과를 받지 못했으면 아무 답글도 달지 않고 초안만 보여 준다(틀린 말을 팀에 남기지 않는다)
+  const replies = parseJSON(opt.replies, []), out = [], failed = [], skipped = [];
+  const results = parseJSON(opt.results, null), byId = new Map((Array.isArray(results) ? results : []).filter(r => r && r.id).map(r => [String(r.id), r]));
   for (const x of Array.isArray(replies) ? replies : []){
     if (!x || !x.id) continue;
-    const text = `${String(x.reply || '').trim() || '의견 주신 대로 반영했습니다.'}\n\n반영 커밋: ${shortSha}`;
+    const res = byId.get(String(x.id)), state_ = res && ['done', 'partial', 'none'].includes(res.result) ? res.result : null;
+    if (state_ !== 'done' && state_ !== 'partial'){
+      skipped.push(x.id);
+      const draft = String((res && res.reply) || x.reply || '').trim();
+      out.push({ where: x.who, url: x.url || '', tag: state_ === 'none' ? '반영 못 함' : '답글 직접 확인', title: short(x.quote, 100),
+        text: state_ === 'none' ? `이 의견은 코드에 반영하지 못해서 답글을 달지 않았어요.\n${short(res.what, 500)}` : 'AI가 이 의견을 어떻게 처리했는지 받지 못해서 답글을 달지 않았어요. 커밋을 보고 직접 답해 주세요.', ...(draft ? { copy: draft } : {}) });
+      continue;
+    }
+    const text = `${String(res.reply || '').trim() || String(x.reply || '').trim() || '의견 주신 대로 반영했습니다.'}\n\n반영 커밋: ${shortSha}`;
     try {
       if (!state.posted[x.id]){
         const made = x.type === 'inline' && x.root
@@ -451,15 +466,18 @@ if (cmd === 'ship'){
           : await post(`/repos/${REPO}/issues/${NUM}/comments`, `> @${x.who}: ${String(x.quote || '').replace(/\n/g, ' ')}\n\n${text}`);
         state.posted[x.id] = made.html_url || true; save();
       }
-      out.push({ where: x.who, url: typeof state.posted[x.id] === 'string' ? state.posted[x.id] : x.url || '', tag: '답글 남김', title: short(x.quote, 100), text: text });
+      out.push({ where: x.who, url: typeof state.posted[x.id] === 'string' ? state.posted[x.id] : x.url || '', tag: state_ === 'partial' ? '일부 반영 · 답글 남김' : '답글 남김', title: short(x.quote, 100), text: text });
     } catch (e) { failed.push(x.id); out.push({ where: x.who, url: x.url || '', tag: '답글 실패', title: short(x.quote, 100), text: `${e.message}\n달려던 답글:\n${text}`, copy: text }); }
   }
-  if (!failed.length){   // 다 끝났으면 작업 폴더를 치운다(남기면 다음에 같은 PR을 할 때 지우고 다시 만든다)
+  if (!failed.length){   // 다 끝났으면 작업 폴더를 치운다(남기면 다음에 같은 PR을 할 때 지우고 다시 만든다). 이어 둔 node_modules는 이음만 지운다
+    try { const nm = path.join(dir, 'node_modules'); if (fs.lstatSync(nm).isSymbolicLink()) fs.unlinkSync(nm); } catch {}
     const common = tryGit(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
     if (common) tryGit(path.dirname(common), ['worktree', 'remove', '--force', dir]);
   }
   const commitUrl = `${webBase()}/${REPO}/pull/${NUM}/commits/${sha}`;
-  done({ sha, commit_url: commitUrl, summary: `커밋 ${shortSha} 올림 · 답글 ${out.length - failed.length}개`,
-    verdict: { tone: failed.length ? 'bad' : 'ok', title: failed.length ? `커밋은 올렸지만 답글 ${failed.length}개를 달지 못했어요` : `커밋 ${shortSha}를 올리고 답글 ${out.length}개를 달았어요`, text: `${branch}에 커밋 ${state.commits}개를 올렸어요\n${commitUrl}` },
-    findings: out, outcome: { title: failed.length ? '커밋 올림 · 답글 일부 실패' : '반영하고 답글 남김', text: shortSha } });
+  const posted = out.length - failed.length - skipped.length, rest = failed.length + skipped.length;
+  done({ sha, commit_url: commitUrl, summary: `커밋 ${shortSha} 올림 · 답글 ${posted}개${rest ? ` · 직접 볼 것 ${rest}개` : ''}`,
+    verdict: { tone: rest ? 'bad' : 'ok', title: rest ? `커밋 ${shortSha}를 올렸고 답글 ${posted}개를 달았어요 · ${rest}개는 직접 답해 주세요` : `커밋 ${shortSha}를 올리고 답글 ${posted}개를 달았어요`,
+      text: [`${branch}에 커밋 ${state.commits}개를 올렸어요`, commitUrl, short(opt.checks, 300) && `AI가 돌린 확인: ${short(opt.checks, 300)}`].filter(Boolean).join('\n') },
+    findings: out, outcome: { title: rest ? '커밋 올림 · 답글 일부는 직접' : '반영하고 답글 남김', text: shortSha } });
 }

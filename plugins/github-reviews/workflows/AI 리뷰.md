@@ -10,4 +10,4 @@
 - [제안] 반영할지 고르기 · script: scripts/reviews.mjs plan --api={github_api} --repo={repo} --number={number} --comments={대화._comments} --src={대화._src} --items={판단.items} --summary={판단.summary} --mine={대화.mine}
 - [폴더] PR 브랜치 작업 폴더 만들기 · script when {제안.apply}: scripts/reviews.mjs worktree --api={github_api} --repo={repo} --number={number} --projects={projects} --worktrees={worktrees}
 - [수정] AI가 고치고 커밋 · agent(auto) when {제안.apply} in {폴더.path}: prompts/반영.md
-- [올리기] 커밋 올리고 답글 달기 · script when {제안.apply}: scripts/reviews.mjs ship --api={github_api} --repo={repo} --number={number} --dir={폴더.path} --branch={폴더.branch} --base={폴더.base} --replies={제안._replies} --worktrees={worktrees}
+- [올리기] 커밋 올리고 답글 달기 · script when {제안.apply}: scripts/reviews.mjs ship --api={github_api} --repo={repo} --number={number} --dir={폴더.path} --branch={폴더.branch} --base={폴더.base} --replies={제안._replies} --results={수정.items} --checks={수정.checks} --worktrees={worktrees}

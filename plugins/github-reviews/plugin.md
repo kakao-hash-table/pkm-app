@@ -2,7 +2,7 @@
 pkm_plugin: 1
 id: github-reviews
 name: 코드 리뷰
-version: 0.5.2
+version: 0.6.0
 author: pkm
 permissions:
   ai: [chat, agent]

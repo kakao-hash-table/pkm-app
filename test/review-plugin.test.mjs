@@ -201,7 +201,8 @@ test('답변 살펴보기: 답할 말과 주변 코드를 모으고, 타당한 �
   assert.equal(ask.findings[0].note, '지금 코드와 다를 수 있어요'); assert.equal(ask.findings[1].diff, undefined);
   const go = await runScript([...base, '--mine=true', '--answer=apply']);
   assert.equal(go.apply, true); assert.equal(go.ids, 'c1'); assert.equal(go.ask, undefined);
-  assert.match(go._todo, /1\. README\.md:3 — lee의 의견\n   의견: README\.md가 24\.22\.1로[\s\S]*고칠 것: README\.md 3번째 줄/);
+  assert.match(go._todo, /1\. \[id: c1\] README\.md:3 — lee의 의견\n   의견: README\.md가 24\.22\.1로[\s\S]*고칠 것: README\.md 3번째 줄/);
+  assert.match(go._todo, /답글 초안\(실제로 반영한 내용에 맞게 고쳐 쓴다\): README도 24\.22\.3으로 맞췄습니다\./, '에이전트가 실제 결과에 맞춰 고쳐 쓰도록 초안을 함께 넘긴다');
   assert.match(go._todo, /README\.md 3번째 줄부터\n     지금:\n       Node\.js 24\.22\.1 이상을 권장합니다\.\n     바꾼 뒤:\n       Node\.js 24\.22\.3 이상을 권장합니다\./);
   assert.deepEqual(go._replies.map(r => [r.id, r.type, r.root, r.reply]), [['c1', 'inline', 31, 'README도 24.22.3으로 맞췄습니다.']]);
   assert.equal((await runScript([...base, '--mine=true', '--answer=done'])).apply, false);
@@ -222,39 +223,60 @@ test('답변 반영: PR 브랜치 끝을 떼어 낸 작업 폴더에서 만든 �
   sh(repo, 'add', '.'); sh(repo, 'commit', '-q', '-m', 'base'); sh(repo, 'checkout', '-q', '-b', 'feature/x');
   sh(repo, 'remote', 'add', 'origin', url); sh(repo, 'config', `url.${bare}.insteadOf`, url);
   sh(repo, 'push', '-q', 'origin', 'feature/x'); sh(repo, 'checkout', '-q', 'main');   // 내 체크아웃은 다른 브랜치에 있다
+  fs.mkdirSync(path.join(repo, 'node_modules', 'x'), { recursive: true });   // 받아 둔 패키지 — 작업 폴더에 이어 둔다
   GH.head = sh(repo, 'rev-parse', 'feature/x'); GH.author = 'me'; GH.said = [];
   const args = ['--repo=o/web', '--number=7', `--worktrees=${wts}`];
   assert.match((await runScript(['worktree', ...args, `--projects=${path.join(T, 'nope')}`])).error, /저장소 폴더를 찾지 못했어요/);
   const wt = await runScript(['worktree', ...args, `--projects=${path.join(T, 'code')}/*`]);
   assert.equal(wt.path, path.join(wts, 'web-pr7')); assert.equal(wt.branch, 'feature/x'); assert.equal(wt.base, GH.head);
   assert.equal(sh(wt.path, 'rev-parse', '--abbrev-ref', 'HEAD'), 'HEAD', '브랜치를 체크아웃하지 않고 떼어 놓는다');
+  assert.equal(fs.lstatSync(path.join(wt.path, 'node_modules')).isSymbolicLink(), true, '설치 없이 검사를 돌릴 수 있게 node_modules를 이어 둔다');
+  assert.match(wt.summary, /node_modules 이어 둠/);
   const replies = JSON.stringify([{ id: 'c1', type: 'inline', cid: 31, root: 31, who: 'lee', url: 'http://gh/x', quote: 'README도 고쳐 주세요', reply: 'README도 24.22.3으로 맞췄습니다.' },
-    { id: 'c2', type: 'issue', cid: 41, root: null, who: 'park', url: 'http://gh/y', quote: '테스트도 부탁', reply: '' }]);
-  const ship = ['ship', ...args, `--dir=${wt.path}`, '--branch=feature/x', `--base=${wt.base}`, `--replies=${replies}`];
+    { id: 'c2', type: 'issue', cid: 41, root: null, who: 'park', url: 'http://gh/y', quote: '사진·후기 탭 둘 다 부탁', reply: '사진·후기 탭 둘 다 고쳤습니다.' },
+    { id: 'c3', type: 'inline', cid: 51, root: 51, who: 'choi', url: 'http://gh/z', quote: '이름도 바꿔 주세요', reply: '이름을 바꿨습니다.' }]);
+  // 에이전트가 실제로 한 것: c1은 다, c2는 후기 탭만, c3은 못 함 — 답글은 이 결과에 맞춰 단다
+  const results = JSON.stringify([{ id: 'c1', result: 'done', what: 'README 3번째 줄', reply: 'README를 24.22.3으로 맞췄습니다.' },
+    { id: 'c2', result: 'partial', what: '후기 탭만', reply: '후기 탭만 반영했습니다. 사진 탭은 노출 조건을 함께 정해야 해서 남겼습니다.' },
+    { id: 'c3', result: 'none', what: '그 이름을 쓰는 곳이 다른 패키지에 있어 바꾸지 못했습니다.', reply: '' }]);
+  const shipBase = ['ship', ...args, `--dir=${wt.path}`, '--branch=feature/x', `--base=${wt.base}`, `--replies=${replies}`];
+  const ship = [...shipBase, `--results=${results}`, '--checks=lint와 관련 테스트 통과'];
   // 커밋이 없으면, 또는 커밋하지 않은 파일이 남았으면 올리지 않는다
   assert.match((await runScript(ship)).error, /커밋을 만들지 않았어요/);
   fs.writeFileSync(path.join(wt.path, 'README.md'), 'Node.js 24.22.3\n');
-  assert.match((await runScript(ship)).error, /커밋하지 않은 파일이 1개/);
+  assert.match((await runScript(ship)).error, /커밋하지 않은 파일이 1개/, '이어 둔 node_modules는 세지 않는다');
   assert.equal(GH.said.length, 0);
   sh(wt.path, 'commit', '-q', '-am', 'XSS 고치기');
   const sha = sh(wt.path, 'rev-parse', 'HEAD');
   const out = await runScript(ship);
-  assert.equal(out.sha, sha); assert.equal(out.verdict.tone, 'ok');
-  assert.match(out.verdict.title, new RegExp(`커밋 ${sha.slice(0, 10)}를 올리고 답글 2개`));
+  assert.equal(out.sha, sha); assert.equal(out.verdict.tone, 'bad', '직접 볼 것이 남았다');
+  assert.equal(out.verdict.title, `커밋 ${sha.slice(0, 10)}를 올렸고 답글 2개를 달았어요 · 1개는 직접 답해 주세요`);
+  assert.match(out.verdict.text, /AI가 돌린 확인: lint와 관련 테스트 통과/);
+  assert.deepEqual(out.findings.map(f => f.tag), ['답글 남김', '일부 반영 · 답글 남김', '반영 못 함']);
+  assert.match(out.findings[2].text, /답글을 달지 않았어요\.\n그 이름을 쓰는 곳이 다른 패키지에/);
   assert.equal(execFileSync('git', ['-C', bare, 'rev-parse', 'feature/x'], { encoding: 'utf8' }).trim(), sha, 'PR 브랜치에 올라갔다');
   assert.equal(sh(repo, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main', '내 체크아웃은 그대로');
   assert.deepEqual(GH.said.map(x => x.to), [31, 'issue']);
-  assert.equal(GH.said[0].body, `README도 24.22.3으로 맞췄습니다.\n\n반영 커밋: ${sha.slice(0, 10)}`);
-  assert.match(GH.said[1].body, /^> @park: 테스트도 부탁\n\n의견 주신 대로 반영했습니다\.\n\n반영 커밋: /);
+  assert.equal(GH.said[0].body, `README를 24.22.3으로 맞췄습니다.\n\n반영 커밋: ${sha.slice(0, 10)}`, '초안이 아니라 에이전트가 실제 결과로 쓴 답글');
+  assert.match(GH.said[1].body, /^> @park: 사진·후기 탭 둘 다 부탁\n\n후기 탭만 반영했습니다\. 사진 탭은 [^\n]+\n\n반영 커밋: /, '일부만 했으면 그렇게 말한다');
+  assert.doesNotMatch(JSON.stringify(GH.said), /이름을 바꿨습니다|둘 다 고쳤습니다/, '하지 않은 일을 했다고 달지 않는다');
   assert.equal(fs.existsSync(wt.path), false, '끝나면 작업 폴더를 치운다');
   // 그 사이 PR 브랜치에 새 커밋이 올라왔으면 올리지 않는다
   GH.head = sha;
   const wt2 = await runScript(['worktree', ...args, `--projects=${repo}`]);
   fs.writeFileSync(path.join(wt2.path, 'a.txt'), 'a'); sh(wt2.path, 'add', '.'); sh(wt2.path, 'commit', '-q', '-m', 'mine');
   sh(repo, 'checkout', '-q', 'feature/x'); sh(repo, 'pull', '-q', 'origin', 'feature/x'); fs.writeFileSync(path.join(repo, 'b.txt'), 'b'); sh(repo, 'add', '.'); sh(repo, 'commit', '-q', '-m', 'someone'); sh(repo, 'push', '-q', 'origin', 'feature/x');
-  const late = await runScript(['ship', ...args, `--dir=${wt2.path}`, '--branch=feature/x', `--base=${wt2.base}`, `--replies=${replies}`]);
+  const late = await runScript(['ship', ...args, `--dir=${wt2.path}`, '--branch=feature/x', `--base=${wt2.base}`, `--replies=${replies}`, `--results=${results}`]);
   assert.match(late.error, /새 커밋이 올라왔어요/);
   assert.equal(GH.said.length, 2, '답글도 달지 않는다');
+  // 에이전트 결과를 받지 못했으면 커밋은 올리되 답글은 하나도 달지 않고 초안만 보여 준다
+  GH.head = sh(repo, 'rev-parse', 'feature/x');
+  const wt3 = await runScript(['worktree', ...args, `--projects=${repo}`]);
+  fs.writeFileSync(path.join(wt3.path, 'c.txt'), 'c'); sh(wt3.path, 'add', 'c.txt'); sh(wt3.path, 'commit', '-q', '-m', 'mine');
+  const blind = await runScript(['ship', ...args, `--dir=${wt3.path}`, '--branch=feature/x', `--base=${wt3.base}`, `--replies=${replies}`, '--results=']);
+  assert.match(blind.verdict.title, /답글 0개를 달았어요 · 3개는 직접 답해 주세요/);
+  assert.deepEqual(blind.findings.map(f => [f.tag, f.copy]), [['답글 직접 확인', 'README도 24.22.3으로 맞췄습니다.'], ['답글 직접 확인', '사진·후기 탭 둘 다 고쳤습니다.'], ['답글 직접 확인', '이름을 바꿨습니다.']]);
+  assert.equal(GH.said.length, 2);
   GH.head = 'a'.repeat(40); GH.author = 'kim';
 });
 
