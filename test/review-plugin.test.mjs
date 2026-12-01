@@ -373,3 +373,19 @@ test('짚은 곳의 diff: 지금과 바꾼 뒤를 양옆에 나란히 두고, �
   assert.deepEqual(rows[3], ['none: ', 'add:added']);
   assert.doesNotMatch(out, /<b>/);
 });
+
+test('프롬프트가 가리키는 앞 단계({단계.필드})는 그 워크플로우에 실제로 있는 단계여야 한다', () => {
+  // {반영._todo}처럼 없는 단계를 가리키면 자리표시가 그대로 AI에게 넘어가 아무것도 고치지 않는다(0.5.1의 실수)
+  const dir = new URL('../plugins/github-reviews/', import.meta.url).pathname;
+  const wf = fs.readFileSync(path.join(dir, 'workflows', 'AI 리뷰.md'), 'utf8');
+  let steps = [];
+  for (const line of wf.split('\n')){
+    if (line.startsWith('## ')){ steps = []; continue; }
+    const m = line.match(/^- \[([^\]]+)\]/); if (!m) continue;
+    const refs = [...line.matchAll(/\{([^{}\s.]+)\.[^{}\s]+\}/g)].map(x => x[1]);
+    const prompt = (line.match(/:\s*(prompts\/\S+\.md)\s*$/) || [])[1];
+    if (prompt) refs.push(...[...fs.readFileSync(path.join(dir, prompt), 'utf8').matchAll(/\{([^{}\s.`]+)\.[^{}\s`]+\}/g)].map(x => x[1]));
+    for (const r of refs) assert.ok(steps.includes(r), `[${m[1]}] 단계가 없는 앞 단계 {${r}.…}를 가리켜요`);
+    steps.push(m[1]);
+  }
+});
