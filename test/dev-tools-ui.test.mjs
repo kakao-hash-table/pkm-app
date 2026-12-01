@@ -128,3 +128,44 @@ test('domain-proxy 카드: 답을 기다리는 워크플로우 버튼은 잠그�
   const running=inline(proxyItem(['중지','경로 넘기기']),[runOf('실행','done',{output:{verdict:{title:'x'}}}),{...asked,status:'running'}],feed);
   assert.match(running,/data-wf="경로 넘기기"[^>]*disabled[^>]*>경로 넘기기 중</,'도는 중이면 전처럼 잠근다');
 });
+
+test('history가 있는 한 줄 목록: 열 때 이미 끝낸 항목은 감추고, 보는 동안 끝낸 것은 제자리에 두며, 새 버전이 오면 다시 보인다', () => {
+  const feed = { name:'답변', starts:['살펴보기'], start:'살펴보기', history:'히스토리', more:undefined };
+  const item = (id, version) => ({ id, title:id, meta:[], tags:[], version, vars:{} });
+  const run = (id, item_, version, status) => ({ id, feed:'답변', workflow:'살펴보기', status, item:{ id:item_, version }, finished:'2026-12-01T01:00:00Z', steps:[{ key:'제안', name:'제안', status:'done', output:{ verdict:{ title:'끝' } } }] });
+  const PL = { sent:{}, picked:{}, keep:{} };
+  const ctx = vm.createContext({ PL, PLF:{}, esc:v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),
+    plIsRunner:()=>true, plRunner:()=>'', plUrl:s=>s, plFindText:it=>it.title, plFindHit:()=>true, plFeedError:()=>'', section:(h,b)=>h+b,
+    plKept:(id,f,items)=>items.map(it=>({it,gone:false})), plBulk:()=>'', plBadge:t=>`<i>${t}</i>`, plTime:()=>'14:02', plMin:()=>1, plRunLine:()=>'',
+    plStepNow:r=>r.steps[r.steps.length-1], plVerdictOf:r=>({v:r.steps[0].output.verdict,findings:[],step:r.steps[0]}),
+    plFindAct:()=>null, plStartsOf:(f)=>f.starts, plFinds:()=>'', plFoldOf:()=>null, plAskActs:()=>'', plLastChange:()=>null, plChangeBtn:()=>'', plUnfilled:()=>false });
+  vm.runInContext(inlineCode, ctx);
+  const draw = (items, runs) => ctx.plInlineFeed('rv', { state:{ feeds:{ '답변':{ items, ok:true, at:'2026-12-01T00:00:00Z' } }, runs } }, feed);
+  const items = [item('a', 'v1'), item('b', 'v1'), item('c', 'v2')];
+  // 열 때: a는 끝냄(감춤), b는 내 차례, c는 예전 버전(v1)만 끝냄(새 답이 와서 다시 보임)
+  let html = draw(items, [run('r1', 'a', 'v1', 'done'), run('r2', 'b', 'v1', 'input'), run('r3', 'c', 'v1', 'done')]);
+  assert.doesNotMatch(html, /class="title">a</); assert.match(html, /class="title">b</); assert.match(html, /class="title">c</);
+  assert.match(html, /처리한 1개는 감췄어요[\s\S]*data-pl="feed-tab"[^>]*data-tab="히스토리"/);
+  // 보는 동안 b를 끝내도 제자리에 남는다
+  html = draw(items, [run('r1', 'a', 'v1', 'done'), run('r2', 'b', 'v1', 'done'), run('r3', 'c', 'v1', 'done')]);
+  assert.match(html, /class="title">b</, '보는 동안 끝낸 것은 떠날 때까지 둔다');
+  // 화면을 새로 열면(keep이 비면) b도 감춘다
+  PL.keep = {};
+  html = draw(items, [run('r1', 'a', 'v1', 'done'), run('r2', 'b', 'v1', 'done'), run('r3', 'c', 'v1', 'done')]);
+  assert.doesNotMatch(html, /class="title">b</); assert.match(html, /처리한 2개는 감췄어요/);
+});
+test('기록 탭: 끝낸 실행을 새것부터 결과 한 줄과 함께 보인다', () => {
+  const code = source.slice(source.indexOf('function plHistory('), source.indexOf('// 단계 결과의 change 버튼'));
+  const ctx = vm.createContext({ esc:v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'), plUrl:s=>s, plTime:i=>i.slice(11,16), section:(h,b)=>h+b, plFinds:l=>`[finds ${l.length}]`,
+    plVerdictOf:r=>({ v:r.steps[0].output.verdict, findings:r.steps[0].output.findings||[], step:r.steps[0] }) });
+  vm.runInContext(code, ctx);
+  const run = (id, title, at, status, out) => ({ id, feed:'답변', status, item:{ id:title, title, url:`http://gh/${title}` }, finished:at, steps:[{ key:'올리기', output:out }] });
+  const x = { state:{ runs:[run('r1', '옛것', '2026-11-30T01:00:00Z', 'done', { verdict:{ title:'답글만 1개' }, outcome:{ title:'직접 처리함' } }),
+    run('r2', '새것', '2026-12-01T02:00:00Z', 'done', { verdict:{ title:'커밋 abc를 올리고 답글 2개' }, outcome:{ title:'반영하고 답글 남김' }, findings:[{}, {}] }),
+    run('r3', '진행중', '2026-12-01T03:00:00Z', 'input', { verdict:{ title:'x' } }), { ...run('r4', '다른목록', '2026-12-01T04:00:00Z', 'done', { verdict:{ title:'y' } }), feed:'요청' }] } };
+  const html = ctx.plHistory('rv', x, [{ name:'답변' }]);
+  assert.ok(html.indexOf('새것') < html.indexOf('옛것'), '새것부터'); assert.doesNotMatch(html, /진행중|다른목록/);
+  assert.match(html, /✓ 반영하고 답글 남김<\/b><span>커밋 abc를 올리고 답글 2개/); assert.match(html, /짚은 곳 2개 보기<\/summary>\[finds 2\]/);
+  assert.match(html, /href="#\/plugins\/rv\/run\/r2">자세히/);
+  assert.match(ctx.plHistory('rv', { state:{ runs:[] } }, [{ name:'답변' }]), /아직 처리한 기록이 없어요/);
+});

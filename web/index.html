@@ -5044,7 +5044,11 @@ async function plProjectSend(id, feed, item, workflow, values){
 function plInlineFeed(id, x, f){
   if (f.controls === 'project') return plProjectFeed(id, x, f);
   const fs_ = x.state.feeds[f.name] || {}, runs = (x.state.runs || []).filter(r => r.feed === f.name);
-  const rows = plKept(id, f, fs_.items || []), err = fs_.ok === false ? plFeedError(id, fs_) : '';
+  const all = plKept(id, f, fs_.items || []), err = fs_.ok === false ? plFeedError(id, fs_) : '';
+  // history가 있는 목록: 이 화면을 열 때 이미 끝낸 항목(같은 버전을 처리한 것)은 감추고 기록 탭에서 본다. 보는 동안 끝낸 것은 떠날 때까지 제자리에 둔다
+  const kept = f.history ? ((PL.keep ||= {})[`${id}|${f.name}`] ||= { order:[], items:{} }) : null;
+  if (kept && !kept.hide && fs_.at) kept.hide = new Set((fs_.items || []).filter(it => { const r = runs.find(z => z.item.id === it.id && z.status !== 'canceled'); return r && r.status === 'done' && (it.version == null || r.item.version == null || r.item.version === it.version); }).map(it => it.id));
+  const rows = kept && kept.hide ? all.filter(z => !kept.hide.has(z.it.id)) : all, hidden = all.length - rows.length;
   const label = f.start_label || '시작하기';
   const row = ({ it, gone }) => {
     const r = runs.find(z => z.item.id === it.id && z.status !== 'canceled');   // 최근 것(runs는 새것이 앞)
@@ -5092,11 +5096,25 @@ function plInlineFeed(id, x, f){
       ${acts || more ? `<div class="pl-iacts">${acts}${more}</div>` : ''}
     </li>`;
   };
-  const list = rows.length ? `<ul class="list pl-ilist">${rows.map(row).join('')}</ul>` : fs_.at || fs_.ok ? `<p class="faint">${esc(f.empty || '비어 있어요')}</p>` : '';
+  const done_ = hidden ? `<p class="faint">처리한 ${hidden}개는 감췄어요. <button class="btn btn-text btn-sm" type="button" data-pl="feed-tab" data-id="${id}" data-tab="${esc(f.history)}">${esc(f.history)}에서 보기</button></p>` : '';
+  const list = (rows.length ? `<ul class="list pl-ilist">${rows.map(row).join('')}</ul>` : fs_.at || fs_.ok ? `<p class="faint">${esc(f.empty || '비어 있어요')}</p>` : '') + done_;
   const bulk = plBulk(id, f, runs, rows);
   return section(`${esc(f.name)}${rows.length ? ` <span class="count">${rows.filter(z => !z.gone).length}</span>` : ''}`, `${f.description ? `<p class="faint" style="margin:-4px 0 12px">${esc(f.description)}</p>` : ''}${err}${bulk}${f.search && rows.length ? plFindBox(id, f, rows.map(z => plFindText(z.it))) : ''}${list}`);
 }
 
+// 기록 탭(목록의 history) — 그 목록에서 끝낸 실행을 새것부터. 판정과 짚은 곳은 접어 두고, 자세한 것은 작업 화면에서 본다
+function plHistory(id, x, feeds){
+  const names = new Set(feeds.map(f => f.name)), at = r => String(r.finished || r.updated || '');
+  const runs = (x.state.runs || []).filter(r => names.has(r.feed) && r.status === 'done').sort((a, b) => at(b).localeCompare(at(a)));
+  if (!runs.length) return '<p class="faint">아직 처리한 기록이 없어요</p>';
+  return section(`처리한 기록 <span class="count">${runs.length}</span>`, `<p class="faint" style="margin:-4px 0 12px">최근 실행 기록에서 보여 줘요. 오래된 기록은 새 기록에 밀려 지워져요.</p><ul class="list pl-ilist">${runs.map(r => {
+    const vd = plVerdictOf(r), oc = vd && vd.step.output.outcome, n = vd ? vd.findings.length : 0;
+    return `<li class="pl-irow"><div class="pl-ihead">${plUrl(r.item.url) ? `<a class="title" href="${esc(plUrl(r.item.url))}" target="_blank" rel="noopener">${esc(r.item.title)} <span aria-hidden="true">↗</span><span class="sr-only">새 창</span></a>` : `<span class="title">${esc(r.item.title)}</span>`}
+      <span class="meta">${feeds.length > 1 ? `<span>${esc(r.feed)}</span>` : ''}<span>${esc(plTime(r.finished || r.updated))}</span></span></div>
+      <div class="pl-state"><b>✓ ${esc((oc && oc.title) || '끝')}</b>${vd && vd.v.title ? `<span>${esc(vd.v.title)}</span>` : ''}</div>
+      ${n ? `<details class="more" data-key="pl-hist-${esc(r.id)}"><summary>짚은 곳 ${n}개 보기</summary>${plFinds(vd.findings, id, null, null)}</details>` : ''}
+      <div class="pl-iacts"><a class="btn btn-text btn-sm" href="#/plugins/${id}/run/${r.id}">자세히</a></div></li>`; }).join('')}</ul>`);
+}
 // 단계 결과의 change 버튼 — 끝난 작업에서는 마지막 단계의 것만(뒤 단계가 없어 다시 해도 되는 것: 예 데일리 글 다시 만들기)
 const plChangeBtn = (id, r, chg) => `<button class="btn btn-ghost btn-sm" type="button" data-pl="change" data-id="${id}" data-run="${r.id}" data-step="${esc(chg.key)}" data-value="${esc(chg.output.change.value ?? '')}" data-label="${esc(chg.output.change.label)}"${chg.output.change.note ? ` data-note="${esc(chg.output.change.note)}"` : ''}>${esc(chg.output.change.label)}</button>`;
 const plLastChange = r => { const z = r.steps[r.steps.length - 1]; return z && z.status === 'done' && z.output && z.output.change && z.output.change.label ? z : null; };
@@ -5156,13 +5174,16 @@ function vPlugins(id){
     (x.searches || []).length ? section('검색', `<p class="faint" style="margin:0">찾기 화면 아래 '다른 곳에서 찾기'에 ${x.searches.map(s => `<b>${esc(s.name)}</b>`).join(', ')}이 생겨요. ${PL.machine[id] && PL.machine[id].approved ? '' : '이 컴퓨터에서 플러그인을 승인하고 비밀값을 넣어야 찾을 수 있어요. '}<a href="#/search">찾기 열기</a></p>`) : ''
   ].join('');
   // 목록의 tab — 하나라도 있으면 목록 위에 탭 줄. 첫 탭은 tab이 없는 목록('할 일'), 뒤는 선언 순서. 고른 탭은 이 브라우저에 기억한다
-  const tabOf = f => (f.tab || '').trim(), tabNames = [...new Set(feeds.map(tabOf))].sort((a, b) => !!a - !!b), tabbed = tabNames.some(Boolean);
+  const tabOf = f => (f.tab || '').trim(), histOf = f => (f.history || '').trim(), histNames = [...new Set(feeds.map(histOf).filter(Boolean))];
+  const tabNames = [...new Set(feeds.map(tabOf))].sort((a, b) => !!a - !!b);
+  for (const h of histNames) if (!tabNames.includes(h)) tabNames.push(h);   // 목록의 history — 끝낸 실행을 모아 보는 탭(맨 뒤)
+  const tabbed = tabNames.some(Boolean);
   if (tabbed && !tabNames.includes('')) tabNames.unshift('');
   const tabKey = `pkm:v1:pl-ftab:${S.profile}:${id}`, tabNow = tabbed && tabNames.includes(LS.get(tabKey, '')) ? LS.get(tabKey, '') : '';
   const tabMine = t => (x.state.runs || []).some(r => plMine(r) && tabOf(feeds.find(f => f.name === r.feed) || {}) === t);
   const tabCount = t => feeds.filter(f => tabOf(f) === t && f.count !== 'no').reduce((n, f) => n + plVisible(x, f).length, 0);
   const tabBar = !tabbed ? '' : `<div class="seg pl-tabs" role="tablist" aria-label="목록 나눠 보기">${tabNames.map(t => `<button type="button" role="tab" id="pl-ftab-${tabNames.indexOf(t)}" data-pl="feed-tab" data-id="${id}" data-tab="${esc(t)}" aria-selected="${t === tabNow}" aria-controls="pl-ftab-panel" tabindex="${t === tabNow ? 0 : -1}">${esc(t || '할 일')}${tabCount(t) ? ` <span class="num">${tabCount(t)}</span>` : ''}${t !== tabNow && tabMine(t) ? '<span class="pl-tab-dot" aria-hidden="true"></span><span class="sr-only"> 내 확인이 필요해요</span>' : ''}</button>`).join('')}</div>`;
-  const body = (tabNow ? '' : extra) + feeds.filter(f => !tabbed || tabOf(f) === tabNow).map(f => {
+  const body = (tabNow ? '' : extra) + (tabNow && histNames.includes(tabNow) ? plHistory(id, x, feeds.filter(f => histOf(f) === tabNow)) : '') + feeds.filter(f => !tabbed || tabOf(f) === tabNow).map(f => {
     const fs_ = x.state.feeds[f.name] || {}, items = fs_.items || [];
     if (f.view === 'inline') return plInlineFeed(id, x, f);
     if (f.view === 'cards') return plCardsFeed(id, x, f);
