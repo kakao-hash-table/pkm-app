@@ -11,7 +11,7 @@
 //   buy-now(buy-more) --mode --sid --market [--answer=…]   조건과 상관없이 지금 사기·더 사기. 새로 살 때는 판매 조건을 고른다(등록된 전략의 매도 조건)
 //   early        조건 충족 중 — 아직 닫히지 않은 봉이 지금 값으로 닫히면 매수 신호가 나는 것(봉마다 한 번 알림)
 //   toggle --sid                                        전략 켜고 끄기 · doctor  업비트 연결·권한 확인(실제 주문 없음)
-// 공통 설정: --live=true|false --markets=줄들 --strategies=id,id --budget=2000000(굴릴 금액 — 적으면 복리) --order-krw=10000 --max-positions=5 --slippage=0.5 --wait=20
+// 공통 설정: --disp-hold=72(이격도로 산 것을 들고 있을 시간, 0 = 평균 오면 팔기) --stop-loss=20(산 값에서 % 내리면 팔기, 0 = 없음) --live=true|false --markets=줄들 --strategies=id,id --budget=2000000(굴릴 금액 — 적으면 복리) --order-krw=10000 --max-positions=5 --slippage=0.5 --wait=20
 // 테스트용: --profile=폴더 --now=ISO --cache=폴더 --api=http://127.0.0.1:포트 --poll=ms
 // 저장: <프로필>/_플러그인/.data/upbit-quant/ledger.json(장부 — 포지션·거래·손익 곡선. 비밀값은 없다, 프로필과 함께 동기화) · 봉 캐시는 이 컴퓨터의 ~/.pkm-app/cache/upbit-quant/
 // 모의(paper)와 실제(live)는 장부에서 따로 센다. '실제 돈으로 사기'는 새로 사는 것만 정한다 — 이미 실제로 산 것은 꺼도 실제로 판다.
@@ -39,9 +39,11 @@ const listOf = v => String(v || '').split(/[\n,]/).map(x => x.trim()).filter(Boo
 const MARKETS = (() => { const m = [...new Set(listOf(args.markets).map(x => x.toUpperCase()).map(x => x.startsWith('KRW-') ? x : `KRW-${x}`).filter(x => /^KRW-[A-Z0-9]{1,15}$/.test(x)))].slice(0, 20); return m.length ? m : DEFAULT_MARKETS; })();
 // 켜 둔 전략 손보기(설정) — '켈트너 ∨ 이격도'의 이격도 매수 기준, 켈트너 돌파 매수의 비트코인 조건. 이전부터 들고 있던 것(rules 없음)은 원래 규칙으로 판다
 const DISP_BUY = num(args['disp-buy'], 93, 50, 100), BTC_MIN = num(args['btc-min'], 0.7, -50, 50), BTC_BARS = Math.round(num(args['btc-bars'], 168, 1, 900));
+// 이격도로 산 것을 들고 있을 시간(시간, 0이면 평균 오면 팔기)과 손절(%, 0이면 없음) — 백테스트(stock-backtest research/exit-study)에서 72시간이 평균 오면 팔기보다 나았다
+const DISP_HOLD = Math.round(num(args['disp-hold'], 72, 0, 500)), STOP_LOSS = num(args['stop-loss'], 20, 0, 90);
 const TUNED = new Set(['or:keltner-breakout_period20_mult2.5+disparity']);
 const REG0 = new Map(STRATEGIES.map(s => [s.id, s]));
-const REG = new Map(STRATEGIES.map(s => [s.id, TUNED.has(s.id) ? E.tune(s, { dispBuy: DISP_BUY, btcMin: BTC_MIN, btcBars: BTC_BARS }) : s]));
+const REG = new Map(STRATEGIES.map(s => [s.id, TUNED.has(s.id) ? E.tune(s, { dispBuy: DISP_BUY, btcMin: BTC_MIN, btcBars: BTC_BARS, dispHold: DISP_HOLD, stopLoss: STOP_LOSS }) : s]));
 const RULES = E.exitRules(STRATEGIES);   // 직접 살 때 고를 수 있는 판매 조건
 const ACTIVE = [...new Set(listOf(args.strategies))].filter(id => REG.has(id));
 const ORDER_KRW = num(args['order-krw'], 10000, 0, 100000000), MAX_POS = Math.round(num(args['max-positions'], 5, 1, 50)), BUDGET = num(args.budget, 0, 0, 10000000000);
@@ -130,7 +132,7 @@ function exitOf(pos, entry, d, cur, bars){
   if (!d.ready) return '';
   if (pos.manual && bars && !E.adoptedSince(bars, entry, Date.parse(pos.at) / 1000)) return '';   // 직접 산 것 — 전략이 보유 신호를 낸 뒤부터 전략대로
   if (!d.hold) return d.reason || '매도 조건';
-  const s = entry.strategy || {};
+  const s = entry.strategy || entry;   // 혼합 전략은 전략 자체에 손절이 붙는다(tune)
   if (s.stopLossPct > 0 && cur != null && cur <= pos.price * (1 - s.stopLossPct / 100)) return `손절선(-${s.stopLossPct}%)에 닿음`;
   if (s.takeProfitPct > 0 && cur != null && cur >= pos.price * (1 + s.takeProfitPct / 100)) return `익절선(+${s.takeProfitPct}%)에 닿음`;
   if (s.maxBars > 0 && (NOW_SEC - Date.parse(pos.at) / 1000) / STEP_SEC[entry.interval] >= s.maxBars) return `최대 보유(${s.maxBars}봉)를 채움`;
@@ -299,6 +301,7 @@ async function signals(){
   const warn = [], late = await reconcile().catch(e => { warn.push(e.message); return []; });
   for (const r of late) if (r.trade) r.coin = await coinName(r.trade.market);
   const found = late.filter(r => r.trade).map(noticeOf);   // 끊겼던 주문을 지금 찾아 정리했다 — 체결된 것이 있으면 알린다
+  const alerts = [];   // 비트코인 조건으로 건너뛴 켈트너 돌파
   const db = load(), items = [], busy = new Set(Object.values(db.pending).map(p => keyOf(p.mode, p.sid, p.market)));
   const cur = await priceMap(Object.values(db.positions).map(p => p.market));
   const item = async (side, mode, entry, sid, market, d, why) => ({
@@ -318,17 +321,20 @@ async function signals(){
       const key = keyOf(MODE, sid, market);
       if (db.positions[key] || busy.has(key)) continue;
       try {
-        const entry = await entryFor(sid, market, null), d = E.desired(await barsOf(market, entry.interval), entry);
+        const entry = await entryFor(sid, market, null), bars = await barsOf(market, entry.interval), d = E.desired(bars, entry);
         // 비트코인 조건으로 건너뛴 켈트너 돌파 — 봉마다 한 번 기록(코인·시각·그때의 BTC 수익률). 같은 봉에 다른 신호(이격도)로 사면 기록하지 않는다
-        if (d.skip && !d.hold && !db.skips[`${key}|${d.bar}`]){ const sk = d.skip;
-          withLedger(x => skip(x, { side: 'bid', sid, market, mode: MODE, bar: d.bar }, `${E.kst((d.bar + STEP_SEC[entry.interval]) * 1000)} 켈트너 상단 돌파를 건너뛰었어요 — ${btcText(sk.ret)} (기준 ${BTC_MIN >= 0 ? '+' : ''}${BTC_MIN}% 이상)`)); }
+        if (d.skip && !d.hold && !db.skips[`${key}|${d.bar}`]){ const sk = d.skip, lv = E.gatedBuyLevel(bars, entry), need = `기준 ${BTC_MIN >= 0 ? '+' : ''}${BTC_MIN}% 이상`;
+          withLedger(x => skip(x, { side: 'bid', sid, market, mode: MODE, bar: d.bar }, `${E.kst((d.bar + STEP_SEC[entry.interval]) * 1000)} 켈트너 상단 돌파를 건너뛰었어요 — ${btcText(sk.ret)} (${need})`));
+          // 사지 않아도 돌파는 알린다(휴대폰) — 봉마다 한 번(위 기록과 같은 자리로 막는다)
+          alerts.push({ title: `${await coinName(market)} 켈트너 상단 돌파 — 사지 않았어요`, text: `종가 ${E.priceText(bars[bars.length - 1].c)}원${lv ? ` · ${lv.name} ${E.avgText(lv.target)}원` : ''} · ${btcText(sk.ret)}(${need})` }); }
         if (d.hold && d.fresh && lateSec(d, entry.interval) <= STEP_SEC[entry.interval] * LATE && !db.skips[`${key}|${d.bar}`]) items.push(await item('bid', MODE, entry, sid, market, d, d.reason));
       } catch (e) { warn.push(`${E.coinOf(market)}: ${e.message}`); }
     }
   }
   withLedger(d => { d.checked = { at: AT, strategies: ACTIVE.length, markets: MARKETS.length, mode: MODE, warn: warn.slice(0, 3) }; });
   const note = !ACTIVE.length ? "켜 둔 전략이 없어요. '전략' 탭에서 켜 주세요" : `${E.kst(NOW)} 확인 · 전략 ${ACTIVE.length}개 × 코인 ${MARKETS.length}개 · ${MODE_LABEL[MODE]} 거래${warn.length ? ` · 확인 못 한 것: ${warn[0]}` : ''}`;
-  return { items, note, ...(found.length ? { notify: { title: found.length > 1 ? `뒤늦게 확인한 체결 ${found.length}건` : found[0].title, text: found.map(n => found.length > 1 ? `${n.title} ${n.text}` : n.text).join(' / ') } } : {}) };
+  const tell = [...found, ...alerts];
+  return { items, note, ...(tell.length ? { notify: { title: tell.length > 1 ? (alerts.length && !found.length ? `켈트너 상단 돌파 ${tell.length}건 — 사지 않았어요` : `알림 ${tell.length}건`) : tell[0].title, text: tell.map(n => tell.length > 1 ? `${n.title} ${n.text}` : n.text).join(' / ') } } : {}) };
 }
 
 function modeSummary(db, mode, cur){
@@ -455,11 +461,14 @@ async function watch(){
           : `${m}${E.pct(c.gap_pct, 1)} ${c.above ? '오르면' : '내리면'} ${verb} (${E.priceText(c.target)}원 · ${c.name})`;
         const f = v => Number(v).toFixed(Math.abs(v) < 10 ? 2 : 1);
         return c.met ? `${m}${c.name} 조건은 이미 맞았어요(지금 ${f(c.now)})` : `${m}${c.name} 지금 ${f(c.now)} → ${f(c.target)} ${c.above ? '위로 올라가면' : '아래로 내려가면'} ${verb}`; };
-      const how = n <= 1 ? '아래가 되면' : own ? (xv.need === 'all' ? '아래가 모두 되면' : '아래 중 하나가 되면') : w.need === 'all' || (w.wait.length === 1 && w.wait[0].logic === 'all') ? '아래가 모두 되면' : w.wait.every(p => p.conds.length <= 1 || p.logic === 'any') ? '아래 중 하나가 되면' : '아래 조건이 맞으면';
+      const timeLines = own ? [] : w.wait.filter(p => p.timeExit).map(p => `${E.kst(p.timeExit.at * 1000)}에 ${verb} (산 신호 봉부터 ${p.timeExit.bars}시간)`);
+      const how = n + timeLines.length <= 1 ? '아래가 되면' : own ? (xv.need === 'all' ? '아래가 모두 되면' : '아래 중 하나가 되면') : w.need === 'all' || (w.wait.length === 1 && w.wait[0].logic === 'all') ? '아래가 모두 되면' : w.wait.every(p => p.conds.length <= 1 || p.logic === 'any') ? '아래 중 하나가 되면' : '아래 조건이 맞으면';
       // 비트코인 조건 — 켈트너 돌파를 기다리면 지금 BTC 수익률로 돌파 때 살지, 건너뛴 구간 안이면 언제 다시 보는지
       const btcNow = w.parts.some(p => p.gate) ? E.btcRet(await btcBars(), ((await btcBars()).at(-1) || {}).t, BTC_BARS) : null;
       const gateLines = w.parts.filter(p => p.gate && !p.hold).map(p => p.skipped ? '켈트너: 이번 돌파는 BTC 조건으로 건너뛰었어요 — 중심선 아래로 내려간 뒤 새 돌파부터 다시 봐요'
         : `켈트너 돌파 때 ${btcText(btcNow)} — ${btcNow != null && btcNow >= BTC_MIN / 100 ? '지금이면 사요' : '지금이면 건너뛰어요'}(기준 ${BTC_MIN >= 0 ? '+' : ''}${BTC_MIN}% 이상)`);
+      // 시간으로 파는 것(이격도 N시간)과 손절 — 남은 거리 대신 시각·가격으로
+      const stopLine = state === 'own' && !own && entry.stopLossPct > 0 ? [`${E.pct(-entry.stopLossPct, 0)} 내리면 손절해요 (${E.priceText(pos.price * (1 - entry.stopLossPct / 100))}원)`] : [];
       const cur = `지금 ${E.priceText(now)}원`;
       const pnl = pos ? (now * pos.volume * (1 - FEE) - pos.cost) / pos.cost * 100 : null;
       const head = own ? `${cur} · 평단 ${E.avgText(pos.price)}원 · 직접 고른 판매 조건 — ${how} 팔아요${pos.exit.interval !== '1h' ? `(${E.INTERVALS[pos.exit.interval].label} 마감 기준)` : ''}`
@@ -475,7 +484,7 @@ async function watch(){
         title: state === 'own' ? `${name} · 들고 있어요 ${E.pct(pnl)}` : state === 'fresh' ? `${name} · 방금 매수 신호가 났어요` : state === 'missed' ? `${name} · 지난 매수 신호는 지나갔어요` : `${name} · 매수 신호를 기다려요`,
         tags: [MODE_LABEL[pos ? pos.mode : MODE], ...(waiting || own ? ['직접 삼'] : []), ...(ACTIVE.length > 1 || !ACTIVE.includes(sid) ? [short(nameOf(sid), 24)] : [])],
         vars: { mode: pos ? pos.mode : MODE, sid, market },
-        meta: [head, ...(state === 'fresh' ? [`조건: ${w.reason}`] : conds.slice(0, 3).map(line)), ...(own || state === 'own' ? [] : gateLines)],
+        meta: [head, ...(state === 'fresh' ? [`조건: ${w.reason}`] : [...timeLines, ...conds.slice(0, 3).map(line)]), ...stopLine, ...(own || state === 'own' ? [] : gateLines)],
         ...(pos ? { starts: [] } : {}),   // 이미 산 것에는 [지금 사기]를 두지 않는다 — 더 사려면 '들고 있는 것'의 [더 사기]
         detail: why ? [{ kind: '사지 않은 이유', text: `${w.since != null ? `${E.kst((w.since + step) * 1000)} 신호(${E.priceText(w.price)}원): ` : ''}${why}` }] : [],
         chart: { label: `${name} ${own ? E.INTERVALS[pos.exit.interval].label : iv} 종가`, unit: '원', zero: false, points: xb.slice(off).map(b => ({ t: new Date((b.t + xstep) * 1000).toISOString(), v: b.c })),

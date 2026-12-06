@@ -94,16 +94,23 @@ function memberRuns(bars, entry){
   return entry.members.map(m => { const r = replay(bars, m.strategy, { noStops: true }); if (!m.gate) return { ...r, raw: r.hold, skipped: [] };
     const g = gateHold(bars, r.hold, m.gate); return { ...r, raw: r.hold, hold: g.hold, skipped: g.skipped }; });
 }
-/* 켜 둔 전략 손보기(설정값) — 이격도 매수 기준을 dispBuy로, 켈트너 상단 돌파 매수에 비트코인 조건을. 원래 전략은 그대로 두고 고친 사본을 낸다 */
-export function tune(entry, { dispBuy, btcMin, btcBars }){
+/* 켜 둔 전략 손보기(설정값) — 이격도 매수 기준을 dispBuy로, 켈트너 상단 돌파 매수에 비트코인 조건을. 원래 전략은 그대로 두고 고친 사본을 낸다.
+   dispHold(봉 수, 0이면 그대로): 이격도로 산 것은 평균(이격도 100)에 와도 팔지 않고 그만큼 들고 판다.
+   stopLoss(%, 0이면 없음): 실제로 산 값에서 이만큼 내리면 판다(전략 전체 — 혼합의 구성 전략에는 손절을 걸지 않으므로 여기서 건다) */
+export function tune(entry, { dispBuy, btcMin, btcBars, dispHold = 0, stopLoss = 0 }){
   if (!entry.members) return entry;
   const members = entry.members.map(m => {
+    const disp = (m.strategy.buy || []).some(c => c.left && c.left.type === 'disparity' && c.op === 'crossBelow');
     const buy = (m.strategy.buy || []).map(c => c.left && c.left.type === 'disparity' && c.op === 'crossBelow' ? { ...c, right: dispBuy } : c);
     const kel = buy.some(c => c.left && c.left.type === 'price' && c.op === 'crossAbove' && isSpec(c.right) && c.right.type === 'keltner' && (c.right.output || 'upper') === 'upper');
-    const name = String(m.name || '').replace(/이격도 95 매수/, `이격도 ${dispBuy} 매수`) + (kel ? ` · BTC ${btcBars}봉 ${btcMin >= 0 ? '+' : ''}${btcMin}% 이상` : '');
-    return { ...m, name, strategy: { ...m.strategy, buy }, ...(kel ? { gate: { min: btcMin / 100, bars: btcBars } } : {}) };
+    const hold = disp && dispHold > 0;
+    let name = String(m.name || '').replace(/이격도 95 매수/, `이격도 ${dispBuy} 매수`);
+    if (hold) name = name.replace(/\/ \d+ 매도$/, `/ ${dispHold}시간 뒤 매도`);
+    name += kel ? ` · BTC ${btcBars}봉 ${btcMin >= 0 ? '+' : ''}${btcMin}% 이상` : '';
+    return { ...m, name, strategy: { ...m.strategy, buy, ...(hold ? { sell: [], maxBars: dispHold } : {}) }, ...(kel ? { gate: { min: btcMin / 100, bars: btcBars } } : {}) };
   });
-  return { ...entry, members, tuned: true, name: members.map(m => m.name).join(entry.mode === 'and' ? ' ∧ ' : ' ∨ ') };
+  const name = members.map(m => m.name).join(entry.mode === 'and' ? ' ∧ ' : ' ∨ ') + (stopLoss > 0 ? ` · 손절 -${stopLoss}%` : '');
+  return { ...entry, members, tuned: true, name, ...(stopLoss > 0 ? { stopLossPct: stopLoss } : {}) };
 }
 
 /* 등록된 전략(단일 또는 혼합)의 보유 상태. 혼합은 구성 전략을 각각 돌린 뒤(손절·익절 없이 — runCombo와 같다) 봉마다 합친다.
@@ -214,6 +221,13 @@ function condView(c, bars, cache){
   if (level && level.values[last] != null) return { kind: 'level', name: level.name, above: level.above, cross, met, now: close, target: level.values[last], gap_pct: (level.values[last] / close - 1) * 100, values: level.values };
   return { kind: 'value', name: specLabel(c.left), above: up, cross, met, now: a, target: b, target_name: R ? specLabel(c.right) : null };
 }
+/* 비트코인 조건이 붙은 매수의 기준선 값(켈트너 상단 등) — 마지막 닫힌 봉에서. 건너뛴 돌파를 알릴 때 쓴다 */
+export function gatedBuyLevel(bars, entry){
+  const m = (entry.members || []).find(x => x.gate), c = m && (m.strategy.buy || []).find(x => isSpec(x.right) && x.left.type === 'price');
+  if (!c) return null;
+  const v = condView(c, bars, new Map());
+  return v.kind === 'level' ? { name: v.name, target: v.target } : null;
+}
 /* 고른 판매 조건(rule)을 감시 중 줄로 — 가격선으로 풀 수 있으면 level(그래프에 긋는다), 아니면 value. need: 'any'(하나만 되면) | 'all' */
 export function ruleView(bars, rule){
   const cache = new Map();
@@ -228,8 +242,12 @@ export function watchOf(bars, entry){
   const cache = new Map();
   const runs = entry.members ? memberRuns(bars, entry) : [replay(bars, entry.strategy)];
   // skipped: 비트코인 조건으로 건너뛴 보유 구간 안 — 매도 조건(중심선 이탈)이 온 뒤 새 신호부터 다시 본다
+  const step = INTERVALS[entry.interval] ? INTERVALS[entry.interval].sec : 3600;
   const parts = members.map((m, j) => { const r = runs[j], hold = !!r.hold[last], skipped = !hold && !!(r.raw && r.raw[last]), s = m.strategy, look = hold || skipped;
-    return { name: m.name, hold, skipped, gate: (entry.members && entry.members[j].gate) || null, logic: (look ? s.sellLogic : s.buyLogic) === 'or' ? 'any' : 'all', conds: ((look ? s.sell : s.buy) || []).map(c => condView(c, bars, cache)) }; });
+    // 매도가 시간으로만 정해진 구성 전략(이격도 72시간 등) — 들고 있으면 언제 파는지(산 봉 시가 + maxBars 봉)
+    let timeExit = null;
+    if (look && s.maxBars > 0 && !(s.sell || []).length){ const h = r.raw || r.hold; let k = last; while (k > 0 && h[k - 1]) k--; timeExit = { at: bars[k].t + (s.maxBars + 1) * step, bars: s.maxBars }; }
+    return { name: m.name, hold, skipped, timeExit, gate: (entry.members && entry.members[j].gate) || null, logic: (look ? s.sellLogic : s.buyLogic) === 'or' ? 'any' : 'all', conds: ((look ? s.sell : s.buy) || []).map(c => condView(c, bars, cache)) }; });
   // 혼합: or는 하나라도 보유면 보유, and는 모두 보유여야 보유
   const or = !entry.members || entry.mode === 'or';
   const wait = d.hold ? parts.filter(p => p.hold) : parts.filter(p => !p.hold);

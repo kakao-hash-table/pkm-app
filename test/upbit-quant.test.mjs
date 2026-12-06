@@ -517,10 +517,13 @@ test('켈트너 ∨ 이격도 손보기(실행) — BTC 미달 돌파는 건너�
   const w = world(); M.bars = flat(200); M.bars[199] = { ...M.bars[199], h: 106.5, c: 106 }; M.ask = 106.1; M.bid = 105.9;   // 가짜 서버는 BTC도 같은 봉 — 168봉 수익률 +6%
   let sig = await w.run('signals', { ...base, 'btc-min': 10 });
   assert.equal(sig.items.length, 0, '+6%는 기준 +10%에 못 미친다');
+  assert.equal(sig.notify.title, '비트코인 켈트너 상단 돌파 — 사지 않았어요', '사지 않아도 돌파는 휴대폰으로 알린다');
+  assert.match(sig.notify.text, /^종가 106원 · 켈트너 상단 [0-9.]+원 · BTC 168봉 수익률 \+6\.00%\(기준 \+10% 이상\)$/);
   const sk = w.ledger().skipped.at(-1);
   assert.match(sk.reason, /켈트너 상단 돌파를 건너뛰었어요 — BTC 168봉 수익률 \+6\.00% \(기준 \+10% 이상\)$/); assert.equal(sk.market, 'KRW-BTC');
   assert.deepEqual(w.ledger().gates[`KRW-BTC|${M.bars[199].t}`].ok, false, '판정을 장부에 적어 둔다');
-  assert.equal((await w.run('signals', { ...base, 'btc-min': 10 })).items.length, 0); assert.equal(w.ledger().skipped.length, 1, '봉마다 한 번만 기록');
+  const again = await w.run('signals', { ...base, 'btc-min': 10 });
+  assert.equal(again.items.length, 0); assert.equal(w.ledger().skipped.length, 1, '봉마다 한 번만 기록'); assert.equal(again.notify, undefined, '알림도 봉마다 한 번');
   assert.equal((await w.run('signals', { ...base, 'btc-min': 1 })).items.length, 0, '한 번 내린 판정은 기준을 바꿔도 다시 계산하지 않는다');
   assert.ok((await w.run('watch', { ...base, 'btc-min': 10 })).items[0].meta.includes('켈트너: 이번 돌파는 BTC 조건으로 건너뛰었어요 — 중심선 아래로 내려간 뒤 새 돌파부터 다시 봐요'));
   const w2 = world(); M.bars = flat(200); M.bars[199] = { ...M.bars[199], h: 106.5, c: 106 }; M.ask = 106.1; M.bid = 105.9;
@@ -610,7 +613,7 @@ test('감시 중 — 코인마다 지금 값과 남은 조건(얼마 더 오르�
   assert.deepEqual(rsi.wait[0].conds.map(x => [x.kind, x.name]), [['level', '50봉 평균'], ['value', 'RSI(2)']]); assert.equal(rsi.wait[0].logic, 'all');
   // 목록: 기다리는 중 → 신호 → 사지 않고 지나감 → 들고 있음
   const wf = world({ keys: false }); M.bars = flat(60); M.ask = 100.1; M.bid = 99.9;
-  const A = { strategies: kd.id, 'disp-buy': 95 };   // 켈트너 ∨ 이격도(이격도 매수 기준을 설정으로 95 — 원래 값)
+  const A = { strategies: kd.id, 'disp-buy': 95, 'disp-hold': 0, 'stop-loss': 0 };   // 켈트너 ∨ 이격도(이격도 매수 기준 95·평균 오면 팔기·손절 없음 — 원래 값)
   let r = await wf.run('watch', A);
   assert.equal(r.items.length, 1); assert.equal(r.items[0].title, '비트코인 · 매수 신호를 기다려요');
   assert.equal(r.items[0].meta[0], '지금 100원 · 아래 중 하나가 되면 사요');
@@ -629,11 +632,23 @@ test('감시 중 — 코인마다 지금 값과 남은 조건(얼마 더 오르�
   assert.equal(r.items[0].title, '비트코인 · 지난 매수 신호는 지나갔어요');
   assert.match(r.items[0].meta[0], /아래가 되면 구간이 끝나요\. 그 뒤 새 신호부터 사요$/); assert.match(r.items[0].meta[1], /^\+[0-9.]+% 오르면 구간이 끝나요 \(.*20봉 평균\)$/);
   assert.match(r.items[0].detail[0].text, /신호\(90\.00원\): 그때 자동 시작이 꺼져 있었거나 이 컴퓨터가 확인하지 못했어요$/);
+  // 이격도를 시간으로 팔면(설정 disp_hold) 남은 거리 대신 파는 시각을 보인다
+  const timed = await w.run('watch', { ...A, 'disp-hold': 72, now: nowAt(M.bars, 30) });
+  assert.ok(timed.items[0].meta.some(m => /에 구간이 끝나요 \(산 신호 봉부터 72시간\)$/.test(m)), timed.items[0].meta.join(' | '));
+  assert.ok(!timed.items[0].meta.some(m => /20봉 평균\)$/.test(m)));
   const sig = await w.run('signals', A);
   await w.run('settle', { pid: (await w.run('order', { ...vars(sig.items[0]), ...A })).pid });
   r = await w.run('watch', A);
   assert.match(r.items[0].title, /^비트코인 · 들고 있어요 -0\.[0-9]+%$/); assert.match(r.items[0].meta[0], /평단 90\.1원 · 아래가 되면 팔아요$/); assert.equal(r.items[0].tone, 'down');
   assert.match(r.items[0].meta[1], /^\+[0-9.]+% 오르면 팔아요 \(.*20봉 평균\)$/); assert.deepEqual(r.items[0].chart.lines.map(l => l.label), ['20봉 평균']);
+  // 손절(설정 stop_loss)을 켜면 들고 있는 것에 손절 가격을 보인다
+  const stopped = await w.run('watch', { ...A, 'stop-loss': 20 });
+  assert.ok(stopped.items[0].meta.some(m => /^-20% 내리면 손절해요 \(72/.test(m)), stopped.items[0].meta.join(' | '));
+  const [ask0, bid0] = [M.ask, M.bid]; M.ask = 70.1; M.bid = 69.9;   // 산 값(90.1원)에서 20% 넘게 내렸다
+  const cut = await w.run('signals', { ...A, 'stop-loss': 20 });
+  assert.ok(cut.items.some(x => x.vars.side === 'ask' && /손절선\(-20%\)에 닿음/.test(x.detail[0].text)), JSON.stringify(cut.items.map(x => x.detail)));
+  assert.ok(!(await w.run('signals', A)).items.some(x => x.vars.side === 'ask'), '손절을 끄면(0) 팔지 않는다');
+  [M.ask, M.bid] = [ask0, bid0];
   // 슬리피지로 건너뛴 신호는 그 이유를 보인다
   const w2 = world(); M.ask = 91;
   const s2 = await w2.run('signals', { live: true });

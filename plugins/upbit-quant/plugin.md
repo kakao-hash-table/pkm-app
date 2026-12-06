@@ -2,7 +2,7 @@
 pkm_plugin: 1
 id: upbit-quant
 name: 업비트 퀀트
-version: 0.4.0
+version: 0.4.2
 author: pkm
 permissions:
   bundled: [scripts/quant.mjs, scripts/engine.mjs, scripts/upbit.mjs, scripts/indicators.mjs, scripts/strategies.mjs]
@@ -18,6 +18,8 @@ settings:
   - { key: strategies, label: 켜 둔 전략, default: "or:keltner-breakout_period20_mult2.5+disparity", hint: "'전략' 탭의 [켜고 끄기]로 바뀌어요. 등록된 전략의 id를 쉼표로 적어요" }
   - { key: slippage, label: 매수 허용 슬리피지(%), default: "0.5", hint: "지금 값이 신호가 난 봉의 종가보다 이만큼 넘게 올랐으면 사지 않아요. 다만 호가 한 칸까지는 늘 사요(값이 싼 코인은 한 칸이 이보다 커요). 파는 것은 값과 상관없이 팔아요" }
   - { key: disp_buy, label: 이격도 매수 기준, default: "93", hint: "켈트너 ∨ 이격도 전략에서 이격도(종가 ÷ 20봉 평균 × 100)가 이 값 아래로 내려가면 사요. 파는 기준 100은 그대로예요" }
+  - { key: disp_hold, label: 이격도 — 들고 있을 시간, default: "72", hint: "이격도로 산 것은 20봉 평균에 와도 팔지 않고 이 시간(산 신호 봉부터 1시간봉 수)이 지나면 팔아요. 0이면 예전처럼 평균에 오면 팔아요. 백테스트(코인 15개, 2023-11~2026-12)에서 72시간이 평균에 오면 팔기보다 수익이 높았고 최대 낙폭은 조금 깊었어요" }
+  - { key: stop_loss, label: 손절(%), default: "20", hint: "실제로 산 값에서 이만큼 내리면 판매 조건과 상관없이 팔아요(5분마다 지금 값으로 확인). 0이면 손절하지 않아요" }
   - { key: btc_min, label: 켈트너 매수 — BTC 최소 수익률(%), default: "0.7", hint: "켈트너 상단 돌파가 난 봉의 종가 시점에, 비트코인 1시간봉 수익률(지금 종가 ÷ 비교 봉 수만큼 전 종가 − 1)이 이 값 이상일 때만 사요. 못 미치면 중심선 아래로 내려가기 전까지 그 돌파는 건너뛰어요. 이격도 매수에는 쓰지 않아요" }
   - { key: btc_bars, label: BTC 수익률 비교 봉 수, default: "168", hint: "1시간봉 기준이라 168개가 7일이에요. 비트코인 봉이 이보다 적으면 켈트너로는 사지 않아요" }
   - { key: wait_sec, label: 지정가를 기다리는 시간(초), default: "20", hint: "지정가 주문이 이 시간 안에 다 체결되지 않으면 취소하고 시장가로 마저 해요(매수는 허용 슬리피지 안에서만)" }
