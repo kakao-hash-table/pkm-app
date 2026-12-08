@@ -14,7 +14,7 @@ const DATA = path.join(T, 'data'), P = '회사', ID = 'github-reviews', FEED = '
 fs.mkdirSync(path.join(DATA, P), { recursive: true });
 
 // 가짜 GitHub — PR 하나(o/web#7). 승인하면 리뷰 요청에서 빠진다
-const GH = { head: 'a'.repeat(40), requested: true, posted: [], big: false, author: 'kim', inline: [], issue: [], said: [] };
+const GH = { head: 'a'.repeat(40), requested: true, posted: [], big: false, author: 'kim', inline: [], issue: [], said: [], merged: false, commits: [] };
 const BIG = '@@ -0,0 +1,2000 @@\n' + Array.from({ length: 2000 }, (_, i) => `+export const value${i} = '${'x'.repeat(24)}';`).join('\n');   // 64KB가 넘는 diff
 const PATCH = '@@ -10,3 +10,4 @@ function A(){\n   const a = 1;\n-  old();\n+  el.innerHTML = props.html;\n+  track(a);\n   return a;';
 const gh = http.createServer(async (req, res) => {
@@ -22,7 +22,7 @@ const gh = http.createServer(async (req, res) => {
   if (req.headers.authorization !== 'Bearer ghp_test') return send(401, {});
   let body = ''; for await (const c of req) body += c;
   const u = new URL(req.url, 'http://x'), p = u.pathname.replace(/^\/api\/v3/, '');
-  const pr = { html_url: 'http://gh/o/web/pull/7', number: 7, title: 'XSS 고치기', state: 'open', user: { login: GH.author }, created_at: '2026-10-26T00:00:00Z', updated_at: '2026-10-26T00:00:00Z',
+  const pr = { html_url: 'http://gh/o/web/pull/7', number: 7, title: 'XSS 고치기', state: GH.merged ? 'closed' : 'open', merged_at: GH.merged ? '2026-12-02T00:00:00Z' : null, closed_at: GH.merged ? '2026-12-02T00:00:00Z' : null, user: { login: GH.author }, created_at: '2026-10-26T00:00:00Z', updated_at: '2026-10-26T00:00:00Z',
     additions: 2, deletions: 1, head: { sha: GH.head, ref: 'feature/x', repo: { full_name: 'o/web' } }, requested_reviewers: [], body: '설명' };
   if (p === '/user') return send(200, { login: 'me' });
   if (p === '/search/issues'){
@@ -36,6 +36,9 @@ const gh = http.createServer(async (req, res) => {
     { filename: 'src/icon.svg', status: 'added', patch: '@@ -0,0 +1 @@\n+<svg/>' }, ...(GH.big ? [{ filename: 'src/Big.ts', status: 'added', patch: BIG }] : [])] : []);
   if (p === '/repos/o/web/pulls/7/reviews' && req.method === 'POST'){ GH.posted.push(JSON.parse(body)); GH.requested = false; return send(200, { id: 1 }); }
   if (p === '/repos/o/web/pulls/7/reviews') return send(200, []);
+  // 리뷰 올리기: 방금 올린 리뷰의 인라인 코멘트(번호 501부터), 판정: PR 커밋
+  if (p === '/repos/o/web/pulls/7/reviews/1/comments') return send(200, ((GH.posted[GH.posted.length - 1] || {}).comments || []).map((c, i) => ({ id: 501 + i, path: c.path, body: c.body, html_url: `http://gh/o/web/pull/7#discussion_r${501 + i}` })));
+  if (p === '/repos/o/web/pulls/7/commits') return send(200, GH.commits);
   // 답변 반영: 코멘트 목록, 그 줄 주변 코드, 답글 달기
   if (p === '/repos/o/web/issues/7/comments' && req.method === 'POST'){ GH.said.push({ to: 'issue', ...JSON.parse(body) }); return send(201, { html_url: 'http://gh/o/web/pull/7#issuecomment-9' }); }
   if (p === '/repos/o/web/issues/7/comments') return send(200, GH.issue);
@@ -48,7 +51,7 @@ const gh = http.createServer(async (req, res) => {
 
 // 가짜 pkm-ai-server — 스크립트는 그 자리에서 실행, AI는 정해 둔 답(AI_ANSWER)을 구조화된 결과로
 const jobs = new Map(), aiCalls = [], secrets = {};
-let n = 0, AI_ANSWER = null, CUT = false;   // CUT: 스크립트 출력을 앞부분만 넘긴다(잘린 출력)
+let n = 0, AI_ANSWER = null, CUT = false, AI_MODEL = null;   // CUT: 스크립트 출력을 앞부분만 넘긴다(잘린 출력)
 const ai = http.createServer(async (req, res) => {
   const send = (s, b) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
   let body = ''; for await (const c of req) body += c; body = body ? JSON.parse(body) : {};
@@ -62,7 +65,7 @@ const ai = http.createServer(async (req, res) => {
       let out = await exec([path.join(body.plugin.root, body.plugin_script), ...body.args]);
       if (CUT && body.args.includes('diff')) out = out.slice(0, 200);
       job = { id, status: 'done', result: { exit_code: 0, stdout: out, stderr: '' } };
-    } else { aiCalls.push(body); job = { id, status: 'done', result: { text: '', structured: AI_ANSWER } }; }
+    } else { aiCalls.push(body); job = { id, status: 'done', result: { text: '', structured: AI_ANSWER, model: AI_MODEL } }; }
     jobs.set(id, job); return send(201, { job });
   }
   const m = u.pathname.match(/^\/v1\/jobs\/(\w+)$/);
@@ -72,7 +75,9 @@ const ai = http.createServer(async (req, res) => {
 
 let runner, API;
 const SCRIPT = new URL('../plugins/github-reviews/scripts/reviews.mjs', import.meta.url).pathname;
-const runScript = async args => JSON.parse(await exec([SCRIPT, ...args, `--api=${API}`]));
+const DIRECT = path.join(T, 'direct'), LEDGER = path.join(DIRECT, '_플러그인', '.data', ID, 'ledger.json');   // 스크립트를 바로 돌릴 때의 장부 자리
+const runScript = async args => JSON.parse(await exec([SCRIPT, ...args, `--api=${API}`, `--profile=${DIRECT}`]));
+const ledger = (f = LEDGER) => JSON.parse(fs.readFileSync(f, 'utf8')).findings;
 before(async () => {
   await Promise.all([new Promise(r => gh.listen(0, '127.0.0.1', r)), new Promise(r => ai.listen(0, '127.0.0.1', r))]);
   API = `http://127.0.0.1:${gh.address().port}/api/v3`;
@@ -112,7 +117,12 @@ test('decide: 범주 밖·확신 낮은·diff에 없는 파일은 버리고, 남
   const bad = await runScript(['decide', '--repo=o/web', '--number=7', `--head=${GH.head}`, '--verdict=block', '--summary=요약', `--lines=${lines}`, '--truncated=false',
     `--findings=${JSON.stringify([{ path: 'src/A.tsx', start_line: 11, end_line: 12, category: 'security', title: 'innerHTML에 props', scenario: 'html에 스크립트가 오면 실행돼요', comment: 'innerHTML 대신 textContent를 써 주세요.', confidence: 0.9 }])}`]);
   assert.equal(bad.verdict.tone, 'bad');
-  assert.deepEqual(bad.findings[0], { where: 'src/A.tsx:11-12', url: `http://127.0.0.1:${gh.address().port}/o/web/blob/${GH.head}/src/A.tsx#L11-L12`, tag: '보안', title: 'innerHTML에 props', text: 'html에 스크립트가 오면 실행돼요', copy: 'innerHTML 대신 textContent를 써 주세요.', note: '' });
+  const { choose, long, long_label, ...row } = bad.findings[0];
+  // 올라갈 글: 제목 → 본문 → 서명(이름을 안 적었으면 GitHub 아이디 앞부분 + bot, 모델을 모르면 AI). 옛 꼴(comment)도 받는다
+  assert.deepEqual(row, { where: 'src/A.tsx:11-12', url: `http://127.0.0.1:${gh.address().port}/o/web/blob/${GH.head}/src/A.tsx#L11-L12`, tag: '보안', title: 'innerHTML에 props', text: 'html에 스크립트가 오면 실행돼요', copy: '**innerHTML에 props**\n\ninnerHTML 대신 textContent를 써 주세요.\n\n<sub>me bot - AI</sub>', note: '' });
+  assert.equal(long, row.copy); assert.equal(long_label, '올라갈 글 보기');
+  assert.match(choose.value, /^skip:[0-9a-f]{10}$/); assert.equal(choose.label, '빼기');
+  assert.deepEqual(bad.ask.choices.map(c => c.value), ['post', 'done', 'approve'], '짚은 곳이 있으면 리뷰로 올리기가 먼저');
   assert.ok(bad.ask.choices.find(c => c.value === 'approve').confirm);
 });
 
@@ -154,11 +164,16 @@ test('검토한 뒤 새 커밋이 오면 승인하지 않고, 새 버전으로 �
   GH.requested = true; GH.head = 'b'.repeat(40); GH.posted = [];
   await runner.act(P, ID, { type: 'refresh', feed: FEED });
   const it = (await state()).feeds[FEED].items[0];
-  AI_ANSWER = { verdict: 'block', summary: '위험', findings: [{ path: 'src/A.tsx', start_line: 11, end_line: 11, category: 'security', title: 'XSS', scenario: '스크립트 실행', comment: '고쳐 주세요', confidence: 0.95 }] };
+  AI_ANSWER = { verdict: 'block', summary: '위험', findings: [{ path: 'src/A.tsx', start_line: 11, end_line: 11, category: 'security', title: 'XSS', scenario: '스크립트 실행', steps: ['글 입력', '스크립트 실행'], why: '`innerHTML`에 그대로 넣어요.', fix: '`textContent`로 바꿔 주세요.', confidence: 0.95 }] };
+  AI_MODEL = 'claude-fable-5-2';
   await runner.act(P, ID, { type: 'start', feed: FEED, item: it.id });
   let r = await until(r => r.status === 'input');
+  AI_MODEL = null;
   const s = r.steps.find(z => z.status === 'input');
   assert.equal(s.output.findings.length, 1); assert.equal(s.output.verdict.tone, 'bad');
+  // AI 단계가 쓴 모델이 다음 단계로 넘어가 서명이 된다(이름을 안 적었으면 GitHub 아이디 앞부분 + bot)
+  assert.equal(r.steps[1].output._model, 'claude-fable-5-2');
+  assert.match(s.output.findings[0].copy, /^\*\*XSS\*\*\n\n```mermaid\n%%\{init[^\n]*\n\s*flowchart LR\n  s0\("글 입력"\) --> s1\("스크립트 실행"\):::bad\n[\s\S]*\n\n`innerHTML`에 그대로 넣어요\.\n\n`textContent`로 바꿔 주세요\.\n\n<sub>me bot - Claude Fable 5\.2<\/sub>$/);
   GH.head = 'c'.repeat(40);   // 그 사이 push
   await runner.act(P, ID, { type: 'answer', run: r.id, step: s.key, value: 'approve' });
   r = await until(r => r.status === 'stopped');
@@ -410,4 +425,125 @@ test('프롬프트가 가리키는 앞 단계({단계.필드})는 그 워크플�
     for (const r of refs) assert.ok(steps.includes(r), `[${m[1]}] 단계가 없는 앞 단계 {${r}.…}를 가리켜요`);
     steps.push(m[1]);
   }
+});
+
+// 반영 추적 — 올리기(빼기 포함) → 장부 → 머지 뒤 답글로 판정 → 모아 보기
+test('리뷰 올리기: 뺀 지적은 빼고 남은 것만 리뷰 한 번에 인라인으로 올리고, 올린 것·뺀 것을 장부에 적으며, 같은 지적은 다시 올리지 않는다', async () => {
+  GH.head = 'd'.repeat(40); GH.posted = []; GH.author = 'kim'; GH.merged = false;
+  const lines = JSON.stringify({ 'src/A.tsx': [[11, 12]] });
+  const BODY = ['**소개글의 스크립트가 실행돼요**', '```mermaid\n%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":24,"diagramPadding":8},"themeVariables":{"fontSize":"14px"}}}%%\nflowchart LR\n  s0("소개글에<br/>script 입력") --> s1("카드에<br/>그대로 그림") --> s2("스크립트 실행"):::bad\n  classDef default fill:#f6f8fa,stroke:#d0d7de,color:#1f2328\n  classDef bad fill:#ffebe9,stroke:#cf222e,color:#82071e\n```',
+    '`innerHTML`에 `props.html`을 그대로 넣어서 그래요.', '`textContent`로 바꿔 주세요.', '<sub>hash bot - Claude Fable 5.2</sub>'].join('\n\n');
+  const found = [{ path: 'src/A.tsx', start_line: 11, end_line: 11, category: 'security', title: '소개글의 스크립트가 실행돼요', scenario: 'html에 스크립트가 오면 실행돼요', steps: ['소개글에 <script> 입력', '카드에 "그대로" 그림', '스크립트 실행'], why: '`innerHTML`에 `props.html`을 그대로 넣어서 그래요.', fix: '`textContent`로 바꿔 주세요.', confidence: 0.9 },
+    { path: 'src/A.tsx', start_line: 12, end_line: 12, category: 'accidental_code', title: '디버그 호출', scenario: 'track이 운영에 남아요', comment: 'track 호출을 지워 주세요.', confidence: 0.9 }];
+  const base = ['decide', '--repo=o/web', '--number=7', `--head=${GH.head}`, '--verdict=block', '--summary=요약', `--findings=${JSON.stringify(found)}`, `--lines=${lines}`, '--truncated=false', '--bot=hash bot', '--model=claude-fable-5-2'];
+  const ask = await runScript(base);
+  assert.equal(ask.findings[0].copy, BODY, '제목 → 깨지는 순서 그림(문법을 깨는 글자는 빼고, 긴 칸은 두 줄로 접는다) → 원인 → 고치는 법 → 서명');
+  assert.equal(ask.ask.choices[0].label, '2개 리뷰로 올리기'); assert.match(ask.ask.choices[0].confirm, /내 이름으로/); assert.match(ask.ask.hint, /빼기/);
+  // 둘째를 뺀다 — 다시 묻고, 그 줄은 [다시 넣기]로 바뀐다. GitHub에는 아직 아무것도 쓰지 않는다
+  const cut = await runScript([...base, `--answer=${ask.findings[1].choose.value}`]);
+  assert.deepEqual(cut.findings.map(f => [f.tag, f.choose.label]), [['보안', '빼기'], ['뺌', '다시 넣기']]);
+  assert.equal(cut.ask.choices[0].label, '1개 리뷰로 올리기'); assert.equal(GH.posted.length, 0);
+  assert.deepEqual(ledger().map(e => [e.title, e.state]), [['디버그 호출', 'skipped']]);
+  const back = await runScript([...base, `--answer=${cut.findings[1].choose.value}`]);
+  assert.equal(back.ask.choices[0].label, '2개 리뷰로 올리기'); assert.equal(ledger().length, 0, '다시 넣으면 장부에서도 뺀다');
+  await runScript([...base, `--answer=${ask.findings[1].choose.value}`]);
+  const out = await runScript([...base, '--answer=post']);
+  assert.deepEqual(GH.posted, [{ commit_id: GH.head, event: 'COMMENT', comments: [{ path: 'src/A.tsx', side: 'RIGHT', line: 11, body: BODY }] }]);
+  assert.equal(out.outcome.title, '리뷰 남김'); assert.equal(out.posted, 1); assert.equal(out.ask, undefined);
+  assert.deepEqual(out.findings.map(f => [f.tag, f.url]), [['올림', 'http://gh/o/web/pull/7#discussion_r501'], ['뺌', ask.findings[1].url]]);
+  const led = ledger();
+  assert.deepEqual(led.map(e => [e.title, e.state, e.cid || null]).sort(), [['소개글의 스크립트가 실행돼요', 'posted', 501], ['디버그 호출', 'skipped', null]].sort());
+  const mine = led.find(e => e.state === 'posted');
+  assert.deepEqual([mine.repo, mine.number, mine.head, mine.path, mine.line, mine.category, mine.author, mine.review_id], ['o/web', 7, GH.head, 'src/A.tsx', 11, 'security', 'kim', 1]);
+  // 새 커밋에서 AI가 같은 곳을 또 짚어도 다시 올리지 않는다. 전에 올린 지적이 열려 있으니 승인은 확인을 거친다
+  GH.head = 'e'.repeat(40); GH.posted = [];
+  const d = await runScript(['diff', '--repo=o/web', '--number=7']);
+  assert.match(d._posted, /- src\/A\.tsx:11 \[security\] 소개글의 스크립트가 실행돼요/, 'AI에게도 이미 올린 지적을 알린다');
+  const again = await runScript(['decide', '--repo=o/web', '--number=7', `--head=${GH.head}`, '--verdict=block', '--summary=요약', `--lines=${lines}`, '--truncated=false',
+    `--findings=${JSON.stringify([{ ...found[0], start_line: 12, end_line: 12, title: 'props를 그대로 innerHTML에' }])}`]);
+  assert.equal(again.verdict.title, '전에 올린 지적 1개가 아직 열려 있어요'); assert.match(again.verdict.text, /1개는 전에 올린 지적이라 뺌/);
+  assert.deepEqual(again.findings.map(f => [f.tag, f.fold]), [['전에 올림', true]]);
+  assert.deepEqual(again.ask.choices.map(c => c.value), ['done', 'approve']); assert.match(again.ask.choices[1].confirm, /전에 올린 지적/);
+  // 바뀐 줄에 걸치지 않는 지적은 줄에 달 수 없어 리뷰 본문에 적는다
+  const far = await runScript(['decide', '--repo=o/web', '--number=7', `--head=${GH.head}`, '--verdict=block', '--summary=요약', `--lines=${lines}`, '--truncated=false', '--answer=post', '--model=gpt-5.5',
+    `--findings=${JSON.stringify([{ path: 'src/A.tsx', start_line: 80, end_line: 82, category: 'logic', title: '조건이 뒤집힘', scenario: '로그인한 사람이 막혀요', comment: '조건을 뒤집어 주세요.', confidence: 0.9 }])}`]);
+  assert.deepEqual(GH.posted, [{ commit_id: GH.head, event: 'COMMENT', body: '**조건이 뒤집힘** (`src/A.tsx:80-82`)\n\n조건을 뒤집어 주세요.\n\n<sub>me bot - gpt-5.5</sub>' }]);
+  assert.match(far.outcome.text, /1개는 바뀐 줄 밖이라 리뷰 본문에 적었어요/);
+  // 그래도 승인 — AI가 짚었는데 내가 승인한 지적도 적는다
+  GH.head = 'f'.repeat(40); GH.posted = [];
+  await runScript(['decide', '--repo=o/web', '--number=7', `--head=${GH.head}`, '--verdict=block', '--summary=요약', `--lines=${lines}`, '--truncated=false', '--answer=approve',
+    `--findings=${JSON.stringify([{ path: 'src/A.tsx', start_line: 11, end_line: 11, category: 'performance', title: '렌더마다 계산', scenario: '느려져요', comment: '메모해 주세요.', confidence: 0.9 }])}`]);
+  assert.deepEqual(GH.posted, [{ commit_id: GH.head, event: 'APPROVE' }]);
+  assert.equal(ledger().find(e => e.title === '렌더마다 계산').state, 'overruled');
+});
+
+test('반영 판정: 머지된 PR에서 작성자 답글을 모아 AI에게 넘기고, 답글이 없으면 무시됨으로, 판정을 장부와 모아 보기에 적는다', async () => {
+  // 앞 테스트의 장부: 올림 2(보안 인라인 501, 로직은 본문), 뺌 1, 그래도 승인 1
+  assert.equal((await runScript(['track', '--repo=o/web', '--number=7'])).state, 'open', '열린 PR은 판정하지 않는다');
+  assert.deepEqual((await runScript(['tracked'])).items, []);
+  GH.merged = true; GH.requested = false;
+  GH.commits = [{ commit: { committer: { date: '2099-01-01T00:00:00Z' } } }];
+  GH.inline = [{ id: 501, user: { login: 'me' }, created_at: '2026-12-01T00:00:00Z', body: 'innerHTML 대신 textContent를 써 주세요.', path: 'src/A.tsx', line: null, html_url: 'http://gh/o/web/pull/7#discussion_r501' },
+    { id: 601, in_reply_to_id: 501, user: { login: 'kim' }, created_at: '2026-12-01T03:00:00Z', body: '말씀대로 textContent로 바꿨습니다 → 6cc7fd5', path: 'src/A.tsx', html_url: 'http://gh/o/web/pull/7#discussion_r601' },
+    { id: 602, in_reply_to_id: 501, user: { login: 'sonarqube' }, created_at: '2026-12-01T04:00:00Z', body: 'Quality Gate passed', path: 'src/A.tsx' }];
+  const list = await runScript(['tracked']);
+  assert.deepEqual(list.items.map(i => [i.id, i.vars.repo, i.vars.number, i.meta[2]]), [['http://gh/o/web/pull/7', 'o/web', '7', '올린 지적 2개']]);
+  const th = await runScript(['track', '--repo=o/web', '--number=7']);
+  assert.equal(th.state, 'merged'); assert.equal(th.judge, true);
+  assert.deepEqual(th._entries.map(e => [e.key, e.replied, e.after, e.who, e.found]), [['f1', true, 1, 'kim', true], ['f2', false, 1, '', false]]);
+  assert.match(th._threads, /### f1 · src\/A\.tsx:11 · 보안\n내가 올린 지적: 소개글의 스크립트가 실행돼요/); assert.match(th._threads, /- 작성자: 말씀대로 textContent로 바꿨습니다 → 6cc7fd5/);
+  assert.doesNotMatch(th._threads, /Quality Gate/, 'CI 봇의 말은 뺀다'); assert.doesNotMatch(th._threads, /### f2/, '답글이 없는 지적은 AI에게 넘기지 않는다');
+  const done = await runScript(['judge', '--repo=o/web', '--number=7', `--entries=${JSON.stringify(th._entries)}`, '--state=merged',
+    `--items=${JSON.stringify([{ id: 'f1', outcome: 'fixed', reason: 'textContent로 바꿨다고 답함' }])}`]);
+  assert.equal(done.verdict.title, '반영됨 1 · 판단 못 함 1'); assert.equal(done.outcome.title, '판정 기록함');
+  assert.deepEqual(done.findings.map(f => [f.where, f.tag]), [['src/A.tsx:11', '반영됨'], ['src/A.tsx:82', '판단 못 함']]);
+  assert.equal(done.findings[0].url, 'http://gh/o/web/pull/7#discussion_r601', '판정한 줄은 그 답글로 간다');
+  const led = ledger(), fixed = led.find(e => e.outcome === 'fixed');
+  assert.deepEqual([fixed.title, fixed.reason, fixed.reply_who, fixed.reply_url], ['소개글의 스크립트가 실행돼요', 'textContent로 바꿨다고 답함', 'kim', 'http://gh/o/web/pull/7#discussion_r601']);
+  assert.match(led.find(e => e.title === '조건이 뒤집힘').reason, /올린 코멘트를 PR에서 찾지 못했어요/);
+  assert.deepEqual((await runScript(['tracked'])).items, [], '판정이 끝난 PR은 목록에서 빠진다');
+  // 모아 보기 — 분류별 반영률(판단 못 함은 분모에서 뺀다), 내가 뺀 것·그래도 승인한 것도 함께
+  const st = await runScript(['stats']);
+  assert.deepEqual(st.items.map(i => [i.id, i.title]), [['all', '전체 · 반영 1/1'], ['cat:security', '보안 · 반영 1/1'], ['cat:logic', '로직 오류 · 판정 전'], ['cat:performance', '성능 · 판정 전'], ['cat:accidental_code', '실수로 넣은 코드 · 판정 전']]);
+  assert.deepEqual(st.items[0].meta, ['올림 2', '판단 못 함 1', '내가 뺌 1', '그래도 승인 1']);
+  // 답글이 없고 그 뒤 커밋도 없으면 무시됨, '문제 아님'은 이유와 답글을 모아 보기에 남긴다
+  const f = ledger(); for (const e of f) if (e.state === 'posted') delete e.outcome;
+  fs.writeFileSync(LEDGER, JSON.stringify({ v: 1, findings: f }));
+  GH.commits = [];
+  const th2 = await runScript(['track', '--repo=o/web', '--number=7']);
+  await runScript(['judge', '--repo=o/web', '--number=7', `--entries=${JSON.stringify(th2._entries.map(e => e.key === 'f2' ? { ...e, found: true } : e))}`, '--state=merged',
+    `--items=${JSON.stringify([{ id: 'f1', outcome: 'not_issue', reason: '서버가 정제한 값이라 문제없다고 답함' }])}`]);
+  assert.deepEqual(ledger().filter(e => e.state === 'posted').map(e => e.outcome).sort(), ['ignored', 'not_issue']);
+  const st2 = await runScript(['stats']);
+  assert.equal(st2.items[1].title, '보안 · 반영 0/1');
+  assert.deepEqual(st2.items[1].detail.map(d => [d.who, d.kind, d.url]), [['kim', '문제 아님', 'http://gh/o/web/pull/7#discussion_r601']]);
+  assert.match(st2.items[1].detail[0].text, /소개글의 스크립트가 실행돼요 — 서버가 정제한 값이라 문제없다고 답함\n답글: 말씀대로/);
+  // 머지 없이 닫힌 PR은 반영률에 넣지 않는다
+  for (const e of f) if (e.state === 'posted') delete e.outcome;
+  fs.writeFileSync(LEDGER, JSON.stringify({ v: 1, findings: f }));
+  const closed = await runScript(['judge', '--repo=o/web', '--number=7', `--entries=${JSON.stringify(th2._entries)}`, '--state=closed', '--items=']);
+  assert.equal(closed.verdict.title, '머지 안 됨 2');
+});
+
+test('판정할 PR → 답글 가져오기 → AI 판정 → 장부에 적고 끝난다(사람 확인 없이), GitHub에는 쓰지 않는다', async () => {
+  const TRACK = '판정할 PR', file = path.join(DATA, P, '_플러그인', '.data', ID, 'ledger.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ v: 1, findings: [{ id: 'aaaaaaaaaa', repo: 'o/web', number: 7, head: GH.head, path: 'src/A.tsx', line: 11, start: 11, category: 'security', title: 'innerHTML에 props', scenario: '스크립트 실행', comment: 'innerHTML 대신 textContent를 써 주세요.', state: 'posted', at: '2026-12-01T00:00:00Z', cid: 501, url: 'http://gh/o/web/pull/7#discussion_r501', author: 'kim' }] }));
+  GH.posted = []; GH.said = []; aiCalls.length = 0;
+  await runner.act(P, ID, { type: 'refresh', feed: TRACK });
+  const items = (await state()).feeds[TRACK].items;
+  assert.equal(items.length, 1); assert.equal(items[0].version, '2026-12-02T00:00:00Z');
+  AI_ANSWER = { items: [{ id: 'f1', outcome: 'later', reason: '후속 PR에서 고치겠다고 답함' }] };
+  await runner.act(P, ID, { type: 'start', feed: TRACK, item: items[0].id });
+  const r = await until(r => r.status === 'done');
+  assert.equal(r.status, 'done', JSON.stringify(r.steps.map(s => [s.key, s.status, s.error])));
+  assert.match(aiCalls[0].prompt, /- 작성자: 말씀대로 textContent로 바꿨습니다/); assert.equal(aiCalls[0].json_schema.properties.items.items.properties.outcome.enum.length, 5);
+  assert.equal(r.steps[2].output.verdict.title, '나중에 1');
+  assert.equal(ledger(file)[0].outcome, 'later');
+  assert.deepEqual([GH.posted, GH.said], [[], []], '판정은 읽기만 한다');
+  await runner.act(P, ID, { type: 'refresh', feed: TRACK });
+  assert.equal((await state()).feeds[TRACK].items.length, 0);
+  await runner.act(P, ID, { type: 'refresh', feed: '반영 현황' });
+  assert.deepEqual((await state()).feeds['반영 현황'].items.map(i => i.title), ['전체 · 반영 0/1', '보안 · 반영 0/1']);
+  GH.merged = false; GH.inline = []; GH.commits = [];
 });

@@ -532,6 +532,8 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
           return;
         }
         let out = d.kind === 'script' ? parseOut(j.result.stdout) : (j.result.structured || parseOut(j.result.text));
+        // AI·에이전트 단계의 결과에는 그 답을 낸 모델을 붙인다 — 뒤 단계가 {단계._model}로 받아 누가 썼는지 밝힌다(모르면 빈 글, 실행이 끝나면 지움)
+        if (d.kind !== 'script' && out && typeof out === 'object' && !Array.isArray(out)) out = { ...out, _model: String(j.result.model || '') };
         // 브라우저 단계의 결과는 웹 페이지를 읽은 AI의 글이다 — 실행기를 움직이는 필드(묻기·설정 바꾸기·지우기·갈래)는 스크립트 단계만 낸다
         if (web && out && typeof out === 'object'){ out = scrub(out, my); for (const k of ['ask', 'settings_patch', 'forget', 'lane', 'change', 'fork']) delete out[k]; }
         if (web && !(out && out.error)){ out = { ...(out && typeof out === 'object' ? out : {}), _given: step.given || {} }; step.given = undefined; }   // 사람이 알려 준 값(없으면 빈 객체) — 뒤 단계에만 넘기고 실행이 끝나면 지운다

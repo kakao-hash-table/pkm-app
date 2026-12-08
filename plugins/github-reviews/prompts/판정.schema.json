@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["items"],
+  "properties": {
+    "items": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "outcome", "reason"],
+        "properties": {
+          "id": { "type": "string" },
+          "outcome": { "type": "string", "enum": ["fixed", "not_issue", "later", "duplicate", "unclear"] },
+          "reason": { "type": "string" }
+        }
+      }
+    }
+  }
+}

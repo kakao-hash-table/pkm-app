@@ -11,7 +11,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["path", "start_line", "end_line", "category", "title", "scenario", "comment", "confidence"],
+        "required": ["path", "start_line", "end_line", "category", "title", "scenario", "steps", "why", "fix", "confidence"],
         "properties": {
           "path": { "type": "string" },
           "start_line": { "type": "integer" },
@@ -19,7 +19,9 @@
           "category": { "type": "string", "enum": ["security", "logic", "react_hooks", "memory_leak", "error_handling", "type_safety", "accessibility", "performance", "accidental_code"] },
           "title": { "type": "string" },
           "scenario": { "type": "string" },
-          "comment": { "type": "string" },
+          "steps": { "type": "array", "maxItems": 3, "items": { "type": "string" } },
+          "why": { "type": "string" },
+          "fix": { "type": "string" },
           "confidence": { "type": "number" }
         }
       }
