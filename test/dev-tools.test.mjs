@@ -323,12 +323,16 @@ test('검사기가 개발 도구 플러그인을 받는다', () => {
   const r = P.validate(walk(PLUGIN).map(f => ({ path: path.relative(PLUGIN, f), size: fs.statSync(f).size, text: fs.readFileSync(f, 'utf8') })));
   assert.equal(r.ok, true, r.errors.join('\n'));
   assert.equal(r.manifest.id, 'dev-tools');
-  assert.deepEqual(r.workflows.map(w => w.name), ['띄우기', '멈추기', '포트 종료', 'Cursor로 열기', '실행', '중지', '현재 IP로 fedev 등록', '경로 넘기기', 'AI로 고치기', 'AI 사용성 점검', 'AI로 에이전트 고치기']);
+  assert.deepEqual(r.workflows.map(w => w.name), ['띄우기', '멈추기', '포트 종료', 'Cursor로 열기', '실행', '중지', '현재 IP로 fedev 등록', '도메인 더하기', '바꾸기', '경로 넘기기', 'AI로 고치기', 'AI 사용성 점검', 'AI로 에이전트 고치기']);
   assert.equal(r.workflows[0].steps.length, 1, '띄우기는 한 단계(묻지 않고 바로)');
   assert.equal(P.parseFeeds(fs.readFileSync(path.join(PLUGIN, 'feeds/개발.md'), 'utf8'))[0].view, 'inline');   // 실행기는 parseFeeds 그대로 쓴다
   assert.deepEqual(r.feeds.map(f => f.name), ['프로젝트', 'domain-proxy', '에이전트']);
   assert.equal(P.parseFeeds(fs.readFileSync(path.join(PLUGIN, 'feeds/개발.md'), 'utf8'))[0].search, '프로젝트 이름·명령·브랜치로 찾기', '프로젝트 목록에 찾는 칸');
   assert.equal(r.workflows.find(w => w.name === 'AI로 고치기').steps[0].kind, 'ask');
+  // 도메인 더하기: 도메인을 고르지 않으면(그만두기) 포트 단계는 건너뛴다. 바꾸기는 한 단계 — 줄의 base·path로 어느 줄인지 가른다
+  assert.equal(r.workflows.find(w => w.name === '도메인 더하기').steps[1].when, '{도메인.base}');
+  assert.match(r.workflows.find(w => w.name === '바꾸기').steps[0].body, /edit --script=\{script\} --base=\{base\} --path=\{path\}$/);
+  assert.deepEqual(r.feeds.find(f => f.name === 'domain-proxy').starts, ['실행', '중지', '현재 IP로 fedev 등록', '도메인 더하기', '경로 넘기기', '바꾸기']);
 });
 
 // 가짜 domain-proxy.js — run이면 PROXY_PORT에서 듣고, apply면 한 줄 찍고 끝난다. ROUTES 밖의 코드·주석은 그대로 남아야 한다
@@ -360,23 +364,37 @@ test('domain-proxy: ROUTES 블록만 읽고 고친다(백업, 프록시 포트·
   assert.equal(r.port, 18080);
   assert.deepEqual(r.routes.map(x => [x.base, x.port]), [['map-hash.fedev.kakao.com', 8084], ['place-hash.fedev.kakao.com', 8086]]);
 
-  // 도메인 목록: 띄운 적 있는 프로젝트를 이름·포트로 붙인다
+  // 줄 목록: 도메인(→ 포트), 바로 아래 그 도메인이 넘기는 경로(→ 원격 서버), 맨 끝에 프록시 포트. 줄마다 [바꾸기] 하나. 띄운 적 있는 프로젝트를 이름·포트로 붙인다
   write(path.join(HOME, '.pkm-app/dev-tools/place.json'), { cwd: path.join(tmp, 'place'), port: 8086, pid: null });
   const items = (await run('domain-proxy.mjs', 'routes', `--script=${f}`)).items;
-  assert.deepEqual(items.map(i => i.vars.port), ['8084', '8086']);
-  assert.match(items[1].meta.join(' '), /place · 멈춤/);
+  assert.deepEqual(items.map(i => [i.id, i.meta[0]]), [['map-hash.fedev.kakao.com', '→ :8084'], ['map-hash.fedev.kakao.com/favorite/config', '→ https://sandbox-map.devel.kakao.com'],
+    ['place-hash.fedev.kakao.com', '→ :8086'], ['proxy-port', ':18080']]);
+  assert.deepEqual(items.map(i => [i.vars.base, i.vars.path]), [['map-hash.fedev.kakao.com', ''], ['map-hash.fedev.kakao.com', '/favorite/config'], ['place-hash.fedev.kakao.com', ''], ['', '']]);
+  assert.ok(items.every(i => i.starts.length === 1 && i.starts[0] === '바꾸기'));
+  assert.deepEqual(items[0].meta, ['→ :8084', '넘기는 경로 1개']);
+  assert.deepEqual(items[2].meta, ['→ :8086', 'place']);
+  assert.equal(items[2].url, 'https://place-hash.fedev.kakao.com/');
+  // 화면 목록(list)은 프록시 카드 뒤에 같은 줄을 잇는다
+  const listed = (await run('domain-proxy.mjs', 'list', `--script=${f}`)).items;
+  assert.deepEqual(listed.map(i => i.id), ['domain-proxy', ...items.map(i => i.id)]);
 
-  // 포트를 물을 때 프록시 포트·다른 도메인 포트를 피한다
+  // 포트는 그 자리에서 묻는다: 칸에 지금 포트를 채워 두고 [적용], 그만둘 길은 선택지로. 프록시 포트·다른 도메인 포트는 알리고 다시 묻는다
   const ask = (await run('domain-proxy.mjs', 'set', `--script=${f}`, '--base=place-hash.fedev.kakao.com')).ask;
-  assert.equal(ask.choices[0].value, '8086');
-  assert.ok(ask.free);
+  assert.equal(ask.value, '8086');
+  assert.ok(ask.free && ask.inline);
+  assert.deepEqual([ask.free_label, ask.free_type], ['적용', 'number']);
+  assert.deepEqual(ask.choices.map(c => c.value), ['no']);
+  assert.equal((await run('domain-proxy.mjs', 'set', `--script=${f}`, '--base=place-hash.fedev.kakao.com', '--answer=no')).summary, '바꾸지 않았어요');
   assert.match((await run('domain-proxy.mjs', 'set', `--script=${f}`, '--base=place-hash.fedev.kakao.com', '--answer=18080')).ask.hint, /프록시가 듣는 포트/);
-  assert.match((await run('domain-proxy.mjs', 'set', `--script=${f}`, '--base=place-hash.fedev.kakao.com', '--answer=8084')).ask.hint, /map-hash/);
+  const clash = (await run('domain-proxy.mjs', 'set', `--script=${f}`, '--base=place-hash.fedev.kakao.com', '--answer=8084')).ask;
+  assert.match(clash.hint, /map-hash/);
+  assert.deepEqual(clash.choices.map(c => c.value), ['force:8084', 'no'], '겹치는 포트는 막지 않고, 그래도 쓸지 고르게 한다');
   assert.match((await run('domain-proxy.mjs', 'set', `--script=${f}`, '--base=place-hash.fedev.kakao.com', '--answer=abc')).ask.hint, /포트 번호가 아니에요/);
 
   const before = fs.readFileSync(f, 'utf8');
   const set = await run('domain-proxy.mjs', 'set', `--script=${f}`, '--base=place-hash.fedev.kakao.com', '--answer=8087');
   assert.equal(set.summary, 'place-hash.fedev.kakao.com → :8087로 바꿨어요');
+  assert.deepEqual(set.verdict, { title: set.summary }, '결과 한 줄을 그 줄에 보인다');
   assert.equal(fs.readFileSync(f + '.pkm.bak', 'utf8'), before);
   const after_ = fs.readFileSync(f, 'utf8');
   assert.ok(after_.startsWith('#!/usr/bin/env node\n// 위 설명 [괄호] \'quote\'\nconst ROUTES = ['));
@@ -387,8 +405,19 @@ test('domain-proxy: ROUTES 블록만 읽고 고친다(백업, 프록시 포트·
 
   // 더하기: 꼴이 틀리면 다시 묻고, 있는 도메인이면 막고, 새 도메인은 포트를 받아 끝에 붙인다
   assert.match((await run('domain-proxy.mjs', 'add', `--script=${f}`, '--answer=evil.com')).ask.hint, /도메인 꼴이 아니에요/);
-  assert.match((await run('domain-proxy.mjs', 'add', `--script=${f}`, '--answer=map-hash.fedev.kakao.com').catch(e => JSON.parse(e.stdout))).error, /이미 있는 도메인/);
+  assert.match((await run('domain-proxy.mjs', 'add', `--script=${f}`, '--answer=map-hash.fedev.kakao.com')).ask.hint, /이미 있는 도메인/);
+  const first = (await run('domain-proxy.mjs', 'add', `--script=${f}`)).ask;
+  assert.ok(first.free && first.inline);
+  assert.equal(first.choices[first.choices.length - 1].value, 'no');
+  const quit = await run('domain-proxy.mjs', 'add', `--script=${f}`, '--answer=no');
+  assert.deepEqual([quit.summary, quit.base], ['더하지 않았어요', undefined], '그만두면 base를 내지 않아 포트 단계를 건너뛴다');
   assert.deepEqual(await run('domain-proxy.mjs', 'add', `--script=${f}`, '--answer=Applink-hash.fedev.kakao.com'), { base: 'applink-hash.fedev.kakao.com', summary: 'applink-hash.fedev.kakao.com' });
+  // 새 도메인의 포트: 비어 있는 포트를 칸에 넣어 두고 [더하기]
+  const fresh = (await run('domain-proxy.mjs', 'set', `--script=${f}`, '--base=applink-hash.fedev.kakao.com')).ask;
+  assert.equal(fresh.free_label, '더하기');
+  assert.match(fresh.value, /^\d+$/);
+  assert.ok(![18080, 8084, 8087].includes(Number(fresh.value)), '프록시 포트와 다른 도메인 포트는 권하지 않는다');
+  assert.equal((await run('domain-proxy.mjs', 'set', `--script=${f}`, '--base=applink-hash.fedev.kakao.com', '--answer=no')).summary, '더하지 않았어요');
   const add = await run('domain-proxy.mjs', 'set', `--script=${f}`, '--base=applink-hash.fedev.kakao.com', '--answer=8082');
   assert.match(add.summary, /더했어요 · \[현재 IP로 fedev 등록\]/);
   assert.deepEqual(dp.readProxy(f).routes.map(x => x.port), [8084, 8087, 8082]);
@@ -410,7 +439,7 @@ test('domain-proxy: 띄우기·멈추기·fedev 등록', { timeout: 60000 }, asy
   after(() => { if (pid) try { process.kill(pid, 'SIGKILL'); } catch {} });
   const idle = (await run('domain-proxy.mjs', 'list', `--script=${f}`)).items[0];
   assert.equal(idle.meta[0], '멈춤');
-  assert.deepEqual(idle.starts, ['실행', '현재 IP로 fedev 등록', '경로 넘기기'], '멈춰 있으면 실행 버튼만');
+  assert.deepEqual(idle.starts, ['실행', '현재 IP로 fedev 등록', '도메인 더하기', '경로 넘기기'], '멈춰 있으면 실행 버튼만');
   const up = await run('domain-proxy.mjs', 'run', `--script=${f}`);
   pid = up.pid;
   assert.equal(up.summary, `:${port}에서 실행 중`);
@@ -418,7 +447,7 @@ test('domain-proxy: 띄우기·멈추기·fedev 등록', { timeout: 60000 }, asy
   assert.equal(await get(`http://127.0.0.1:${port}/`), 'proxy');
   const live = (await run('domain-proxy.mjs', 'list', `--script=${f}`)).items[0];
   assert.match(live.meta[0], /^실행 중/);
-  assert.deepEqual(live.starts, ['중지', '현재 IP로 fedev 등록', '경로 넘기기'], '실행 중이면 중지 버튼만');
+  assert.deepEqual(live.starts, ['중지', '현재 IP로 fedev 등록', '도메인 더하기', '경로 넘기기'], '실행 중이면 중지 버튼만');
   assert.match((await run('domain-proxy.mjs', 'run', `--script=${f}`)).summary, /이미/);
   // 실행 중에 포트를 바꾸면 다시 띄운다
   const set = await run('domain-proxy.mjs', 'set', `--script=${f}`, '--base=place-hash.fedev.kakao.com', '--answer=8090');
@@ -436,7 +465,7 @@ test('domain-proxy: 띄우기·멈추기·fedev 등록', { timeout: 60000 }, asy
   after(() => { try { squat.kill('SIGKILL'); } catch {} });
   for (let i = 0; i < 50 && await get(`http://127.0.0.1:${port}/`) !== 'squatter'; i++) await new Promise(r => setTimeout(r, 100));
   const busy = (await run('domain-proxy.mjs', 'list', `--script=${f}`)).items[0];
-  assert.deepEqual(busy.starts, ['실행', '현재 IP로 fedev 등록', '경로 넘기기']);
+  assert.deepEqual(busy.starts, ['실행', '현재 IP로 fedev 등록', '도메인 더하기', '경로 넘기기']);
   const asked = (await run('domain-proxy.mjs', 'run', `--script=${f}`)).ask;
   assert.match(asked.question, /다른 프로그램이 쓰고 있어요/);
   assert.equal(asked.inline, true);
@@ -661,8 +690,9 @@ test('domain-proxy 경로 넘기기: 한 줄로 받아 원격 서버를 더하�
   assert.match(text, /remote: \[\n      \{\n        target: 'https:\/\/sandbox-map/);
   assert.deepEqual(dp.readProxy(f).routes[0].remotes, [{ target: 'https://sandbox-map.devel.kakao.com', paths: ['/favorite/config'] }, { target: 'https://map.devel.kakao.com', paths: ['/api/v1/vector/click/poi'] }]);
   assert.equal(dp.readProxy(f).routes[1].remotes, undefined);
-  assert.deepEqual(dp.feedItem(f).detail.filter(d => !d.kind).map(d => d.text),   // 앞 테스트가 남긴 프록시 로그 줄은 뺀다
+  assert.deepEqual(dp.rowItems(f).filter(i => i.vars.path).map(i => `${i.title} ${i.meta[0]}`),   // 넘기는 경로는 그 도메인 줄 바로 아래에 한 줄씩
     ['map-hash.fedev.kakao.com/favorite/config → https://sandbox-map.devel.kakao.com', 'map-hash.fedev.kakao.com/api/v1/vector/click/poi → https://map.devel.kakao.com']);
+  assert.deepEqual(dp.feedItem(f).detail.filter(d => !d.kind), [], '카드의 detail에는 로그만 둔다');
   assert.ok(dp.feedItem(f).starts.includes('경로 넘기기'));
   // 같은 경로를 다른 서버로 다시 적으면 옮긴다(한 경로는 한 서버로만)
   await run('domain-proxy.mjs', 'forward', `--script=${f}`, '--answer=map-hash.fedev.kakao.com/favorite/config https://map.devel.kakao.com');
@@ -672,4 +702,120 @@ test('domain-proxy 경로 넘기기: 한 줄로 받아 원격 서버를 더하�
   await run('domain-proxy.mjs', 'forward', `--script=${f}`, '--answer=rm:map-hash.fedev.kakao.com/api/v1/vector/click/poi');
   assert.equal(dp.readProxy(f).routes[0].remotes, undefined);
   assert.match(fs.readFileSync(f, 'utf8'), /\{ base: 'map-hash\.fedev\.kakao\.com', port: 8084 \},/);
+});
+
+test('domain-proxy 줄의 [바꾸기]: 그 자리에서 묻고 고친다 — 도메인 줄은 포트·주소·지우기, 경로 줄은 넘길 서버, 프록시 포트 줄은 듣는 포트', async () => {
+  const f = fakeProxy(18093, `[
+  { base: 'map-hash.fedev.kakao.com', port: 8084, remote: [{ target: 'https://sandbox-map.devel.kakao.com', paths: ['/favorite/config'] }, { target: 'https://map.devel.kakao.com', paths: ['/api/poi'] }] },
+  { base: 'place-hash.fedev.kakao.com', port: 8086 },
+]`);
+  fs.appendFileSync(f, 'function remotesOf(r){ return [].concat(r.remote || []); }\n');
+  const dp = await import(path.join(SCRIPTS, 'domain-proxy.mjs'));
+  const edit = (base, pth, answer) => run('domain-proxy.mjs', 'edit', `--script=${f}`, `--base=${base}`, `--path=${pth}`, ...(answer == null ? [] : [`--answer=${answer}`]));
+  const PLACE = 'place-hash.fedev.kakao.com', MAP = 'map-hash.fedev.kakao.com', MAP2 = 'map2-hash.fedev.kakao.com';
+
+  // 도메인 줄: 지금 포트를 채운 숫자 칸과 [적용], 선택지는 주소 바꾸기·지우기(한 번 더 물음)·그만두기
+  write(path.join(HOME, '.pkm-app/dev-tools/place.json'), { cwd: path.join(tmp, 'place'), port: 8099, pid: null });
+  const ask = (await edit(PLACE, '')).ask;
+  assert.deepEqual([ask.value, ask.free, ask.inline, ask.free_label, ask.free_type], ['8086', true, true, '적용', 'number']);
+  assert.deepEqual(ask.choices.map(c => c.value), ['rename', 'remove', 'no'], '프로젝트가 지난번에 쓴 포트(8099)는 권하지 않는다 — 포트는 프로젝트가 ROUTES에 맞춘다');
+  assert.match(ask.choices[1].confirm, /place-hash\.fedev\.kakao\.com을\(를\) ROUTES에서 지워요/);
+  // 줄에는 이름이 같은 프로젝트만 붙이고(다른 포트로 떴으면 그 포트를 적는다), 앞부분만 닮은 프로젝트는 붙이지 않는다
+  assert.deepEqual(dp.rowItems(f).find(i => i.id === PLACE).meta, ['→ :8086', 'place · 지난번 포트 8099']);
+  assert.equal(dp.linkFor({ base: 'place-rank-hash.fedev.kakao.com', port: 8081 }, [{ name: 'place', port: 8099 }]), null);
+  assert.equal(dp.linkFor({ base: 'mmap-hash.fedev.kakao.com', port: 8090 }, [{ name: 'kakaommweb', port: 8090 }]).name, 'kakaommweb', '이름이 달라도 그 포트로 띄운 프로젝트는 붙인다');
+  assert.equal((await edit(PLACE, '', 'no')).summary, '바꾸지 않았어요');
+  assert.match((await edit(PLACE, '', 'abc')).ask.hint, /포트 번호가 아니에요/, '점이 없는 답은 포트로 읽는다');
+  assert.match((await edit(PLACE, '', '18093')).ask.hint, /프록시가 듣는 포트/);
+  assert.deepEqual((await edit(PLACE, '', '8084')).ask.choices.map(c => c.value), ['force:8084', 'rename', 'remove', 'no']);
+  assert.equal((await edit(PLACE, '', '8086')).summary, 'place-hash.fedev.kakao.com → :8086 그대로예요');
+  const before = fs.readFileSync(f, 'utf8');
+  const port = await edit(PLACE, '', '8087');
+  assert.deepEqual(port.verdict, { title: 'place-hash.fedev.kakao.com → :8087로 바꿨어요' });
+  assert.equal(fs.readFileSync(f + '.pkm.bak', 'utf8'), before);
+  assert.equal(dp.readProxy(f).routes[1].port, 8087);
+  // 다른 도메인과 같은 포트로도 보낼 수 있다([그래도 …번으로])
+  assert.match((await edit(PLACE, '', 'force:8084')).summary, /→ :8084로 바꿨어요/);
+  assert.deepEqual(dp.readProxy(f).routes.map(r => r.port), [8084, 8084]);
+  await edit(PLACE, '', '8086');
+
+  // 주소 바꾸기: 지금 주소를 채운 칸. 꼴이 틀리거나 이미 있으면 다시 묻고, 바꾸면 포트·넘기는 경로는 그대로 따라간다
+  const rename = (await edit(MAP, '', 'rename')).ask;
+  assert.deepEqual([rename.value, rename.inline, rename.free_label], [MAP, true, '적용']);
+  assert.deepEqual(rename.choices.map(c => c.value), ['no']);
+  assert.match((await edit(MAP, '', 'evil.com')).ask.hint, /도메인 꼴이 아니에요/);
+  assert.match((await edit(MAP, '', PLACE)).ask.hint, /이미 있는 도메인/);
+  assert.equal((await edit(MAP, '', MAP)).summary, 'map-hash.fedev.kakao.com 그대로예요');
+  const renamed = await edit(MAP, '', 'Map2-hash.fedev.kakao.com');
+  assert.match(renamed.summary, /^map-hash\.fedev\.kakao\.com을\(를\) map2-hash\.fedev\.kakao\.com\(으\)로 바꿨어요 · \[현재 IP로 fedev 등록\]/);
+  assert.deepEqual(dp.readProxy(f).routes[0], { base: MAP2, port: 8084, remotes: [{ target: 'https://sandbox-map.devel.kakao.com', paths: ['/favorite/config'] }, { target: 'https://map.devel.kakao.com', paths: ['/api/poi'] }] });
+  assert.match((await edit(MAP, '')).summary, /이제 ROUTES에 없어요/, '목록이 낡아 이미 없는 줄이면 알리고 끝낸다');
+
+  // 경로 줄: 지금 서버를 채운 칸. 서버만 바꾸고(경로는 그대로), 같은 경로가 붙어 있으면 떼고, 다른 경로면 다시 묻는다
+  const fw = (await edit(MAP2, '/api/poi')).ask;
+  assert.deepEqual([fw.value, fw.inline, fw.free_label], ['https://map.devel.kakao.com', true, '적용']);
+  assert.deepEqual(fw.choices.map(c => c.value), ['remove', 'no']);
+  assert.match(fw.choices[0].confirm, /로컬 포트\(:8084\)/);
+  assert.match((await edit(MAP2, '/api/poi', 'map.devel.kakao.com')).ask.hint, /http\(s\):\/\/로 시작/);
+  assert.match((await edit(MAP2, '/api/poi', 'https://x.devel.kakao.com/other')).ask.hint, /서버 주소만/);
+  assert.match((await edit(MAP2, '/api/poi', 'https://map.devel.kakao.com/')).summary, /그대로예요$/);
+  const moved = await edit(MAP2, '/api/poi', 'https://mmap.devel.kakao.com/api/poi');
+  assert.equal(moved.summary, 'map2-hash.fedev.kakao.com/api/poi → https://mmap.devel.kakao.com(으)로 넘겨요');
+  assert.deepEqual(dp.readProxy(f).routes[0].remotes, [{ target: 'https://sandbox-map.devel.kakao.com', paths: ['/favorite/config'] }, { target: 'https://mmap.devel.kakao.com', paths: ['/api/poi'] }]);
+  // 이미 넘기는 서버로 옮기면 그 서버 묶음에 합친다. 그만 넘기면 그 경로만 빠지고, 남은 경로가 없으면 remote를 통째로 뺀다
+  await edit(MAP2, '/api/poi', 'https://sandbox-map.devel.kakao.com');
+  assert.deepEqual(dp.readProxy(f).routes[0].remotes, [{ target: 'https://sandbox-map.devel.kakao.com', paths: ['/favorite/config', '/api/poi'] }]);
+  assert.match((await edit(MAP2, '/api/poi', 'remove')).summary, /이제 넘기지 않아요/);
+  assert.match((await edit(MAP2, '/api/poi')).summary, /이제 넘기지 않는 경로/);
+  await edit(MAP2, '/favorite/config', 'remove');
+  assert.equal(dp.readProxy(f).routes[0].remotes, undefined);
+
+  // 프록시 포트 줄: 1024보다 작은 포트·도메인이 쓰는 포트·다른 프로그램이 쓰는 포트는 알리고 다시 묻는다. 고치면 숫자만 바뀌고 뒤 주석은 그대로
+  const pp = (await edit('', '')).ask;
+  assert.deepEqual([pp.value, pp.inline, pp.free_label, pp.free_type], ['18093', true, '적용', 'number']);
+  assert.deepEqual(pp.choices.map(c => c.value), ['no']);
+  assert.match((await edit('', '', '80')).ask.hint, /1024~65535/);
+  assert.match((await edit('', '', '8084')).ask.hint, /map2-hash\.fedev\.kakao\.com을\(를\) 보내는 포트/);
+  assert.equal((await edit('', '', '18093')).summary, '프록시 포트 18093번 그대로예요');
+  const taken = await freePort(), squat = net.createServer().listen(taken);
+  await new Promise(r => squat.once('listening', r));
+  try { assert.match((await edit('', '', String(taken))).ask.hint, /다른 프로그램\(.*PID \d+\)이 쓰고 있어요/); }
+  finally { await new Promise(r => squat.close(r)); }
+  const to = await freePort(), changed = await edit('', '', String(to));
+  assert.equal(changed.summary, `프록시 포트를 18093번에서 ${to}번으로 바꿨어요 · [현재 IP로 fedev 등록]을 눌러야 도메인이 새 포트로 와요`);
+  assert.ok(fs.readFileSync(f, 'utf8').includes(`const PROXY_PORT = ${to}; // 8443;\nconst LDAP_ID = 'hash';`));
+  assert.equal(dp.readProxy(f).port, to);
+
+  // 지우기: 마지막 도메인은 지우지 않는다(멈춘 실행이 아니라 결과 한 줄로)
+  assert.match((await edit(PLACE, '', 'remove')).summary, /지웠어요$/);
+  const last = await edit(MAP2, '', 'remove');
+  assert.deepEqual(last.verdict, { tone: 'bad', title: last.summary });
+  assert.match(last.summary, /마지막 도메인은 지울 수 없어요/);
+  assert.equal(dp.readProxy(f).routes.length, 1);
+});
+
+test('domain-proxy: 실행 중에 줄을 고치면 프록시를 다시 띄워 바로 적용한다(프록시 포트는 옛 포트를 끄고 새 포트로)', { timeout: 60000 }, async () => {
+  const port = await freePort();
+  const f = fakeProxy(port, `[{ base: 'place-hash.fedev.kakao.com', port: 8086 }]`);
+  let pid = null;
+  after(() => { if (pid) try { process.kill(pid, 'SIGKILL'); } catch {} });
+  const edit = (base, pth, answer) => run('domain-proxy.mjs', 'edit', `--script=${f}`, `--base=${base}`, `--path=${pth}`, `--answer=${answer}`);
+  const pidNow = async () => (await run('domain-proxy.mjs', 'status', `--script=${f}`)).pid;
+  pid = (await run('domain-proxy.mjs', 'run', `--script=${f}`)).pid;
+  const set = await edit('place-hash.fedev.kakao.com', '', '8090');
+  assert.match(set.summary, /→ :8090로 바꿨어요 · 프록시를 다시 띄웠어요$/);
+  const second = await pidNow();
+  assert.notEqual(second, pid);
+  pid = second;
+  assert.equal(await get(`http://127.0.0.1:${port}/`), 'proxy');
+  const to = await freePort(), moved = await edit('', '', String(to));
+  pid = await pidNow();
+  assert.equal(moved.summary, `프록시 포트를 ${port}번에서 ${to}번으로 바꿨어요 · 프록시를 다시 띄웠어요 · [현재 IP로 fedev 등록]을 눌러야 도메인이 새 포트로 와요`);
+  assert.equal(await get(`http://127.0.0.1:${port}/`), null, '옛 포트는 닫힌다');
+  assert.equal(await get(`http://127.0.0.1:${to}/`), 'proxy');
+  const live = (await run('domain-proxy.mjs', 'list', `--script=${f}`)).items;
+  assert.equal(live[0].meta[0], `실행 중 · :${to}`);
+  assert.equal(live[live.length - 1].meta[0], `:${to}`);
+  await run('domain-proxy.mjs', 'stop', `--script=${f}`);
+  pid = null;
 });

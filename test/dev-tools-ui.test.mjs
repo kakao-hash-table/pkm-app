@@ -129,6 +129,49 @@ test('domain-proxy 카드: 답을 기다리는 워크플로우 버튼은 잠그�
   assert.match(running,/data-wf="경로 넘기기"[^>]*disabled[^>]*>경로 넘기기 중</,'도는 중이면 전처럼 잠근다');
 });
 
+// 줄의 [바꾸기] — 묻는 칸·선택지는 화면의 진짜 코드(plAskActs)로 그린다
+const askCode = source.slice(source.indexOf('const plAskSig ='), source.indexOf('/* 피드 검색 칸'));
+function rows(items, runs){
+  const f = { name:'domain-proxy', view:'inline', starts:['실행','중지','현재 IP로 fedev 등록','도메인 더하기','경로 넘기기','바꾸기'], more:'error' };
+  const x = { state:{ feeds:{ 'domain-proxy':{ items, ok:true } }, runs } };
+  const ctx = vm.createContext({ PL:{ sent:{}, picked:{}, pickedSig:{} }, PLF:{},
+    esc:v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),
+    plIsRunner:()=>true, plRunner:()=>'', plUrl:s=>s, plFindText:it=>it.title, plFindHit:()=>true, plFeedError:()=>'', section:(h,b)=>h+b,
+    plKept:(id,f,items)=>items.map(it=>({it,gone:false})), plBulk:()=>'', plBadge:t=>`<i>${t}</i>`, plTime:()=>'14:02', plMin:()=>1, plRunLine:()=>'',
+    plStepNow:r=>r.steps.find(s=>!['done','skipped'].includes(s.status))||r.steps[r.steps.length-1],
+    plVerdictOf:r=>{ const st=[...r.steps].reverse().find(s=>s.output&&s.output.verdict); return st?{v:st.output.verdict,findings:[],step:st}:null; },
+    plFindAct:()=>null, plStartsOf:(f,it)=>Array.isArray(it&&it.starts)?f.starts.filter(w=>it.starts.includes(w)):f.starts, plFinds:()=>'', plFoldOf:()=>null, plLastChange:()=>null, plChangeBtn:()=>'', plUnfilled:()=>false });
+  vm.runInContext(askCode + '\n' + inlineCode + '\nglobalThis.out = plInlineFeed("dev-tools", globalThis.x, globalThis.f);', Object.assign(ctx, { x, f }));
+  return ctx.out.split('<li ').slice(1);
+}
+test('domain-proxy 줄: 줄마다 [바꾸기] 하나, 누르면 그 자리에 지금 값을 채운 칸과 [적용]·선택지가 나오고, 끝나면 결과 한 줄과 [바꾸기]가 다시 보인다',()=>{
+  const card={ id:'domain-proxy', title:'domain-proxy', meta:['실행 중 · :8080'], tags:['실행 중'], starts:['중지','현재 IP로 fedev 등록','도메인 더하기','경로 넘기기'], vars:{} };
+  const dom=(base,port)=>({ id:base, title:base, url:`https://${base}/`, meta:[`→ :${port}`], starts:['바꾸기'], vars:{ base, path:'', port:String(port) } });
+  const items=[card, dom('map-hash.fedev.kakao.com',8084), dom('place-hash.fedev.kakao.com',8086), dom('mmap-hash.fedev.kakao.com',8090)];
+  const run=(id,item,status,step)=>({ id, feed:'domain-proxy', workflow:'바꾸기', status, item:{ id:item }, finished:'2026-12-03T05:02:00Z', steps:[{ key:'바꾸기', name:'포트·주소 바꾸기', status:status==='input'?'input':'done', ...step }] });
+  const ask={ type:'choice', question:'place-hash.fedev.kakao.com을(를) 몇 번 포트로 보낼까요?', hint:'지금 8086번이에요', value:'8086', free:true, free_type:'number', free_label:'적용', placeholder:'8086', inline:true,
+    choices:[{ value:'rename', label:'주소 바꾸기' },{ value:'remove', label:'지우기', confirm:'place-hash.fedev.kakao.com을(를) ROUTES에서 지워요' },{ value:'no', label:'그만두기' }] };
+  const [cardRow, idle, asking, done]=rows(items,[run('r1','place-hash.fedev.kakao.com','input',{ ask }), run('r2','mmap-hash.fedev.kakao.com','done',{ output:{ verdict:{ title:'mmap-hash.fedev.kakao.com → :8091로 바꿨어요 · 프록시를 다시 띄웠어요' } } })]);
+  // 프록시 카드에는 줄의 [바꾸기]가 없고, 줄에는 [바꾸기]만 있다
+  assert.match(cardRow,/data-wf="중지"/);assert.match(cardRow,/data-wf="도메인 더하기"/);assert.doesNotMatch(cardRow,/data-wf="바꾸기"/);
+  assert.deepEqual([...idle.matchAll(/data-wf="([^"]+)"/g)].map(m=>m[1]),['바꾸기']);
+  assert.match(idle,/btn-tonal btn-sm" type="button" data-pl="start"[^>]*data-item="map-hash.fedev.kakao.com"[^>]*data-wf="바꾸기"/,'줄의 하나뿐인 버튼이 주 버튼');
+  assert.match(idle,/→ :8084/);
+  // 묻는 중: 지금 포트를 채운 숫자 칸과 [적용], 아래에 선택지. 작업 화면으로 보내지 않는다
+  assert.match(asking,/몇 번 포트로 보낼까요\?/);assert.match(asking,/지금 8086번이에요/);
+  assert.match(asking,/<form class="pl-ianswer" data-pl-form="inline-answer"[^>]*data-run="r1"[^>]*data-step="바꾸기"[^>]*data-label="적용"/);
+  assert.match(asking,/<input class="input" name="v" value="8086" placeholder="8086"[^>]*inputmode="numeric">/);
+  assert.match(asking,/<button class="btn btn-primary btn-sm" type="submit">적용<\/button>/);
+  assert.deepEqual([...asking.matchAll(/data-pl="choose"[^>]*data-value="([^"]+)"/g)].map(m=>m[1]),['rename','remove','no']);
+  assert.match(asking,/data-value="remove"[^>]*data-confirm="place-hash.fedev.kakao.com을\(를\) ROUTES에서 지워요"/,'지우기는 누를 때 한 번 더 묻는다');
+  assert.doesNotMatch(asking,/답하러 가기/);assert.doesNotMatch(asking,/data-wf="바꾸기"/,'묻는 동안에는 [바꾸기]를 다시 두지 않는다');
+  // 끝난 줄: 결과 한 줄과 [바꾸기]. [자세히]는 없다(more: error)
+  assert.match(done,/mmap-hash.fedev.kakao.com → :8091로 바꿨어요 · 프록시를 다시 띄웠어요/);assert.match(done,/data-wf="바꾸기"/);assert.doesNotMatch(done,/자세히/);
+  // 하지 않은 까닭(판정이 나쁨)은 줄에 남기고 [자세히]를 둔다
+  const [, , , refused]=rows(items,[run('r3','mmap-hash.fedev.kakao.com','done',{ output:{ verdict:{ tone:'bad', title:'마지막 도메인은 지울 수 없어요' } } })]);
+  assert.match(refused,/pl-bad/);assert.match(refused,/마지막 도메인은 지울 수 없어요/);assert.match(refused,/자세히/);
+});
+
 test('history가 있는 한 줄 목록: 열 때 이미 끝낸 항목은 감추고, 보는 동안 끝낸 것은 제자리에 두며, 새 버전이 오면 다시 보인다', () => {
   const feed = { name:'답변', starts:['살펴보기'], start:'살펴보기', history:'히스토리', more:undefined };
   const item = (id, version) => ({ id, title:id, meta:[], tags:[], version, vars:{} });
