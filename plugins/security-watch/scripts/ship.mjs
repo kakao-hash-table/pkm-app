@@ -6,6 +6,7 @@
 // 답 없이 부르면 고친 레포(짚은 곳)마다 [티켓 만들고 PR 올리기] 버튼을 두고 묻는다. --answer=ship:<레포>면 그 레포 하나만, --answer=ship이면 남은 레포를 모두
 // 티켓 → 커밋 메시지 첫 줄을 "<티켓 번호>: <티켓 제목>"으로 → 브랜치 이름 바꾸기 → push → PR(제목도 같은 꼴) → 담당자 순서로 한다. 올리지 않은 레포가 남아 있으면 다시 묻는다.
 // 한 일은 작업 폴더의 ship.json에 바로 적어서, 중간에 실패해 다시 눌러도 티켓·PR을 두 번 만들지 않는다. 강제 push는 하지 않는다.
+// 고친 레포가 있으면 프로필의 단기 보드에 카드 하나를 만들고(card.json에 경로), 레포마다 할 일 한 줄에 티켓·PR 링크를 단다. [--profile=<프로필 폴더>]
 // 토큰은 환경 변수 JIRA_TOKEN, GITHUB_TOKEN.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -62,6 +63,63 @@ export function autopilotEmail(conf){
 }
 const webOf = api => { const u = new URL(api); return u.hostname === 'api.github.com' ? 'github.com' : u.hostname.toLowerCase(); };
 
+/* ---------- 단기 카드: 올릴 레포가 생기면 카드 하나를 만들고, 레포마다 할 일 한 줄에 티켓·PR 링크를 단다 ---------- */
+const fmBlock = t => (String(t || '').match(/^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/) || [, ''])[1];
+const unquote = v => { v = String(v ?? '').trim(); if (/^".*"$/.test(v)) { try { return JSON.parse(v); } catch { return v.slice(1, -1); } } return /^'.*'$/.test(v) ? v.slice(1, -1) : v; };
+const cleanName = s => String(s || '').replace(/[\\/:*?"<>|#^[\]]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || '제목 없음';
+const mdText = s => String(s ?? '').replace(/[\r\n]+/g, ' ').replace(/[\[\]]/g, '').trim();   // 대괄호는 뺀다 — 앱의 링크 표시가 이스케이프(\[)를 읽지 않는다
+const writeAtomic = (f, text) => { const t = `${f}.${process.pid}.tmp`; fs.writeFileSync(t, text); fs.renameSync(t, f); };
+// 레포 한 줄. 체크는 사람이 한다(머지하면 체크) — 다시 쓸 때도 체크 상태는 그대로 둔다
+export function cardLine(r, s = {}, checked = false){
+  const tail = r.status === 'failed' ? ['자동 수정 실패, 직접 고치기']
+    : [s.key && `[${s.key}](${s.key_url})`, s.pr_url ? `[PR #${s.pr}](${s.pr_url})` : 'PR 올리기 전'].filter(Boolean);
+  return `- [${checked ? 'x' : ' '}] ${r.name} — ${[mdText(coreOf(r)), ...tail].filter(Boolean).join(' · ')}`;
+}
+// 카드를 만들거나(처음), 레포 줄만 고친다(그 뒤). 사람이 고친 다른 글·프런트매터는 건드리지 않고, 지운 카드·지운 줄은 다시 만들지 않는다
+export function syncCard({ profile, dir, title, url, report, state = {}, today = new Date().toLocaleDateString('sv') }){
+  if (!profile || !fs.existsSync(path.join(profile, '_설정.md'))) return null;
+  const repos = ((report && Array.isArray(report.repos)) ? report.repos : []).filter(r => r && r.name && ['fixed', 'failed'].includes(r.status));
+  if (!repos.some(r => r.status === 'fixed')) return null;
+  const metaFile = path.join(dir, 'card.json'), meta = readJSON(metaFile) || {};
+  const lineOf = (r, checked) => cardLine(r, state[r.name] || {}, checked);
+  if (!meta.file){
+    const m = fmBlock(fs.readFileSync(path.join(profile, '_설정.md'), 'utf8')).match(/^ {2}project:\s*(.+)$/m);
+    const folder = path.join(profile, m ? unquote(m[1]) : '03_행동/단기보드');
+    const name = cleanName(`보안이슈 대응 ${today} ${String(title).replace(/^\s*\\?\[\s*보안\s*공지\s*\\?\]\s*/, '')}`);
+    let f = path.join(folder, `${name}.md`), n = 2;
+    while (fs.existsSync(f)) f = path.join(folder, `${name} (${n++}).md`);
+    fs.mkdirSync(folder, { recursive: true });
+    writeAtomic(f, ['---', 'type: project', 'status: todo', 'area:', 'due:', 'estimate:', `created: ${today}`, '---', '',
+      '# 할 일', ...repos.map(r => lineOf(r, false)), '',
+      '# 완료 조건', '- 레포마다 PR을 머지하고 줄을 체크', '',
+      '# 메모', `- 공지: ${url ? `[${mdText(title)}](${url})` : mdText(title)}`, `- 작업 폴더: ${dir}`, ''].join('\n'));
+    Object.assign(meta, { file: f, repos: repos.map(r => r.name) });
+    fs.writeFileSync(metaFile, JSON.stringify(meta, null, 2));
+    return { file: f, created: true };
+  }
+  if (!fs.existsSync(meta.file)) return null;
+  const before = fs.readFileSync(meta.file, 'utf8'), lines = before.split('\n'), added = [];
+  for (const r of repos){
+    const i = lines.findIndex(l => l.replace(/^\s*- \[[ xX]\] /, '\0').startsWith(`\0${r.name} — `));
+    if (i >= 0) lines[i] = `${lines[i].match(/^\s*/)[0]}${lineOf(r, /^\s*- \[[xX]\]/.test(lines[i]))}`;
+    else if (!(meta.repos || []).includes(r.name)) added.push(r);
+  }
+  if (added.length){
+    const h = lines.findIndex(l => /^#\s+할 일\s*$/.test(l));
+    if (h < 0) lines.push('', '# 할 일', ...added.map(r => lineOf(r, false)));
+    else {
+      let e = lines.findIndex((l, k) => k > h && /^#\s/.test(l)); if (e < 0) e = lines.length;
+      while (e > h + 1 && !lines[e - 1].trim()) e--;
+      lines.splice(e, 0, ...added.map(r => lineOf(r, false)));
+    }
+    meta.repos = [...(meta.repos || []), ...added.map(r => r.name)];
+    fs.writeFileSync(metaFile, JSON.stringify(meta, null, 2));
+  }
+  const text = lines.join('\n');
+  if (text !== before) writeAtomic(meta.file, text);
+  return { file: meta.file, created: false };
+}
+
 async function main(){
   const o = Object.fromEntries(process.argv.slice(2).filter(a => a.startsWith('--')).map(a => { const i = a.indexOf('='); return i < 0 ? [a.slice(2), ''] : [a.slice(2, i), argval(a.slice(i + 1))]; }));
   const done = obj => { process.stdout.write(JSON.stringify(obj) + '\n'); process.exit(0); };
@@ -77,6 +135,10 @@ async function main(){
   const save = () => fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
   const left = fixed.filter(r => !(state[r.name] && state[r.name].pr_url));
   const title = String(o.title || '보안 공지');
+  // 단기 카드는 올리는 일과 따로다 — 카드를 못 써도 티켓·PR은 그대로 한다
+  const profile = o.profile ? path.resolve(home(o.profile)) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');   // <프로필>/_플러그인/security-watch/scripts
+  const card = () => { try { syncCard({ profile, dir, title, url: o.url, report, state }); } catch {} };
+  card();
 
   const project = String(o.jira_project || '').trim().toUpperCase();
   const shipConfirm = name => `${name} 레포에 ${project} 티켓을 만들고, ${fillName(o.branch || 'feature/{key}', { key: `${project}-번호` })} 브랜치로 push하고, ${o.pr_base || 'master'}로 PR을 올려요. 팀에 보이는 일이라 되돌리기 어려워요.`.slice(0, 200);
@@ -255,6 +317,7 @@ async function main(){
     }
   }));
   try { fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(report, null, 2)); } catch {}   // 바뀐 브랜치 이름을 결과 파일에도
+  card();
 
   const n = shipped(), rest = fixed.filter(r => !(state[r.name] && state[r.name].pr_url)), bad = todo.filter(r => !(state[r.name] && state[r.name].pr_url)), warn = fixed.filter(r => state[r.name] && state[r.name].pr_url && state[r.name].error);
   const moved = fixed.filter(r => state[r.name] && state[r.name].pr_url && state[r.name].note).length;

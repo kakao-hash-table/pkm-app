@@ -135,3 +135,37 @@ test('다른 GitHub의 레포와 커밋 안 한 파일은 올리지 않는다', 
   const r2 = await run([...args(['--answer=ship']).filter(x => !x.startsWith('--github_api')), '--github_api=https://api.github.com']);
   assert.equal(r2.code, 1); // api.github.com에 /user를 못 읽거나(망) 토큰 오류 — 어쨌든 쓰지 않는다
 });
+
+test('단기 카드: 고친 레포가 있으면 카드를 만들고, 올린 뒤 레포 줄에 티켓·PR 링크를 단다(체크·다른 글은 그대로)', () => {
+  const profile = path.join(tmp, 'profile-card'), d = path.join(tmp, 'card-dir');
+  fs.mkdirSync(profile, { recursive: true }); fs.mkdirSync(d, { recursive: true });
+  const report = { repos: [
+    { name: 'web', status: 'fixed', changes: [{ file: 'package.json', before: 'vite@8.1.5', after: 'vite@8.1.7' }] },
+    { name: 'webview', status: 'fixed', changes: [{ file: 'package.json', before: 'vite@6.3.5', after: 'vite@6.4.6' }] },
+    { name: 'place', status: 'failed', problem: 'vite 5.x 패치 없음. Svelte 5 필요' },
+    { name: 'map', status: 'skip' }] };
+  const arg = { profile, dir: d, title: '[보안공지] 주간 보안 취약점 알림', url: 'https://agit/1', report, today: '2026-12-02' };
+  assert.equal(S.syncCard({ ...arg, state: {} }), null);                                   // 프로필 폴더가 아니면 만들지 않는다
+  fs.writeFileSync(path.join(profile, '_설정.md'), '---\nfolders:\n  project: "보드"\n---\n');
+  assert.equal(S.syncCard({ ...arg, report: { repos: [report.repos[2]] }, state: {} }), null);   // 고친 레포가 없으면 만들지 않는다
+  const made = S.syncCard({ ...arg, state: {} });
+  assert.equal(made.file, path.join(profile, '보드', '보안이슈 대응 2026-12-02 주간 보안 취약점 알림.md'));
+  let t = fs.readFileSync(made.file, 'utf8');
+  assert.match(t, /^---\ntype: project\nstatus: todo\n/); assert.doesNotMatch(t, /^id:/m);
+  assert.match(t, /^- \[ \] web — 8\.1\.5 → 8\.1\.7 · 1곳 · PR 올리기 전$/m);
+  assert.match(t, /^- \[ \] place — vite 5\.x 패치 없음\. · 자동 수정 실패, 직접 고치기$/m);
+  assert.doesNotMatch(t, /map —/); assert.match(t, /- 공지: \[보안공지 주간 보안 취약점 알림\]\(https:\/\/agit\/1\)/);
+  // 사람이 고친 것: 프런트매터에 id, web 줄 체크, 메모 한 줄, webview 줄 지움
+  t = t.replace('type: project', 'type: project\nid: t1234').replace('- [ ] web —', '- [x] web —').replace(/^- \[ \] webview — .*\n/m, '') + '- 내 메모\n';
+  fs.writeFileSync(made.file, t);
+  report.repos.push({ name: 'theme', status: 'fixed', changes: [{ file: 'package.json', before: '7.1.12', after: '7.3.8' }] });
+  const state = { web: { key: 'MCLP-1', key_url: 'http://j/MCLP-1', pr: 7, pr_url: 'http://gh/web/pull/7' }, webview: { key: 'MCLP-2', key_url: 'http://j/MCLP-2', pr: 8, pr_url: 'http://gh/webview/pull/8' } };
+  assert.equal(S.syncCard({ ...arg, state }).created, false);
+  t = fs.readFileSync(made.file, 'utf8');
+  assert.match(t, /^id: t1234$/m); assert.match(t, /^- 내 메모$/m);
+  assert.match(t, /^- \[x\] web — 8\.1\.5 → 8\.1\.7 · 1곳 · \[MCLP-1\]\(http:\/\/j\/MCLP-1\) · \[PR #7\]\(http:\/\/gh\/web\/pull\/7\)$/m);
+  assert.doesNotMatch(t, /webview —/);                                                      // 지운 줄은 다시 만들지 않는다
+  assert.match(t, /자동 수정 실패, 직접 고치기\n- \[ \] theme — 7\.1\.12 → 7\.3\.8 · 1곳 · PR 올리기 전\n\n# 완료 조건/);   // 새로 생긴 레포는 할 일 끝에
+  assert.equal(fs.readdirSync(path.join(profile, '보드')).length, 1);
+  fs.rmSync(made.file); assert.equal(S.syncCard({ ...arg, state }), null);                  // 지운 카드는 다시 만들지 않는다
+});
