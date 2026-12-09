@@ -41,13 +41,15 @@ test('템플릿 주석이 달린 프런트매터를 읽는다', () => {
 
 test('데일리의 그날 시작 시각과 건너뛴 루틴이 왕복한다', () => {
   const db = { ...MD.emptyDb(), routines:[{ id:'R1', title:'아침 스트레칭', enabled:true, cron:'0 7 * * *', duration:15, block:'', area:'', amount:null, content:'' }],
-    dailies:{ '2026-10-26':{ memo:'', retro:'', did:[], plan:{}, start:'08:40', skipped:['R1'] }, '2026-10-27':{ memo:'', retro:'', did:[], plan:{}, start:'10:00' } } };
+    dailies:{ '2026-10-26':{ memo:'', retro:'', did:[], plan:{}, start:'08:40', skipped:['R1'] }, '2026-10-27':{ memo:'', retro:'', did:[], plan:{}, start:'10:00' }, '2026-10-28':{ memo:'', retro:'', did:[], plan:{}, end:'19:30' } } };
   const files = MD.serialize({ db, settings });
   assert.match(files['02_시간/데일리/2026-10-26.md'], /start: "08:40"\nroutines: \[\]\nskipped: \["\[\[아침 스트레칭\]\]"\]/);
   const back = MD.parse(files).db;
   assert.equal(back.dailies['2026-10-26'].start, '08:40');
   assert.deepEqual(back.dailies['2026-10-26'].skipped, ['R1']);
   assert.equal(back.dailies['2026-10-27'].start, '10:00');   // 시작만 옮긴 앞날도 파일이 남는다
+  assert.match(files['02_시간/데일리/2026-10-28.md'], /date: "2026-10-28"\nend: "19:30"\n/);   // 그날만 옮긴 하루 끝도 왕복한다
+  assert.equal(back.dailies['2026-10-28'].end, '19:30'); assert.equal(back.dailies['2026-10-28'].start, undefined);
 });
 
 test('데일리의 하루 마무리가 왕복하고, 비어 있으면 제목을 쓰지 않는다', () => {

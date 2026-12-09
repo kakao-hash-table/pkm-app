@@ -198,9 +198,9 @@
       const plan = x.plan || {};
       const planText = Object.keys(plan).sort().filter(k => plan[k].length).map(k => `## ${k}\n${plan[k].map(e => { const t = byId(D.tasks, e.id); return t ? `- [${e.done ? 'x' : ' '}] ${link(t.title)}${e.min ? ` · ${e.min}분` : ''}` : ''; }).filter(Boolean).join('\n')}`).join('\n\n');
       const skipped = (x.skipped || []).map(rLink).filter(Boolean);
-      if (!x.memo && !x.retro && !x.wrap && !planText && !done.length && !x.start && !skipped.length) return;
+      if (!x.memo && !x.retro && !x.wrap && !planText && !done.length && !x.start && !x.end && !skipped.length) return;
       index[d] = `${F.daily}/${d}.md`;
-      files[`${F.daily}/${d}.md`] = writeDoc({ type:'daily', date:d, start:x.start || undefined, routines:done, skipped:skipped.length ? skipped : undefined }, [['오늘 계획', planText], ['메모', x.memo], ['한 줄 회고', x.retro], ...(x.wrap ? [['하루 마무리', x.wrap]] : [])]);   // 마무리는 쓴 날만 — 옛 데일리 파일이 빈 제목 때문에 바뀌지 않게
+      files[`${F.daily}/${d}.md`] = writeDoc({ type:'daily', date:d, start:x.start || undefined, end:x.end || undefined, routines:done, skipped:skipped.length ? skipped : undefined }, [['오늘 계획', planText], ['메모', x.memo], ['한 줄 회고', x.retro], ...(x.wrap ? [['하루 마무리', x.wrap]] : [])]);   // 마무리는 쓴 날만 — 옛 데일리 파일이 빈 제목 때문에 바뀌지 않게
     });
     // 기록(종류별 폴더)
     const kinds = D.kinds || [];
@@ -324,6 +324,7 @@
         const date = String(f.date || base(d.path));
         const x = { memo:S['메모'] || '', retro:S['한 줄 회고'] || '', wrap:S['하루 마무리'] || '', did:[], plan:{} };
         if (/^\d{1,2}:\d{2}$/.test(String(f.start || ''))) x.start = String(f.start).padStart(5, '0');   // 그날만 하루 시작을 옮긴 시각
+        if (/^\d{1,2}:\d{2}$/.test(String(f.end || ''))) x.end = String(f.end).padStart(5, '0');         // 그날만 하루 끝을 옮긴 시각
         D.dailies[date] = x;
         const planText = S['오늘 계획'] || '';
         later.push(() => {
