@@ -63,3 +63,23 @@ test('미리보기·원본 재생과 영상 Range 요청을 제공한다', async
   r = await fetch(base+'/video',{headers:{range:'bytes=-32'}}); assert.equal((await r.arrayBuffer()).byteLength,32);
   r = await fetch(base+'/video',{headers:{range:'bytes=999999999-'}}); assert.equal(r.status,416);
 });
+
+test('AI 답의 HTML만 브라우저로 연다 — 원래 자리 파일을 먼저, 없으면 보관함 사본을, 다른 종류는 거절한다', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pkm-open-')), opened = [];
+  const m = createChatMedia(path.join(dir, 'media'), { opener: async f => { opened.push(f); } });
+  const html = path.join(dir, '보고서.HTML'), zip = path.join(dir, '묶음.zip');
+  fs.writeFileSync(html, '<h1>안녕</h1>'); fs.writeFileSync(zip, 'zip');
+  const a = m.attach('회사', 'card-x', html), z = m.attach('회사', 'card-x', zip);
+  assert.equal(a.open, true); assert.equal('open' in z, false); assert.equal('src' in a, false, '화면에는 경로를 내보내지 않는다');
+  assert.deepEqual(await m.open('회사', 'card-x', a.id), { ok:true });
+  assert.equal(opened[0], fs.realpathSync(html));
+  fs.rmSync(html);
+  await m.open('회사', 'card-x', a.id);
+  assert.match(opened[1], /open\.html$/); assert.equal(fs.readFileSync(opened[1], 'utf8'), '<h1>안녕</h1>');
+  await assert.rejects(m.open('회사', 'card-x', z.id), { status:400 });
+  await assert.rejects(m.open('회사', 'other', a.id), { status:404 });
+  assert.equal(opened.length, 2);
+  const bad = createChatMedia(path.join(dir, 'media'), { opener: async () => { throw new Error('x'); } });
+  await assert.rejects(bad.open('회사', 'card-x', a.id), { status:500 });
+  fs.rmSync(dir, { recursive:true, force:true });
+});

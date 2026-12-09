@@ -55,4 +55,8 @@ test('AI 답의 pkm-file:<id>는 그림·영상·내려받기 링크로 그리�
   assert.ok(html.includes(`<a class="ch-file" href="${url(1)}" target="_blank" rel="noopener">그림 링크`));
   assert.ok(html.includes(`![없음](pkm-file:${id(9)})`));
   assert.equal(ctx.inline(`![그림](pkm-file:${id(1)})`),`![그림](pkm-file:${id(1)})`,'채팅 밖(노트)에서는 그리지 않는다');
+  const page=ctx.chMd('card-x',{files:[{id:id(4),name:'보고서.html',kind:'file',open:true}],reply:`[보고서](pkm-file:${id(4)})`});
+  assert.ok(page.includes(`download="보고서.html">보고서`),'내려받기는 그대로 둔다');
+  assert.ok(page.includes(`<button class="btn btn-text btn-sm" type="button" data-ch="open-file" data-id="${id(4)}">브라우저로 열기</button>`));
+  assert.equal(html.includes('data-ch="open-file"'),false,'열 수 없는 종류에는 버튼이 없다');
 });

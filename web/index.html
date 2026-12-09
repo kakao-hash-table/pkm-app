@@ -5795,10 +5795,20 @@ async function plRunnerSet(on, ai){
 }
 /* rich 문구: copy를 마크다운으로 보고 서식대로 보이고, 서식 있는 글(HTML)로 복사한다 — 아지트처럼 마크다운을 그대로 붙여 넣으면 서식이 안 사는 곳에 붙여 넣을 때.
    화면 읽기용 글(새 창 등)은 빼고, 순수 글자판에는 마크다운 원문을 같이 넣는다 */
-function plRich(src){
+function plRich(src, forCopy){
   const box = document.createElement('div'); box.innerHTML = md(src);
+  return richClean(box, forCopy).innerHTML;
+}
+/* 그린 글을 서식 편집기(아지트)에 붙여 넣기 좋은 HTML로 다듬는다 — 복사 버튼(plRich)과 채팅 답을 긁어 복사할 때 같이 쓴다.
+   화면 읽기용 글(새 창 등)은 빼고, 목록은 '- '를 글자로. forCopy면 붙여 넣는 쪽에서 깨지던 것도 고친다:
+   제목은 원래 단계로(md가 화면용으로 mdShift만큼 내린 것을 되올린다 — 내린 채면 붙여 넣는 쪽이 제목으로 안 받는다), <br>로 나눈 줄은 줄마다 문단으로(<br>을 버려 줄이 붙는다) */
+function richClean(box, forCopy){
   box.querySelectorAll('.sr-only').forEach(x => x.remove());
   box.querySelectorAll('a').forEach(a => { a.removeAttribute('rel'); a.removeAttribute('target'); });
+  if (forCopy){
+    box.querySelectorAll('.md-h').forEach(h => { const n = Math.max(1, Number(h.tagName.slice(1)) - 2), x = document.createElement(`h${n}`); x.innerHTML = h.innerHTML; h.replaceWith(x); });
+    box.querySelectorAll('p').forEach(p => { if (p.querySelector(':scope > br')) p.outerHTML = p.innerHTML.split(/<br\s*\/?>/i).map(l => `<p>${l.trim()}</p>`).join(''); });
+  }
   box.querySelectorAll('[class]').forEach(x => x.removeAttribute('class'));
   // 목록은 예전 웹 데일리노트(obsidian-sync _web dnMarkdown)처럼 — 글머리 없이 '- '를 글자로, 할 일은 '- ' 뒤에 체크 상자
   box.querySelectorAll('ul').forEach(ul => {
@@ -5810,11 +5820,29 @@ function plRich(src){
       if (m) li.dataset.task = m[1] === '☑' ? 'x' : ' ';
     });
   });
-  return box.innerHTML;
+  return box;
 }
+/* 채팅의 AI 답을 긁어서 복사(⌘C)하면, 그린 모양 그대로가 아니라 위에서 다듬은 HTML을 글자판에 넣는다 — 아지트에 붙였을 때 줄이 붙고, 링크에 '(새 창)'이 따라가고, 제목·'- '가 빠지던 것.
+   고른 범위가 한 답 안일 때만. 순수 글자에는 화면 읽기용 글만 뺀다 */
+function chCopyRich(e){
+  const sel = getSelection(); if (!sel || sel.isCollapsed || !sel.rangeCount || !e.clipboardData) return;
+  const r = sel.getRangeAt(0), top = r.commonAncestorContainer, host = top.nodeType === 1 ? top : top.parentElement;
+  if (!host || !host.closest || !host.closest('.ch-ai .md') || host.closest('pre')) return;   // 코드 칸 안은 글자 그대로
+  try {
+    let box = document.createElement('div'); box.appendChild(r.cloneContents());
+    // 한 목록·한 문단 안에서만 고르면 감싼 태그가 빠진다 — 다시 감싸야 줄 나눔과 '- '가 산다
+    if (/^(UL|OL|P)$/.test(host.tagName)){ const w = document.createElement('div'), x = document.createElement(host.tagName.toLowerCase()); x.innerHTML = box.innerHTML; w.appendChild(x); box = w; }
+    let text = sel.toString();
+    box.querySelectorAll('.sr-only').forEach(x => { const w = x.textContent.trim(); if (w) text = text.replace(new RegExp(`[ \\t]*${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), ''); });
+    e.clipboardData.setData('text/html', richClean(box, true).innerHTML);
+    e.clipboardData.setData('text/plain', text);
+    e.preventDefault();
+  } catch (er) { /* 다듬지 못하면 브라우저가 하던 대로 복사한다 */ }
+}
+document.addEventListener('copy', chCopyRich);
 function plCopy(text, msg, rich){
   if (rich){
-    const html = plRich(text);
+    const html = plRich(text, true);
     const fbRich = () => {   // 클립보드 API가 막힌 곳: 그린 글을 골라 복사하면 서식이 같이 간다
       const d = document.createElement('div'); d.innerHTML = html; d.contentEditable = 'true'; d.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
       document.body.appendChild(d); const r = document.createRange(); r.selectNodeContents(d); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
@@ -6209,7 +6237,9 @@ function chMd(room, t){
     const url = chMediaURL(p, room, a), name = label || esc(a.name);
     if (shown && a.kind === 'image') return `<a class="ch-out" href="${url}" target="_blank" rel="noopener"><img class="embed-img" src="${url}" alt="${name}" loading="lazy"><span class="sr-only"> (새 창에서 크게 보기)</span></a>`;
     if (shown && a.kind === 'video') return `<video class="ch-out" controls preload="metadata" src="${url}" aria-label="${name}"></video>`;
-    return `<a class="ch-file" href="${url}"${a.kind === 'file' ? ` download="${esc(a.name)}"` : ' target="_blank" rel="noopener"'}>${name}<span class="faint"> · ${a.kind === 'file' ? '내려받기' : '열기'}</span></a>`;
+    // HTML은 이 컴퓨터의 브라우저로 바로 열 수 있다(서버가 연다 — 앱 안에서는 스크립트를 돌리지 않는다)
+    const open = a.open ? ` <button class="btn btn-text btn-sm" type="button" data-ch="open-file" data-id="${esc(a.id)}">브라우저로 열기</button>` : '';
+    return `<a class="ch-file" href="${url}"${a.kind === 'file' ? ` download="${esc(a.name)}"` : ' target="_blank" rel="noopener"'}>${name}<span class="faint"> · ${a.kind === 'file' ? '내려받기' : '열기'}</span></a>${open}`;
   };
   try { return md(t.reply); } finally { MD_FILES = null; }
 }
@@ -6909,6 +6939,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest && e.target.closest('[data-ch]'); if (!b) return;
   const act = b.dataset.ch;
   if (act === 'attach') return $('#chat-files').click();
+  if (act === 'open-file') { b.disabled = true; capi(`/${encodeURIComponent(CH.room)}/attachments/${encodeURIComponent(b.dataset.id)}/open`, {}).then(() => toast('브라우저에서 열었어요')).catch(err => toast(err.message || '열지 못했어요')).finally(() => { b.disabled = false; }); return; }
   if (act === 'detach') { const draft = chMediaDraft(); draft.splice(Number(b.dataset.index), 1); LS.set(chMediaKey(), draft.filter(a => !a.loading)); chMediaPaint(); return; }
   if (act === 'open') return chOpen();
   if (act === 'close') return chClose();

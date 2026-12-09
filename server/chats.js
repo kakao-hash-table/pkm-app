@@ -46,6 +46,7 @@ export function createChats({ DATA, readConf, findCard, findProject = async () =
   const media = createChatMedia(path.join(DIR, 'media'));
   async function upload(p, id, req, name){ await need(p); roomOf(p, id); return media.upload(p, id, req, name); }
   function attachment(p, id, aid, req, res){ roomOf(p, id); return media.serve(p, id, aid, req, res); }
+  async function openFile(p, id, aid){ roomOf(p, id); return media.open(p, id, aid); }
   /* ---------- pkm-ai-server ---------- */
   async function ai(conn, pathname, opt = {}){
     let r;
@@ -647,5 +648,5 @@ export function createChats({ DATA, readConf, findCard, findProject = async () =
   }
 
   const forget = () => { loc = { key: '', at: 0, v: null }; apMemo = { at: 0, list: null }; };   // AI 연결·승인을 바꾼 뒤 바로 다시 확인
-  return { status, room, open, remove, reset, send, handoff, cancel, cancelTurn, runNow, answer, setCwd, setMemo, markRead, dirs, start, locality, forget, upload, attachment, browser };
+  return { status, room, open, remove, reset, send, handoff, cancel, cancelTurn, runNow, answer, setCwd, setMemo, markRead, dirs, start, locality, forget, upload, attachment, openFile, browser };
 }

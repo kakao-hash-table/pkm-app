@@ -442,6 +442,7 @@ async function api(req, res, url){
       if (!rid && req.method === 'GET'){ push.mark(url.searchParams.get('dev'), true); return send(res, 200, await chats.status(p)); }
       if (rid === '_dirs' && req.method === 'GET') return send(res, 200, await chats.dirs(p, url.searchParams.get('path')));
       if (rid && act === 'attachments' && parts[5] && req.method === 'GET') return chats.attachment(p, rid, parts[5], req, res);
+      if (rid && act === 'attachments' && parts[5] && parts[6] === 'open' && req.method === 'POST') return send(res, 200, await chats.openFile(p, rid, parts[5]));
       if (rid && act === 'attachments' && !parts[5] && req.method === 'POST') return send(res, 201, await chats.upload(p, rid, req, url.searchParams.get('name')));
       if (!rid && req.method === 'POST'){ const b = await body(req); return send(res, 200, await chats.open(p, { card:b.card ? String(b.card) : null, project:b.project ? String(b.project) : null, plugin:b.plugin ? String(b.plugin) : null, cwd:b.cwd ? String(b.cwd) : null })); }
       if (rid && !act && req.method === 'GET') return send(res, 200, chats.room(p, rid));

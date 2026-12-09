@@ -14,7 +14,12 @@ const hash = s => crypto.createHash('sha256').update(s).digest('hex').slice(0, 3
 const scale = 'scale=1568:1568:force_original_aspect_ratio=decrease';
 // AI가 답에 넣은 이 컴퓨터의 파일 — 화면에서 바로 보이는 종류만 그림·영상으로, 나머지는 내려받는 파일로 다룬다
 const SHOWN = { png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', webp:'image/webp', gif:'image/gif', svg:'image/svg+xml', mp4:'video/mp4', webm:'video/webm', mov:'video/quicktime' };
-export function createChatMedia(root){
+// 브라우저로 바로 열어 주는 종류 — 운영체제 기본 앱으로 여는 것이라, 실행될 수 있는 종류(.app·.command·.sh 등)는 절대 넣지 않는다
+const OPENS = new Set(['html', 'htm']);
+const opens = name => OPENS.has(path.extname(String(name || '')).slice(1).toLowerCase());
+const openWith = file => process.platform === 'darwin' ? exec('open', [file])
+  : process.platform === 'win32' ? exec('rundll32', ['url.dll,FileProtocolHandler', file]) : exec('xdg-open', [file]);
+export function createChatMedia(root, { opener = openWith } = {}){
   let processing = 0;
   const dir = (p, room) => path.join(root, hash(p), hash(room));
   const folder = (p, room, id) => {
@@ -25,7 +30,7 @@ export function createChatMedia(root){
     try { return JSON.parse(fs.readFileSync(path.join(folder(p, room, id), 'meta.json'), 'utf8')); }
     catch (e) { if (e.status) throw e; throw fail(404, '첨부파일이 없어요. 다시 첨부해 주세요'); }
   }
-  const view = m => ({ id:m.id, name:m.name, mime:m.mime, size:m.size, kind:m.kind, duration:m.duration, frames:m.images.length });
+  const view = m => ({ id:m.id, name:m.name, mime:m.mime, size:m.size, kind:m.kind, duration:m.duration, frames:m.images.length, ...(m.from === 'ai' && opens(m.name) ? { open:true } : {}) });
   async function upload(p, room, req, name){
     const mime = String(req.headers['content-type'] || '').split(';')[0].toLowerCase();
     if (!TYPES.has(mime)) throw fail(400, '사진(PNG·JPG·WebP·GIF·HEIC)이나 영상(MP4·MOV·WebM)을 골라 주세요');
@@ -84,10 +89,24 @@ export function createChatMedia(root){
     try {
       fs.mkdirSync(base, { recursive:true, mode:0o700 });
       fs.copyFileSync(file, path.join(base, 'original')); fs.chmodSync(path.join(base, 'original'), 0o600);
-      const m = { id, name:path.basename(file).replace(/[\x00-\x1f]/g, '').slice(0, 200), mime, kind, size:st.size, duration:null, images:[], from:'ai' };
+      const m = { id, name:path.basename(file).replace(/[\x00-\x1f]/g, '').slice(0, 200), mime, kind, size:st.size, duration:null, images:[], from:'ai', src:file };
       fs.writeFileSync(path.join(base, 'meta.json'), JSON.stringify(m), { mode:0o600 });
       return view(m);
     } catch { fs.rmSync(base, { recursive:true, force:true }); return null; }
+  }
+  // AI 답의 HTML을 이 컴퓨터의 브라우저로 연다 — 사용자가 채팅에서 누를 때만. 원래 자리의 파일이 그대로 있으면 그것을(옆의 그림·스크립트까지 살도록),
+  // 없으면 방 보관함의 사본을 연다. 경로는 화면에서 받지 않고 보관해 둔 것만 쓴다
+  async function open(p, room, id){
+    const m = read(p, room, id);
+    if (m.from !== 'ai' || !opens(m.name)) throw fail(400, '브라우저로 열 수 있는 파일이 아니에요');
+    let file = m.src;
+    try { if (!file || !opens(file) || fs.realpathSync(file) !== file || !fs.statSync(file).isFile()) file = null; } catch { file = null; }
+    if (!file){
+      file = path.join(folder(p, room, id), 'open' + path.extname(m.name).toLowerCase());
+      fs.copyFileSync(path.join(folder(p, room, id), 'original'), file); fs.chmodSync(file, 0o600);
+    }
+    try { await opener(file); } catch { throw fail(500, '브라우저를 열지 못했어요. 파일을 내려받아 열어 주세요'); }
+    return { ok:true };
   }
   function serve(p, room, id, req, res){
     const m = read(p, room, id), ai = m.from === 'ai', file = path.join(folder(p, room, id), req.url.includes('preview=1') && !ai ? '0.jpg' : 'original');
@@ -108,5 +127,5 @@ export function createChatMedia(root){
     const stream = fs.createReadStream(file, { start, end });
     stream.on('error', () => res.destroy()); res.on('close', () => stream.destroy()); stream.pipe(res);
   }
-  return { upload, attach, resolve, serve };
+  return { upload, attach, resolve, serve, open };
 }
