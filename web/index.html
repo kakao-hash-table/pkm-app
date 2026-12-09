@@ -4626,7 +4626,9 @@ async function plStart(id, a, label){
     Object.assign(t, { optimistic:true, leaving:plCalm() ? 0 : Date.now(), hidden:plCalm() });
     if (!t.hidden){ plFold(key); setTimeout(() => { if (PL.track[key] === t && t.optimistic){ t.hidden = true; render(); } }, PL_LEAVE_MS); }
     if (plUndoable(f, workflow)) toast(`${workflow} · ${label.length > 16 ? label.slice(0, 15) + '…' : label}`, { label:'되돌리기', fn:() => plUndo(key, f) }, 'pl-undo');
-    render(); const next = $('.pl-ccard:not(.pl-leave) .pl-ctitle'); if (next) focusEl(next);
+    render();   // 누른 카드의 다음 카드로(없으면 앞 카드) — 화면 맨 위 카드로 옮기면 스크롤이 위로 튀어 이어 보기 어렵다
+    const row = document.querySelector(`li[data-pl-row="${CSS.escape(key)}"]`), sib = d => { for (let el = row && row[d]; el; el = el[d]) if (!el.classList.contains('pl-leave')) return el; return null; };
+    const next = (sib('nextElementSibling') || sib('previousElementSibling'))?.querySelector('.pl-ctitle'); if (next) focusEl(next, { preventScroll:true });
   } else { render(); focusEl($(`#plt-${t.n}`)); }   // 누른 버튼은 잠기므로 그 자리의 상태 줄로
   try {
     const r = await papi(`/plugins/${id}/act`, { ...a, undo:undefined });
