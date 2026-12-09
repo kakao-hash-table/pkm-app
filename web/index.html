@@ -1824,6 +1824,7 @@ async function saveNow(){
   try {
     const r = await STORE.save(n, ch);
     LAST[n] = next; if (r && r.version) VER[n] = r.version; setSave('ok');
+    plCardsWatch(n);   // 카드 상태가 바뀌었으면 목록의 on_card(예: 지라 상태 맞추기)를 건다 — 파일이 디스크에 쓰인 뒤
   } catch (e) {
     setSave('error', e.message);
     toast(`저장하지 못했어요 — ${e.message}`, { label:'다시 시도', fn:saveNow });
@@ -1848,6 +1849,7 @@ function adopt(n, files, version){
   // id가 없거나 다른 카드와 겹쳐 새 id를 받은 단기 — 마지막 저장본에서 빼서 다음 저장 때 파일에 적게 한다
   for (const id of P.reid || []){ const p = norm.index[id]; if (p) delete LAST[n][p]; }
   if ((P.reid || []).length) setTimeout(scheduleSave, 0);
+  plCardsWatch(n);   // 처음 읽을 때는 기준만 잡고, 밖(Obsidian·다른 기기)에서 카드 상태가 바뀌어 다시 읽으면 on_card를 건다
 }
 async function loadProfile(n){
   const r = await STORE.load(n);
@@ -2250,6 +2252,8 @@ function waitText(t){
   const d = t.waitSince ? dayDiff(TODAY, t.waitSince) : 0;
   return `<span class="wait">${t.waitOn ? esc(t.waitOn) + ' · ' : ''}${d ? d + '일째 기다림' : '오늘부터 기다림'}</span>`;
 }
+/* 할 일이 있는 카드는 보드에서 몇 개 중 몇 개를 끝냈는지 보인다 */
+const todoCount = t => { const n = (t.todos || []).length; return n ? `<span class="num">할 일 ${t.todos.filter(x => x.d).length}/${n}</span>` : ''; };
 /* 우선순위: 1 높음 · 0 보통 · -1 낮음. 보드의 칸 안에서 높은 것이 위, 같으면 마감이 가까운 것이 위 */
 const P_NAME = { 1:'높음', 0:'보통', '-1':'낮음' };
 const prioOf = t => Math.max(-1, Math.min(1, Number(t.priority) || 0));
@@ -4079,7 +4083,7 @@ function vAction(board){
       const shown = s === '완료' ? arr.slice(0, 3) : arr, rest = s === '완료' ? arr.slice(3) : [];
       const card = (t, inGroup) => { const w = whoOf(t), full = inGroup ? shortTitle(t) : t.title, q = qlOf(full), name = q && q.rest ? q.rest : full;
         return `<li class="tcard${w.aiOnly ? ' t-ai' : ''}" data-id="${t.id}">${q && q.rest ? `<div class="t-key">${qlA(q)}</div>` : ''}<div class="t-head"><a href="#/action/short/${t.id}" ${name !== t.title ? `aria-label="${esc(t.title)}"` : ''}>${esc(name)}</a>${q && !q.rest ? qlA(q) : ''}${t.status === '완료' ? `<button class="btn btn-text btn-sm" type="button" data-act="task-archive" data-id="${t.id}" aria-label="${esc(t.title)} 보관하기">보관</button>` : ''}${moreBtn(t)}</div>
-          <div class="meta">${w.aiOnly ? '<span class="kind k-ai">AI가 진행</span>' : w.me ? `<span class="kind">내 할 일 ${w.me}</span>` : ''}${t.status !== '완료' ? prioBadge(t) : ''}${waitText(t)}${dueText(t.due, t.status)}${t.area && !inGroup ? `<span>${esc(t.area)}</span>` : ''}${t.status !== '완료' ? prioBtns(t) : ''}</div>
+          <div class="meta">${w.aiOnly ? '<span class="kind k-ai">AI가 진행</span>' : w.me ? `<span class="kind">내 할 일 ${w.me}</span>` : ''}${t.status !== '완료' ? prioBadge(t) : ''}${todoCount(t)}${waitText(t)}${dueText(t.due, t.status)}${t.area && !inGroup ? `<span>${esc(t.area)}</span>` : ''}${t.status !== '완료' ? prioBtns(t) : ''}</div>
           ${chCardActs(t)}</li>`; };
       const cards = list => groupCards(list, s).map(g => g.pid ? tgroup(g, s, card) : card(g.t)).join('');
       return `<section class="col col-${s} ${S.shortTab === s ? 'on' : ''}" data-status="${s}" aria-labelledby="col-${s}"><h2 id="col-${s}">${statusBadge(s)}<span class="num">${arr.length}</span></h2>
@@ -4159,7 +4163,7 @@ function vTaskArchive(){
 function vTask(id){
   const D = db(); const t = find('tasks', id); if (!t) return vNotFound();
   const m = t.from && find('meetings', t.from);
-  const todos = t.todos.length ? `<ul class="list">${t.todos.map((x, i) => `<li style="padding:0 16px"><label class="check"><input type="checkbox" id="td-${t.id}-${i}" data-change="todo-toggle" data-id="${t.id}" data-i="${i}" ${x.d ? 'checked' : ''}><span>${esc(x.t)}</span></label></li>`).join('')}</ul>` : noneText;
+  const todos = t.todos.length ? `<ul class="list">${t.todos.map((x, i) => `<li style="padding:0 8px 0 16px;display:flex;align-items:center;gap:8px"><label class="check" style="flex:1;min-width:0"><input type="checkbox" id="td-${t.id}-${i}" data-change="todo-toggle" data-id="${t.id}" data-i="${i}" ${x.d ? 'checked' : ''}><span style="min-width:0;overflow-wrap:anywhere">${inline(x.t)}</span></label><button class="btn btn-text btn-sm" type="button" id="tdel-${t.id}-${i}" data-act="todo-del" data-id="${t.id}" data-i="${i}" aria-label="${esc(x.t.replace(/\[([^\]]+)\]\(https?:[^)\s]+\)/g, '$1'))} 지우기">지우기</button></li>`).join('')}</ul>` : noneText;
   return `<div class="page">
     <a class="back" href="#/action/short"><span aria-hidden="true">‹</span> 단기보드</a>
     ${conflictBanner()}
@@ -4761,6 +4765,64 @@ document.addEventListener('keydown', e => {
 // 이 항목에 둘 워크플로우 버튼 — 항목이 starts를 내면 목록의 start 중 그것만(예: 이미 산 코인에는 [지금 사기]를 두지 않는다)
 const plStartsOf = (f, it) => Array.isArray(it && it.starts) ? f.starts.filter(w => it.starts.includes(w)) : f.starts;
 const plTone = it => ['up', 'down'].includes(it && it.tone) ? `pl-tone-${it.tone}` : '';
+/* 목록의 cards: <키> — 항목이 낸 그 값(id 또는 vars의 키, 예: 티켓 키)으로 단기 카드를 찾아 잇는다(PKMPlugin.cardFor).
+   카드 상태는 지금 데이터에서 읽어서, 목록을 다시 가져오지 않아도 카드를 고치면 바로 맞다 */
+const plCardFor = (f, it) => f.cards ? PKMPlugin.cardFor(db().tasks, { key:f.cards === 'id' ? it.id : (it.vars || {})[f.cards], title:it.title, at:it.at }) : null;
+// '시작 전' 항목을 셋으로: 카드 없는 것(fresh) · 카드로 하는 중(carded) · 카드에서 끝낸 것(finished). cards가 없는 목록은 모두 fresh
+function plCardSplit(f, todo){
+  const of = new Map(todo.map(it => [it.id, plCardFor(f, it)]));
+  return { of, fresh:todo.filter(it => !of.get(it.id)), carded:todo.filter(it => of.get(it.id) && !of.get(it.id).done), finished:todo.filter(it => of.get(it.id) && of.get(it.id).done) };
+}
+// 이어진 카드 한 줄: 카드로 가는 링크, (상위 카드의 할 일 줄로 이어졌으면) 그 줄의 체크, 카드 상태
+function plCardLine(c){
+  const t = c.task, name = t.title.length > 40 ? `${t.title.slice(0, 39)}…` : t.title;
+  return `<span class="meta pl-cardline"><a href="#/action/short/${esc(t.id)}" aria-label="${esc(t.title)} 카드 열기">${c.todo ? `카드: ${esc(name)}` : '카드 보기'}</a>${c.todo ? `<span>${c.todo.d ? '✓ 할 일 끝' : '할 일 남음'}</span>` : ''}${statusBadge(t.status)}${waitText(t)}${t.archived ? '<span>보관함</span>' : ''}</span>`;
+}
+/* 목록의 on_card: <워크플로우> — 단기 카드의 상태(기다림이면 기다리는 이유도)가 바뀌면, 그 목록을 새로 가져오고
+   그 카드에 이어진 항목(vars.card가 카드 id)이 목록에 있으면 그 워크플로우를 시작한다(예: 카드 상태에 지라 상태 맞추기).
+   토스트의 [되돌리기]로 바로 물릴 수 있으니 마지막으로 바뀐 뒤 10초를 기다리고, 그 사이 처음 상태로 돌아왔으면 하지 않는다.
+   이 컴퓨터가 플러그인을 돌릴 때만 한다. 새로 생긴 카드와 화면을 처음 열 때 읽은 상태는 '바뀐 것'으로 치지 않는다 */
+const PLC = { seen:{}, from:{}, timers:{}, wait:10000 };
+const plCardSig = t => `${t.status}|${t.status === '기다림' ? t.waitOn || '' : ''}`;
+function plCardsWatch(n){   // 저장이 끝났을 때와 밖에서 바뀐 내용을 불러왔을 때 부른다(파일이 이미 디스크에 있을 때)
+  const D = PROFILES[n]; if (!D || !Array.isArray(D.tasks)) return;
+  const was = PLC.seen[n], now = Object.fromEntries(D.tasks.map(t => [t.id, plCardSig(t)]));
+  PLC.seen[n] = now;
+  if (!was) return;   // 처음 본 프로필 — 기준만 잡는다
+  for (const [id, sig] of Object.entries(now)){
+    if (was[id] == null || was[id] === sig) continue;
+    const k = `${n}|${id}`;
+    if (!(k in PLC.from)) PLC.from[k] = was[id];
+    clearTimeout(PLC.timers[k]);
+    PLC.timers[k] = setTimeout(() => { const from = PLC.from[k]; delete PLC.timers[k]; delete PLC.from[k]; if ((PLC.seen[n] || {})[id] !== from) plCardChanged(n, id); }, PLC.wait);
+  }
+}
+async function plCardChanged(n, cardId){
+  if (S.profile !== n || !plOK()) return;
+  const settle = async () => { for (let i = 0; i < 50 && PL.loading; i++) await new Promise(r => setTimeout(r, 100)); await plLoad(true); };
+  const feedOf = (id, name) => (((PL.st.plugins[id] || {}).state || {}).feeds || {})[name] || {};
+  try {
+    if (!PL.st || PL.p !== n) await settle();
+    if (!PL.st || !plIsRunner()) return;   // 다른 컴퓨터가 돌리면 그 컴퓨터에 열린 화면이 한다
+    for (const [id, x] of Object.entries(PL.st.plugins)) for (const f of x.feeds || []){
+      const wf = String(f.on_card || '').trim();
+      if (!wf || !(f.starts || []).includes(wf)) continue;
+      await papi(`/plugins/${id}/act`, { type:'refresh', feed:f.name });
+      await settle();
+      const hit = (feedOf(id, f.name).items || []).find(i => i.vars && i.vars.card === cardId);
+      if (!hit) continue;   // 맞출 것이 없다(이미 맞거나, 이어진 항목이 없는 카드)
+      await papi(`/plugins/${id}/act`, { type:'start', feed:f.name, item:hit.id, workflow:wf });
+      for (let i = 0; i < 14; i++){   // 결과 한 줄을 알림으로 — 보드에서 바꿨을 때도 맞춰졌는지 알 수 있게
+        await new Promise(r => setTimeout(r, 1500)); await settle();
+        const r = (((PL.st.plugins[id] || {}).state || {}).runs || []).find(z => z.feed === f.name && z.item.id === hit.id && z.workflow === wf);
+        if (!r || !['done', 'stopped'].includes(r.status)) continue;
+        const vd = plVerdictOf(r), s = plStepNow(r);
+        toast(r.status === 'done' ? (vd && vd.v.title) || `${hit.id} · ${wf} 끝` : `${hit.id} · ${wf}에서 멈췄어요 — ${String((s && s.error) || '').split('\n')[0]}`);
+        break;
+      }
+    }
+  } catch (e) { /* 이미 진행 중(409)이거나 서버에 닿지 않을 때 — 어긋난 것은 목록에 남아 있어 직접 맞출 수 있다 */ }
+}
 function plItemRow(it, hide){
   const ex = it.detail && it.detail.length ? it.detail[it.detail.length - 1] : null;
   const excerpt = ex ? `${ex.who ? `${ex.who}${ex.kind ? ` · ${ex.kind}` : ''}: ` : ''}${ex.text || (ex.kind ? '' : '')}` : '';
@@ -5200,13 +5262,17 @@ function vPlugins(id){
     const ended = runs.filter(r => ['done', 'canceled'].includes(r.status) && Date.now() - Date.parse(r.updated) < 14 * 86400000);
     const todo = items.filter(it => !active.has(it.id) && !runs.some(r => r.item.id === it.id && r.status === 'done'));
     const err = fs_.ok === false ? plFeedError(id, fs_) : '';
-    const startRow = it => `<li><div class="row pl-start-row"><span class="body"><a class="title" href="${esc(plUrl(it.url))}" target="_blank" rel="noopener">${esc((it.vars && it.vars.key) || '')} ${esc(it.title)} <span aria-hidden="true">↗</span><span class="sr-only">새 창</span></a>
-      <span class="meta">${(it.meta || []).slice(1, 4).map(mm => `<span>${esc(mm)}</span>`).join('')}${PL.sent[`item:${it.id}`] ? plBadge('보냄', 'wait') : ''}</span></span>
-      <button class="btn btn-tonal btn-sm" type="button" data-pl="start" data-id="${id}" data-feed="${esc(f.name)}" data-item="${esc(it.id)}" aria-label="${esc((it.vars && it.vars.key) || it.title)} 시작하기" ${PL.sent[`item:${it.id}`] ? 'disabled' : ''}>시작하기</button></div></li>`;
+    // cards: <키> — 단기 카드가 이미 있는 항목은 '시작 전'에서 빼고 카드 상태와 함께 따로 보인다. 카드에서 끝낸 것은 접어 두고 시작 버튼을 두지 않는다
+    const split = plCardSplit(f, todo);
+    const startRow = it => { const c = split.of.get(it.id); return `<li><div class="row pl-start-row"><span class="body"><a class="title" href="${esc(plUrl(it.url))}" target="_blank" rel="noopener">${esc((it.vars && it.vars.key) || '')} ${esc(it.title)} <span aria-hidden="true">↗</span><span class="sr-only">새 창</span></a>
+      <span class="meta">${(it.meta || []).slice(1, 4).map(mm => `<span>${esc(mm)}</span>`).join('')}${PL.sent[`item:${it.id}`] ? plBadge('보냄', 'wait') : ''}</span>${c ? plCardLine(c) : ''}</span>
+      ${c && c.done ? '' : `<button class="btn ${c ? 'btn-text' : 'btn-tonal'} btn-sm" type="button" data-pl="start" data-id="${id}" data-feed="${esc(f.name)}" data-item="${esc(it.id)}"${c ? ` data-confirm="단기 보드에 이미 카드가 있는 항목이에요. 그래도 시작하면 저장소와 설명을 확인하고 작업 폴더를 만든 뒤, 지라를 '진행 중'으로 바꿔요."` : ''} aria-label="${esc((it.vars && it.vars.key) || it.title)} 시작하기" ${PL.sent[`item:${it.id}`] ? 'disabled' : ''}>시작하기</button>`}</div></li>`; };
     return `${err}
       ${mineR.length ? section(`내 차례 <span class="count">${mineR.length}</span>`, plList(mineR.map(r => plRunRow(id, x, r)))) : ''}
       ${going.length ? section(`진행 중 <span class="count">${going.length}</span>`, plList(going.map(r => plRunRow(id, x, r)))) : ''}
-      ${section(`시작 전${todo.length ? ` <span class="count">${todo.length}</span>` : ''}`, todo.length ? `<p class="faint" style="margin:-4px 0 12px">시작하면 먼저 저장소와 설명을 확인하고 작업 폴더를 만든 뒤, 지라를 '진행 중'으로 바꿔요.</p>${plList(todo.map(startRow))}` : fs_.at ? `<p class="faint">${esc(f.empty || '비어 있어요')}${plAuto(x) ? '' : ' 새로 할당되면 여기에 보여요.'}</p>` : '')}
+      ${section(`시작 전${split.fresh.length ? ` <span class="count">${split.fresh.length}</span>` : ''}`, split.fresh.length ? `<p class="faint" style="margin:-4px 0 12px">시작하면 먼저 저장소와 설명을 확인하고 작업 폴더를 만든 뒤, 지라를 '진행 중'으로 바꿔요.</p>${plList(split.fresh.map(startRow))}` : fs_.at ? `<p class="faint">${esc(todo.length ? '카드가 없는 새 항목은 없어요.' : f.empty || '비어 있어요')}${plAuto(x) ? '' : ' 새로 할당되면 여기에 보여요.'}</p>` : '')}
+      ${split.carded.length ? section(`카드로 하는 중 <span class="count">${split.carded.length}</span>`, `<p class="faint" style="margin:-4px 0 12px">단기 보드에 이미 카드가 있는 것이에요. 상태는 카드에서 가져와요.</p>${plList(split.carded.map(startRow))}`) : ''}
+      ${split.finished.length ? `<details class="more" data-key="pl-carddone-${id}"><summary>카드에서 끝낸 것 ${split.finished.length}</summary>${plList(split.finished.map(startRow))}</details>` : ''}
       ${ended.length ? `<details class="more" data-key="pl-ended-${id}"><summary>끝난 작업 ${ended.length}</summary>${plList(ended.map(r => plRunRow(id, x, r)))}</details>` : ''}`;
   }).join('');
   return `<div class="page">
@@ -5891,7 +5957,10 @@ document.addEventListener('click', async e => {
         break;
       }
       if (inRow){ plStart(id, a, ttl); break; }   // 여러 워크플로우 목록·다시 하기 — 누른 자리에서 진행을 보인다
-      plAct(id, a, b.dataset.wf ? `${ttl} · ${b.dataset.wf} 시작했어요` : `${ttl}을 시작했어요`); break;
+      const go_ = () => plAct(id, a, b.dataset.wf ? `${ttl} · ${b.dataset.wf} 시작했어요` : `${ttl}을 시작했어요`);
+      // 이미 카드로 하고 있는 항목(목록의 cards)은 잘못 눌러 작업이 따로 돌지 않게 한 번 묻는다
+      if (b.dataset.confirm) plAsk({ title:`${ttl} — 시작할까요?`, body:`<p>${esc(b.dataset.confirm)}</p>`, ok:'시작하기' }, go_); else go_();
+      break;
     }
     case 'choose': {   // 목록 줄의 선택지 버튼 — 고른 자리에 '하는 중'을 두고 보낸다. 선택지에 confirm 말이 있으면 한 번 더 묻는다
       const send = () => { if (b.dataset.find) (PL.fq[run] ||= {})[b.dataset.value] = Date.now(); else { PL.picked[run] = b.dataset.label; if (b.dataset.sig) PL.pickedSig[run] = b.dataset.sig; } render(); plAct(id, { type:'answer', run, step, value:b.dataset.value }); };
@@ -7398,6 +7467,12 @@ document.addEventListener('click', e => {
     case 'task-move': moveTask(id, b.dataset.to); break;
     case 'task-prio': bumpPrio(id, +b.dataset.d); break;
     case 'copy-task-id': copyText(id, `ID ${id}를 복사했어요`); break;
+    case 'todo-del': {   // 할 일 한 줄 지우기 — 묻지 않고 지우고, 바로 되돌릴 수 있게
+      const t = find('tasks', id), i = +b.dataset.i; if (!t || !t.todos[i]) break;
+      const [x] = t.todos.splice(i, 1); render();
+      focusEl($(`#tdel-${id}-${Math.min(i, t.todos.length - 1)}`) || $('#ttodo-' + id));
+      toast('할 일을 지웠어요', { label:'되돌리기', fn:() => { const c = find('tasks', id); if (!c) return; c.todos.splice(Math.min(i, c.todos.length), 0, x); render(); } }, 'todo-del');
+      break; }
     case 'task-archive': { const t = find('tasks', id); if (!t) break; const nx = b.closest('li') && (b.closest('li').nextElementSibling || b.closest('li').previousElementSibling); t.archived = TODAY; render(); focusEl(nx && $(`[data-id="${nx.dataset.id}"] a`) || $('#col-완료'));
       // 연달아 보관하면 토스트 하나로 모으고, 되돌리기는 모은 것을 한꺼번에
       if (Date.now() - ARCH.at > 7000) ARCH.ids = []; ARCH.ids.push(t.id); ARCH.at = Date.now(); const ids = ARCH.ids.slice();

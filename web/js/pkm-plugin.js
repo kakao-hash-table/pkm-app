@@ -306,6 +306,8 @@
         if (d.controls && d.controls !== 'project') err(`${where}: controls는 project만 써요`);
         if (d.controls && d.view !== 'inline') err(`${where}: controls는 view: inline과 함께 써요`);
         if (d.inputs && startsOf(d.inputs).some(k => !KEY_RE.test(k))) err(`${where}: inputs는 변수 이름을 쉼표로 나눠요`);
+        if (d.cards != null && (!KEY_RE.test(d.cards) || !d.start)) err(`${where}: cards는 id 또는 항목 vars의 키 이름 하나, start가 있는 목록에 써요`);   // 항목의 그 값으로 단기 카드를 찾아 잇는다
+        if (d.on_card != null && !starts.includes(String(d.on_card).trim())) err(`${where}: on_card는 start에 적은 워크플로우 이름 하나예요`);   // 카드 상태가 바뀌면 그 카드에 이어진 항목(vars.card)에 시작할 워크플로우
         if (d.more && (d.more !== 'error' || d.view !== 'inline')) err(`${where}: more는 error만, view: inline과 함께 써요`);
         if (d.refresh && (d.refresh !== 'after' || !d.start)) err(`${where}: refresh는 after만, start가 있는 목록에 써요`);
         if (d.dismiss && d.dismiss !== 'yes') err(`${where}: dismiss는 yes만 써요`);
@@ -495,7 +497,37 @@
     return { phase: 'done', tone: 'ok', text: '끝났어요' };
   }
 
-  const api = { SPEC, DIR, MODES, LIMITS, validate, runOf, runFeedback, parseWorkflows, parseFeeds, parseSearches, parseEditors, parseChats, parseLinks, parseRanges, parseTables, checkHoldemStrategy, parseHands, RANKS, HAND_COMBOS, parseLinkRules, parseChoices, parseLintRules, normChart, chartGeom, startsOf, sortsOf, ignored, DOC_EXT, SCRIPT_EXT, IMG_EXT };
+  /* 목록 항목에 이어진 단기 카드 찾기(피드의 cards: <키>). tasks는 단기 카드들({ id, title, status, archived, created, todos:[{t,d}] }),
+     key는 항목이 낸 값(예: 티켓 키 MPEN-1543), title은 항목 제목, at은 항목이 생긴 때(ISO).
+     ① 카드 제목이 key로 시작한다 → 그 카드
+     ② 카드 제목이 항목 제목과 같다(괄호·공백·기호는 빼고 견준다) → 그 카드. 제목만 같은 옛 카드(되풀이되는 일)가 붙지 않게, 항목보다 30일 넘게 먼저 만든 카드는 뺀다
+     ③ key가 카드의 할 일 줄에 들어 있다 → 그 카드와 그 줄(상위 카드의 체크 목록으로 하위 티켓을 다루는 경우)
+     보관하지 않은 카드가 먼저다. 돌려주는 것: { task, todo(③일 때 그 줄, 아니면 null), done(카드가 완료거나 그 줄을 체크함) } 또는 null */
+  function cardFor(tasks, { key, title, at } = {}){
+    const list = (Array.isArray(tasks) ? tasks : []).filter(t => t && t.id && typeof t.title === 'string');
+    const k = String(key == null ? '' : key).trim(), has = k.length >= 3;   // 너무 짧은 값은 아무 글자에나 맞는다
+    if (!list.length) return null;
+    const ordered = [...list.filter(t => !t.archived), ...list.filter(t => t.archived)];
+    const lit = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const head = has ? new RegExp(`^["'\\s\\[(-]*${lit}(?![A-Za-z0-9_-])`) : null;            // ABC-12가 ABC-123에 맞지 않게 뒤를 끊는다
+    const word = has ? new RegExp(`(^|[^A-Za-z0-9_-])${lit}(?![A-Za-z0-9_-])`) : null;
+    const out = (task, todo = null) => ({ task, todo, done: todo ? !!todo.d : task.status === '완료' });
+    let hit = head && ordered.find(t => head.test(t.title));
+    if (hit) return out(hit);
+    const norm = s => String(s || '').toLowerCase().replace(/[^0-9a-z가-힣]+/g, ''), want = norm(title);
+    if (want.length >= 6){
+      const born = Date.parse(String(at || '').slice(0, 10)), near = t => { const c = Date.parse(String(t.created || '').slice(0, 10)); return Number.isNaN(born) || Number.isNaN(c) ? !t.archived : c >= born - 30 * 86400000; };
+      hit = ordered.find(t => norm(t.title) === want && near(t));
+      if (hit) return out(hit);
+    }
+    if (word) for (const t of ordered){
+      const todo = (Array.isArray(t.todos) ? t.todos : []).find(x => x && word.test(String(x.t || '')));
+      if (todo) return out(t, todo);
+    }
+    return null;
+  }
+
+  const api = { SPEC, DIR, MODES, LIMITS, validate, runOf, runFeedback, cardFor, parseWorkflows, parseFeeds, parseSearches, parseEditors, parseChats, parseLinks, parseRanges, parseTables, checkHoldemStrategy, parseHands, RANKS, HAND_COMBOS, parseLinkRules, parseChoices, parseLintRules, normChart, chartGeom, startsOf, sortsOf, ignored, DOC_EXT, SCRIPT_EXT, IMG_EXT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PKMPlugin = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -1,10 +1,18 @@
 #!/usr/bin/env node
-// 지라 — 내 티켓 가져오기(assigned)와 상태 바꾸기(transition). 결과는 JSON 한 줄.
+// 지라 — 내 티켓 가져오기(assigned), 상태 바꾸기(transition), 단기 카드 상태에 지라 상태 맞추기(cards·sync). 결과는 JSON 한 줄.
 //   node jira.mjs assigned --url=https://x.atlassian.net [--email=me@x.com] --jql="assignee = currentUser() …"
 //   node jira.mjs transition --url=… [--email=…] --key=ABC-1 --to="In Progress"
+//   node jira.mjs cards --url=… [--email=…] --jql=… [--map="진행 → In Progress\n…"] [--profile=<프로필 폴더>]      카드와 지라 상태가 어긋난 티켓 목록(읽기만)
+//   node jira.mjs sync  --url=… [--email=…] --key=ABC-1 [--card=<카드 id>] [--map=…] [--resolution=해결됨] [--profile=…]   그 카드 상태에 맞게 지라 상태를 바꾼다
 // 토큰은 환경 변수 JIRA_TOKEN. 이메일이 있으면 Jira Cloud(이메일+API 토큰), 없으면 Server·Data Center(PAT)로 부른다.
+// cards·sync가 잇는 카드: 제목이 티켓 키로 시작하는 단기 카드, 또는 제목이 내 티켓 제목과 같은 카드(화면의 PKMPlugin.cardFor ①②와 같은 규칙). 내가 담당인 티켓만 바꾼다.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 const [cmd, ...rest] = process.argv.slice(2);
-const opt = Object.fromEntries(rest.filter(a => a.startsWith('--')).map(a => { const i = a.indexOf('='); return i < 0 ? [a.slice(2), ''] : [a.slice(2, i), a.slice(i + 1)]; }));
+const argval = v => { const t = String(v ?? ''); return t.startsWith('@file:') ? fs.readFileSync(t.slice(6), 'utf8') : t; };   // 긴 값은 실행기가 파일로 넘긴다
+const opt = Object.fromEntries(rest.filter(a => a.startsWith('--')).map(a => { const i = a.indexOf('='); return i < 0 ? [a.slice(2), ''] : [a.slice(2, i), argval(a.slice(i + 1))]; }));
 const done = (obj, code = 0) => { process.stdout.write(JSON.stringify(obj) + '\n'); process.exit(code); };
 const failWith = msg => done({ error: msg }, 1);
 
@@ -17,18 +25,18 @@ if (CLOUD && !opt.email) failWith('Jira Cloud는 로그인 이메일이 필요�
 const auth = opt.email ? `Basic ${Buffer.from(`${opt.email}:${TOKEN}`).toString('base64')}` : `Bearer ${TOKEN}`;
 
 async function jira(p, init = {}){
+  const { soft, ...req } = init;   // soft: 없는 티켓(404)은 멈추지 않고 null
   let r;
-  try { r = await fetch(`${BASE}/rest/api/2${p}`, { ...init, headers: { authorization: auth, accept: 'application/json', 'content-type': 'application/json' }, signal: AbortSignal.timeout(20000) }); }
+  try { r = await fetch(`${BASE}/rest/api/2${p}`, { ...req, headers: { authorization: auth, accept: 'application/json', 'content-type': 'application/json' }, signal: AbortSignal.timeout(20000) }); }
   catch { failWith(`Jira(${new URL(BASE).host})에 닿지 않아요. 회사망·VPN 연결을 확인해 주세요`); }
-  if (r.status === 401 || r.status === 403) failWith('Jira 토큰이 맞지 않거나 만료됐어요(이메일도 확인해 주세요). 플러그인 설정에서 다시 넣어 주세요');
+  if (r.status === 401 || (r.status === 403 && !soft)) failWith('Jira 토큰이 맞지 않거나 만료됐어요(이메일도 확인해 주세요). 플러그인 설정에서 다시 넣어 주세요');
+  if (soft && [400, 403, 404].includes(r.status)) return null;
   if (!r.ok){ const t = await r.text(); failWith(`Jira 오류 ${r.status}: ${t.slice(0, 300)}`); }
   const t = await r.text();
   return t ? JSON.parse(t) : null;
 }
 
-if (cmd === 'assigned'){
-  const jql = opt.jql || 'assignee = currentUser() AND statusCategory != Done ORDER BY created DESC';
-  const fields = 'summary,status,issuetype,priority,created,updated,description,project';
+async function search(jql, fields){
   const issues = [];
   if (CLOUD){   // Cloud는 /search가 없어졌다 — /search/jql과 nextPageToken
     let token = '';
@@ -40,6 +48,12 @@ if (cmd === 'assigned'){
     const d = await jira(`/search?jql=${encodeURIComponent(jql)}&maxResults=100&fields=${fields}`);
     issues.push(...(d.issues || []));
   }
+  return issues;
+}
+const JQL = () => opt.jql || 'assignee = currentUser() AND statusCategory != Done ORDER BY created DESC';
+
+if (cmd === 'assigned'){
+  const issues = await search(JQL(), 'summary,status,issuetype,priority,created,updated,description,project');
   done({ items: issues.map(({ key, fields: f }) => ({
     id: key, title: f.summary || key, url: `${BASE}/browse/${key}`, at: f.created, version: f.updated,
     meta: [key, f.status && f.status.name, f.issuetype && f.issuetype.name, f.priority && f.priority.name].filter(Boolean),
@@ -66,4 +80,129 @@ if (cmd === 'transition'){
   done({ key, status: (hit.to && hit.to.name) || to, from: now, changed: true, summary: `${now} → ${(hit.to && hit.to.name) || to}` });
 }
 
-failWith('명령은 assigned 또는 transition이에요');
+/* ---------- 단기 카드 상태 → 지라 상태 ---------- */
+// 규칙: 한 줄에 "카드 상태[(기다리는 이유에 든 글자)] → 지라 상태". 위에서부터 처음 맞는 줄. 맞는 줄이 없는 카드(예: 배포를 기다리는 중)는 건드리지 않는다
+const DEFAULT_MAP = '대기 → Open\n진행 → In Progress\n기다림(PR) → Resolved\n완료 → Closed';
+const KO = { todo: '대기', doing: '진행', waiting: '기다림', done: '완료' };
+const low = v => String(v ?? '').trim().toLowerCase();
+function parseMap(text){
+  const lines = String(text || '').split('\n').map(l => l.trim()).filter(Boolean);
+  return (lines.length ? lines : DEFAULT_MAP.split('\n')).map(line => {
+    const m = line.match(/^(대기|진행|기다림|완료)\s*(?:\(([^)]*)\))?\s*(?:→|->|=>)\s*(\S.*)$/);
+    if (!m) failWith(`카드 상태 규칙을 읽지 못했어요: "${line.slice(0, 60)}". 예: 기다림(PR) → Resolved`);
+    return { status: m[1], has: low(m[2]), to: m[3].trim() };
+  });
+}
+const cardState = c => `${KO[c.status] || c.status}${c.status === 'waiting' && c.wait ? ` · ${c.wait}` : ''}`;
+const targetOf = (rules, c) => { const r = rules.find(r => r.status === (KO[c.status] || c.status) && (!r.has || (c.status === 'waiting' && low(c.wait).includes(r.has)))); return r ? r.to : null; };
+
+// 지라 상태 이름은 계정 언어로 번역돼 온다(미해결·진행 중·해결됨·종료). 이름이 안 맞으면 기본 워크플로의 상태 id(1 Open, 4 Reopened, 3 In Progress, 5 Resolved, 6 Closed)로 견준다
+const KNOWN = [
+  { name: 'open', ids: ['1', '4'], names: ['open', 'reopened', 'to do', '미해결', '다시 열림', '할 일'], via: ['reopened', 'reopen', 'reopen issue', 'open', 'to do'] },
+  { name: 'in progress', ids: ['3'], names: ['in progress', '진행 중'], via: ['in progress', 'start progress'] },
+  { name: 'resolved', ids: ['5'], names: ['resolved', '해결됨'], via: ['resolved', 'resolve', 'resolve issue'] },
+  { name: 'closed', ids: ['6'], names: ['closed', '종료', '닫힘'], via: ['closed', 'close', 'close issue'] },
+];
+const known = to => KNOWN.find(k => k.name === low(to) || k.names.includes(low(to)));
+function atTarget(status, to){
+  if (!status) return false;
+  if (low(status.name) === low(to)) return true;
+  const k = known(to); if (!k) return false;
+  // Open은 '아직 시작 전'이면 맞는 것으로 본다(미해결·다시 열림·그 밖의 시작 전 상태)
+  return k.ids.includes(String(status.id)) || k.names.includes(low(status.name)) || (k.name === 'open' && status.statusCategory && status.statusCategory.key === 'new');
+}
+function pickTransition(transitions, to){
+  const k = known(to), toOf = t => t.to || {};
+  return transitions.find(t => low(t.name) === low(to) || low(toOf(t).name) === low(to))
+    || (k && (transitions.find(t => k.ids.includes(String(toOf(t).id))) || transitions.find(t => k.via.includes(low(t.name)) || k.names.includes(low(toOf(t).name))))) || null;
+}
+
+// 단기 카드 읽기 — <프로필>/_설정.md의 folders.project(없으면 03_행동/단기보드) 아래 type: project
+const home = p => String(p || '').trim().replace(/^~(?=\/|$)/, os.homedir());
+const profileDir = () => opt.profile ? path.resolve(home(opt.profile)) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');   // <프로필>/_플러그인/jira-autopilot/scripts
+const fmOf = t => (String(t || '').match(/^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/) || [, ''])[1];
+const scalar = v => { v = String(v ?? '').trim(); if (/^".*"$/.test(v)) { try { return String(JSON.parse(v)); } catch { return v.slice(1, -1); } } return /^'.*'$/.test(v) ? v.slice(1, -1) : v.replace(/\s+#.*$/, '').trim(); };
+const KEY_HEAD = /^["'\s\[(-]*([A-Z][A-Z0-9_]+-\d+)(?![A-Za-z0-9_-])/;
+const norm = v => low(v).replace(/[^0-9a-z가-힣]+/g, '');
+function readCards(){
+  const profile = profileDir(), conf = path.join(profile, '_설정.md');
+  if (!fs.existsSync(conf)) failWith(`프로필 폴더를 찾지 못했어요: ${profile}`);
+  const m = fmOf(fs.readFileSync(conf, 'utf8')).match(/^ {2}project:\s*(.+)$/m), dir = path.join(profile, m ? scalar(m[1]) : '03_행동/단기보드');
+  let names = []; try { names = fs.readdirSync(dir).filter(n => n.endsWith('.md')); } catch {}
+  return names.map(n => {
+    let fm = ''; try { fm = fmOf(fs.readFileSync(path.join(dir, n), 'utf8')); } catch {}
+    const get = k => scalar((fm.match(new RegExp(`^${k}:(.*)$`, 'm')) || [, ''])[1]);
+    if (get('type') !== 'project') return null;
+    const title = get('title') || n.replace(/\.md$/, '');
+    return { id: get('id'), title, key: (title.match(KEY_HEAD) || [])[1] || '', status: get('status'), wait: get('waiting_on'), archived: !!get('archived'), created: get('created') };
+  }).filter(Boolean);
+}
+// 카드 제목이 티켓 제목과 같은가(기호·공백은 빼고). 티켓보다 30일 넘게 먼저 만든 카드는 되풀이되는 옛 일로 보고 뺀다
+function sameTitle(card, issue){
+  const want = norm(issue.fields.summary); if (want.length < 6 || norm(card.title) !== want) return false;
+  const born = Date.parse(String(issue.fields.created || '').slice(0, 10)), made = Date.parse(String(card.created || '').slice(0, 10));
+  return Number.isNaN(born) || Number.isNaN(made) ? !card.archived : made >= born - 30 * 86400000;
+}
+const FIELDS = 'summary,status,assignee,resolution,created';
+const isMine = (issue, me) => { const who = issue.fields.assignee; return !!(who && ((me.accountId && who.accountId === me.accountId) || (me.name && who.name === me.name) || (me.key && who.key === me.key))); };
+
+if (cmd === 'cards'){
+  const rules = parseMap(opt.map), cards = readCards().filter(c => !c.archived);
+  const me = await jira('/myself');
+  // 제목이 키로 시작하는 카드는 그 티켓을 하나씩 읽고(이미 끝난 티켓도 봐야 한다), 키가 없는 카드는 내 티켓 목록에서 제목이 같은 것을 찾는다
+  const keyed = cards.filter(c => c.key), loose = cards.filter(c => !c.key);
+  const byKey = new Map(await Promise.all([...new Set(keyed.map(c => c.key))].map(async k => [k, await jira(`/issue/${k}?fields=${FIELDS}`, { soft: true })])));
+  const pairs = keyed.map(c => [c, byKey.get(c.key)]).filter(([, issue]) => issue);
+  if (loose.length){
+    const taken = new Set(pairs.map(([, i]) => i.key));
+    for (const issue of await search(JQL(), FIELDS)){
+      if (taken.has(issue.key)) continue;
+      const c = loose.find(c => sameTitle(c, issue)); if (c){ pairs.push([c, issue]); taken.add(issue.key); }
+    }
+  }
+  const items = [];
+  for (const [c, issue] of pairs){
+    const to = targetOf(rules, c), st = issue.fields.status;
+    if (!to || !isMine(issue, me) || atTarget(st, to)) continue;
+    items.push({ id: issue.key, title: `${issue.key} ${issue.fields.summary || ''}`.trim(), url: `${BASE}/browse/${issue.key}`,
+      meta: [`카드 ${cardState(c)}`, `지라 ${st.name} → ${to}`], version: `${c.status}|${c.status === 'waiting' ? c.wait : ''}|${st.id}`,
+      vars: { key: issue.key, card: c.id, to } });
+  }
+  done({ items, note: `카드 ${cards.length}장 가운데 지라 티켓과 이어진 ${pairs.length}장을 봤어요` });
+}
+
+if (cmd === 'sync'){
+  const key = String(opt.key || '').trim();
+  if (!/^[A-Z][A-Z0-9_]+-\d+$/.test(key)) failWith(`티켓 키 형식이 맞지 않아요: ${key}`);
+  const rules = parseMap(opt.map), cards = readCards();
+  const [issue, me] = await Promise.all([jira(`/issue/${key}?fields=${FIELDS}`), jira('/myself')]);
+  // 카드는 지금 파일에서 다시 읽는다(목록을 가져온 뒤 또 바뀌었을 수 있다). 넘겨받은 카드 id가 먼저, 없으면 보관하지 않은 카드부터
+  const linked = c => c.key === key || (!c.key && sameTitle(c, issue));
+  const card = cards.find(c => opt.card && c.id === opt.card && linked(c)) || cards.filter(c => !c.archived).find(linked) || cards.find(linked);
+  const told = (summary, more = {}) => done({ key, ...more, summary, verdict: { title: summary } });
+  const refused = summary => done({ key, changed: false, summary, verdict: { tone: 'bad', title: summary } });
+  if (!card) refused(`${key}와 이어진 단기 카드를 찾지 못했어요. 카드 제목을 티켓 키로 시작하게 해 주세요`);
+  const to = targetOf(rules, card), st = issue.fields.status, now = st && st.name;
+  if (!to) told(`${key}: 카드가 ${cardState(card)}라서 맞출 지라 상태가 없어요`, { changed: false, status: now });
+  if (atTarget(st, to)) told(`${key}: 이미 ${now} 상태예요(카드 ${cardState(card)})`, { changed: false, status: now });
+  // 남의 티켓은 바꾸지 않는다 — 동료 눈에 보이는 변경이다
+  if (!isMine(issue, me)) refused(`${key}는 내 담당이 아니라서(지금 담당: ${(issue.fields.assignee && issue.fields.assignee.displayName) || '없음'}) 지라 상태를 바꾸지 않았어요`);
+  const { transitions } = await jira(`/issue/${key}/transitions?expand=transitions.fields`);
+  const hit = pickTransition(transitions || [], to);
+  if (!hit) failWith(`${key}를 "${to}"(으)로 바꿀 수 없어요. 지금 상태(${now})에서 갈 수 있는 것: ${(transitions || []).map(t => (t.to && t.to.name) || t.name).join(', ') || '없음'}`);
+  // Resolved·Closed처럼 해결 값을 받는 전환: 티켓에 이미 있는 값을 그대로, 없으면 설정한 값
+  const need = hit.fields && hit.fields.resolution;
+  let fields, resolved;
+  if (need){
+    const values = need.allowedValues || [], allowed = values.map(v => v.name), cur = issue.fields.resolution && issue.fields.resolution.name;
+    const pick = [cur, String(opt.resolution || '').trim() || '해결됨'].filter(Boolean).map(w => values.find(v => low(v.name) === low(w))).find(Boolean);
+    // 이름으로 보내면 Jira Cloud가 400("Resolution(name)을(를) 문자열 형식으로 지정하세요")으로 거절한다 — id로 보낸다. id를 안 주는 서버에만 이름으로
+    if (pick){ fields = { resolution: pick.id ? { id: String(pick.id) } : { name: pick.name } }; resolved = pick.name; }
+    else if (need.required) failWith(`${key}를 ${(hit.to && hit.to.name) || to}(으)로 바꾸려면 해결 값이 필요한데 "${String(opt.resolution || '').trim() || '해결됨'}"은(는) 고를 수 없어요. 고를 수 있는 값: ${allowed.join(', ')}. 플러그인 설정의 "끝낼 때 넣을 해결 값"을 고쳐 주세요`);
+  }
+  await jira(`/issue/${key}/transitions`, { method: 'POST', body: JSON.stringify({ transition: { id: hit.id }, ...(fields ? { fields } : {}) }) });
+  const after = (hit.to && hit.to.name) || to;
+  told(`${key}: ${now} → ${after} (카드 ${cardState(card)})`, { changed: true, from: now, status: after, ...(resolved ? { resolution: resolved } : {}) });
+}
+
+failWith('명령은 assigned, transition, cards, sync예요');
