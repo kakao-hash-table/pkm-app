@@ -1,7 +1,7 @@
 ## AI 리뷰
 - [변경] 바뀐 코드 가져오기 · script: scripts/reviews.mjs diff --api={github_api} --repo={repo} --number={number}
 - [판단] 큰 문제가 있는지 보기 · ai: prompts/리뷰.md
-- [결정] 승인하거나 리뷰 올리기 · script: scripts/reviews.mjs decide --api={github_api} --repo={repo} --number={number} --head={변경.head} --verdict={판단.verdict} --summary={판단.summary} --findings={판단.findings} --lines={변경._lines} --truncated={변경.truncated} --scope={변경.summary} --rules={review_rules} --model={판단._model} --bot={bot_name} --photos={photo_pictures}
+- [결정] 승인하거나 리뷰 올리기 · script: scripts/reviews.mjs decide --api={github_api} --repo={repo} --number={number} --head={변경.head} --verdict={판단.verdict} --summary={판단.summary} --findings={판단.findings} --lines={변경._lines} --truncated={변경.truncated} --scope={변경.summary} --rules={review_rules} --praise={판단.praise} --model={판단._model} --bot={bot_name} --photos={photo_pictures}
 
 ## 답변 살펴보기
 나한테 달린 말을 AI가 읽고 요약해요. 의견이 타당하면 코드를 어떻게 고칠지 제안하고, [반영하고 답글 달기]를 누르면 AI가 고쳐서 PR 브랜치에 커밋을 올리고 답변마다 커밋 번호와 함께 답글을 달아요. 누르기 전에는 GitHub에 아무것도 쓰지 않아요.

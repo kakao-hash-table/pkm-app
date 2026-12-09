@@ -5,6 +5,7 @@
 //   node reviews.mjs decide --api=… --repo=… --number=… --head=<검토한 커밋> --verdict=ok|block --findings=<JSON> --lines=<JSON> [--answer=approve|done]
 //     답 없이 부르면 판정과 문제 위치를 정리해 묻고, --answer=approve면 검토한 커밋에 승인을 남긴다(GitHub에 쓰는 것은 이것 하나)
 //     --head·--lines가 비어 오면(앞 단계 결과를 잃음) PR에서 다시 읽는다. head가 없으면 AI가 코드를 못 본 것이라 승인을 권하지 않는다
+//     --praise=<한마디>가 있으면 승인할 때 그 말과 서명을 리뷰 본문으로 함께 남긴다(--answer=approve-quiet면 말 없이 승인)
 //     --answer=skip:<id>|unskip:<id>는 짚은 곳을 빼거나 다시 넣고 다시 묻는다. --answer=post면 남은 것을 리뷰 한 번(인라인 코멘트 묶음)으로 올리고 장부에 적는다
 //   node reviews.mjs tracked --api=…                                    올린 지적이 있고 머지·닫힌 PR(판정할 차례) 목록
 //   node reviews.mjs track --api=… --repo=… --number=…                  올린 지적마다 작성자 답글과 그 뒤 커밋 수(AI에게 넘길 꼴) — 읽기만
@@ -342,7 +343,7 @@ window.__pkmPics={state:'done',out:out}}catch(e){window.__pkmPics={state:'done',
 if (cmd === 'decide'){
   const verdict = String(opt.verdict || ''), answer = opt.answer == null ? null : String(opt.answer);
   const pick = answer && /^(skip|unskip):[0-9a-f]{10}$/.test(answer) ? answer.split(':') : null;
-  if (answer != null && !pick && !['approve', 'done', 'post'].includes(answer)) failWith(`모르는 답이에요: ${answer}`);
+  if (answer != null && !pick && !['approve', 'approve-quiet', 'done', 'post'].includes(answer)) failWith(`모르는 답이에요: ${answer}`);
   // 검토한 커밋이 비어 왔으면 diff 결과를 잃은 것 — AI도 코드를 못 봤다. 지금 PR 커밋으로 이어 가되 승인은 권하지 않는다
   const blind = !opt.head || opt.head === true;
   const head = blind ? (await gh(`/repos/${REPO}/pulls/${NUM}`)).head.sha : String(opt.head);
@@ -359,7 +360,9 @@ if (cmd === 'decide'){
     const a = Math.max(1, Math.floor(Number(f.start_line) || 1)), b = Math.max(a, Math.floor(Number(f.end_line) || a)); return { f, a, b }; });
   const fresh = strong.filter(x => !prior.some(e => sameAs(e, x.f, x.b) || sameAs(e, x.f, x.a))), again = strong.length - fresh.length;
   // PR에 올릴 글 — 제목 한 줄, 깨지는 순서 그림(mermaid), 원인 한 문장, 고치는 법 한 문장, 그리고 AI가 썼다는 서명. 길게 쓰지 못하게 칸을 나눠 받는다
-  const sign = fresh.length ? `${String(opt.bot === true ? '' : opt.bot || '').trim().slice(0, 40) || await botName()} - ${modelName(opt.model) || pickedModel() || 'AI'}` : '';
+  // 승인하며 남길 한마디(확인한 것·잘한 점) — AI가 코드를 봤을 때만. 한 문단으로 줄이고 너무 길면 자른다
+  const praise = blind ? '' : String(opt.praise === true ? '' : opt.praise || '').replace(/\s+/g, ' ').trim().replace(/^(?:👍\s*)+/u, '').slice(0, 200);
+  const sign = fresh.length || praise ? `${String(opt.bot === true ? '' : opt.bot || '').trim().slice(0, 40) || await botName()} - ${modelName(opt.model) || pickedModel() || 'AI'}` : '';
   const core = (head_, i, pic = picture(i.steps)) => [head_, pic, [i.why, i.fix].filter(Boolean).join('\n\n') || i.legacy].filter(Boolean).join('\n\n');
   const items = fresh.slice(0, 5).map(({ f, a, b }) => {
     const i = { fid: fidOf(f, a, b), f, a, b,
@@ -401,20 +404,25 @@ if (cmd === 'decide'){
     ? { summary: `문제 ${items.length}개`, verdict: { tone: 'bad', title: `큰 문제 ${items.length}개`, text: summary } }
     : { summary: `전에 올린 지적 ${open.length}개가 남아 있어요`, verdict: { tone: 'bad', title: `전에 올린 지적 ${open.length}개가 아직 열려 있어요`, text: `${summary} 새로 짚을 곳은 없어요. 달린 답글을 확인하고 승인해 주세요.` } };
   if (seen) base.verdict.text = `${base.verdict.text}\nAI가 본 범위: ${seen}`;
-  const withRows = (asking, done_) => { const f = lost || clean && !open.length ? [] : rows(asking, done_); return f.length ? { ...base, findings: f, ...(open.length ? { fold_label: '전에 올린 지적' } : {}) } : base; };
+  // 한마디는 AI가 짚은 곳을 내가 그대로 둔 채(그래도 승인) 올리지 않는다 — 문제를 짚어 놓고 칭찬을 다는 꼴이 된다
+  // 앞에 👍를 붙인다 — 지적이 아니라 좋다는 말인 것이 한눈에 보이게
+  const note = praise && !lost && !active.length ? `👍 ${praise}\n\n<sub>${sign}</sub>` : '';
+  const noteRow = note ? [{ where: '승인하며 남길 말', url: '', tag: '한마디', title: `👍 ${praise}`, copy: note }] : [];   // 화면에도 올라갈 모양 그대로(👍 포함) 보인다
+  const withRows = (asking, done_) => { const f = [...(done_ && done_.quiet ? [] : noteRow), ...(lost || clean && !open.length ? [] : rows(asking, done_))]; return f.length ? { ...base, findings: f, ...(open.length ? { fold_label: '전에 올린 지적' } : {}) } : base; };
   const judged = withRows(false);
   if (answer === 'done'){
     if (active.length) put(active.map(i => entryOf(i, 'manual')));   // 직접 남긴 것은 어느 코멘트인지 몰라 추적하지 않는다
     done({ ...judged, outcome: { title: '직접 리뷰함' } });
   }
-  if (answer === 'approve' || answer === 'post'){
+  if (answer === 'approve' || answer === 'approve-quiet' || answer === 'post'){
     const pr = await gh(`/repos/${REPO}/pulls/${NUM}`);
     if (pr.state !== 'open') failWith('이미 닫힌 PR이에요');
     if (pr.head.sha !== head) failWith(`검토한 뒤에 새 커밋이 올라왔어요(${head.slice(0, 7)} → ${pr.head.sha.slice(0, 7)}). 다시 검토해 주세요`);
-    if (answer === 'approve'){
-      await gh(`/repos/${REPO}/pulls/${NUM}/reviews`, {}, { method: 'POST', body: JSON.stringify({ commit_id: head, event: 'APPROVE' }) });
+    if (answer !== 'post'){
+      const said = answer === 'approve' ? note : '';
+      await gh(`/repos/${REPO}/pulls/${NUM}/reviews`, {}, { method: 'POST', body: JSON.stringify({ commit_id: head, event: 'APPROVE', ...(said ? { body: said } : {}) }) });
       if (active.length) put(active.map(i => entryOf(i, 'overruled')));   // AI가 짚었는데 그래도 승인 — 내가 틀렸다고 본 지적
-      done({ ...judged, approved: true, outcome: { title: '승인함', text: `${head.slice(0, 7)}에 승인을 남겼어요` } });
+      done({ ...withRows(false, said ? undefined : { quiet: true }), approved: true, outcome: { title: '승인함', text: `${head.slice(0, 7)}에 승인을 남겼어요${said ? ' · 한마디와 서명을 함께 올렸어요' : ''}` } });
     }
     if (blind || !active.length) failWith('올릴 지적이 없어요');
     // 리뷰 한 번에 인라인 코멘트를 묶어 올린다(알림 한 번). 바뀐 줄에 걸치지 않는 지적은 줄에 달 수 없어 리뷰 본문에 적는다
@@ -442,7 +450,8 @@ if (cmd === 'decide'){
   const postChoice = n && !blind ? [{ value: 'post', label: `${n}개 리뷰로 올리기`, recommended: true, confirm: `내 이름으로 이 PR에 코멘트 ${n}개를 리뷰 한 번으로 올려요. 팀에 보이는 일이라 되돌리려면 GitHub에서 직접 지워야 해요.` }] : [];
   const allOut = !blind && !lost && items.length && !n && !open.length;   // 짚은 곳을 내가 모두 뺐다 — 승인을 막을 이유가 없다
   done({ ...asking, ask: clean
-    ? { question: '승인할까요?', inline: true, choices: [{ value: 'approve', label: truncated ? '본 부분만 보고 승인' : '승인하기', recommended: !truncated }] }
+    ? { question: '승인할까요?', ...(note ? { hint: '승인하면 위 한마디와 서명이 PR에 함께 올라가요' } : {}), inline: true,
+        choices: [{ value: 'approve', label: truncated ? '본 부분만 보고 승인' : '승인하기', recommended: !truncated }, ...(note ? [{ value: 'approve-quiet', label: '말 없이 승인' }] : [])] }
     : { question: n && !blind ? '리뷰를 올릴까요?' : '리뷰를 남겨 주세요', ...(n > 1 && !blind ? { hint: '올리지 않을 지적은 [빼기]로 빼요' } : {}), inline: true,
         choices: [...postChoice, { value: 'done', label: '리뷰 남겼어요' }, { value: 'approve', label: allOut ? '승인하기' : '그래도 승인', ...(allOut ? {} : { confirm: blind ? 'AI가 코드를 보지 못했어요. 직접 확인했으면 승인해요.' : open.length && !items.length ? '전에 올린 지적이 아직 열려 있어요. 답글을 확인했으면 승인해요.' : 'AI가 큰 문제로 짚은 곳이 있어요. 직접 확인했으면 승인해요.' }) }] } });
 }

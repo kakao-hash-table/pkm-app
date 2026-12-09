@@ -1,10 +1,11 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["verdict", "summary", "findings"],
+  "required": ["verdict", "summary", "praise", "findings"],
   "properties": {
     "verdict": { "type": "string", "enum": ["ok", "block"] },
     "summary": { "type": "string" },
+    "praise": { "type": "string" },
     "findings": {
       "type": "array",
       "maxItems": 5,

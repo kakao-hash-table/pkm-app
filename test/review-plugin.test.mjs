@@ -141,7 +141,7 @@ test('목록 → AI 검토 → 큰 문제 없음 → 승인은 검토한 커밋�
   await runner.act(P, ID, { type: 'refresh', feed: FEED });
   const items = (await state()).feeds[FEED].items;
   assert.equal(items.length, 1); assert.equal(items[0].version, GH.head);
-  AI_ANSWER = { verdict: 'ok', summary: 'XSS를 고쳐요', findings: [] };
+  AI_ANSWER = { verdict: 'ok', summary: 'XSS를 고쳐요', praise: '`innerHTML`을 걷어 내서 입력값이 그대로 실행될 일이 없어졌네요.', findings: [] };
   await runner.act(P, ID, { type: 'start', feed: FEED, item: items[0].id });
   let r = await until(r => r.status === 'input');
   assert.equal(r.status, 'input');
@@ -150,10 +150,15 @@ test('목록 → AI 검토 → 큰 문제 없음 → 승인은 검토한 커밋�
   assert.doesNotMatch(aiCalls[0].prompt, /\{review_rules\}/);   // 비어 있는 설정도 채운다
   const s = r.steps.find(z => z.status === 'input');
   assert.equal(s.ask.inline, true); assert.equal(s.output.verdict.title, '큰 문제 없음');
+  // 승인하며 남길 한마디를 먼저 보이고, 말 없이 승인하는 길도 둔다
+  const NOTE = '👍 `innerHTML`을 걷어 내서 입력값이 그대로 실행될 일이 없어졌네요.\n\n<sub>me bot - AI</sub>';
+  assert.deepEqual(s.output.findings.map(f => [f.where, f.tag, f.title, f.copy]), [['승인하며 남길 말', '한마디', '👍 `innerHTML`을 걷어 내서 입력값이 그대로 실행될 일이 없어졌네요.', NOTE]]);
+  assert.deepEqual(s.ask.choices.map(c => c.value), ['approve', 'approve-quiet']); assert.match(s.ask.hint, /한마디와 서명/);
   await runner.act(P, ID, { type: 'answer', run: r.id, step: s.key, value: 'approve' });
   r = await until(r => r.status === 'done');
   assert.equal(r.status, 'done');
-  assert.deepEqual(GH.posted, [{ commit_id: GH.head, event: 'APPROVE' }]);
+  assert.deepEqual(GH.posted, [{ commit_id: GH.head, event: 'APPROVE', body: NOTE }]);
+  assert.match(r.steps[2].output.outcome.text, /한마디와 서명을 함께 올렸어요/);
   assert.equal(r.steps[2].output.verdict.title, '큰 문제 없음'); assert.equal(r.steps[2].output.outcome.title, '승인함');   // 판정은 그대로 두고 한 일만 더한다
   assert.equal(r.steps[0].output._diff, undefined); assert.equal(r.steps[0].output.head, GH.head);
   await runner.act(P, ID, { type: 'refresh', feed: FEED });
@@ -164,7 +169,7 @@ test('검토한 뒤 새 커밋이 오면 승인하지 않고, 새 버전으로 �
   GH.requested = true; GH.head = 'b'.repeat(40); GH.posted = [];
   await runner.act(P, ID, { type: 'refresh', feed: FEED });
   const it = (await state()).feeds[FEED].items[0];
-  AI_ANSWER = { verdict: 'block', summary: '위험', findings: [{ path: 'src/A.tsx', start_line: 11, end_line: 11, category: 'security', title: 'XSS', scenario: '스크립트 실행', steps: ['글 입력', '스크립트 실행'], why: '`innerHTML`에 그대로 넣어요.', fix: '`textContent`로 바꿔 주세요.', confidence: 0.95 }] };
+  AI_ANSWER = { verdict: 'block', summary: '위험', praise: '테스트를 함께 고쳐 주셨네요.', findings: [{ path: 'src/A.tsx', start_line: 11, end_line: 11, category: 'security', title: 'XSS', scenario: '스크립트 실행', steps: ['글 입력', '스크립트 실행'], why: '`innerHTML`에 그대로 넣어요.', fix: '`textContent`로 바꿔 주세요.', confidence: 0.95 }] };
   AI_MODEL = 'claude-fable-5-2';
   await runner.act(P, ID, { type: 'start', feed: FEED, item: it.id });
   let r = await until(r => r.status === 'input');
@@ -366,7 +371,7 @@ test('바뀐 코드 결과가 잘리면 그 단계에서 멈추고, 빈 값은 �
   GH.requested = true; GH.head = 'd'.repeat(40); GH.posted = [];
   await runner.act(P, ID, { type: 'refresh', feed: FEED });
   const it = (await state()).feeds[FEED].items[0];
-  AI_ANSWER = { verdict: 'ok', summary: '코드를 못 받았어요', findings: [] };
+  AI_ANSWER = { verdict: 'ok', summary: '코드를 못 받았어요', praise: '', findings: [] };
   CUT = true;
   await runner.act(P, ID, { type: 'start', feed: FEED, item: it.id });
   let r = await until(r => r.status === 'stopped');
@@ -546,4 +551,29 @@ test('판정할 PR → 답글 가져오기 → AI 판정 → 장부에 적고 �
   await runner.act(P, ID, { type: 'refresh', feed: '반영 현황' });
   assert.deepEqual((await state()).feeds['반영 현황'].items.map(i => i.title), ['전체 · 반영 0/1', '보안 · 반영 0/1']);
   GH.merged = false; GH.inline = []; GH.commits = [];
+});
+
+test('승인하며 남기는 한마디: 말 없이 승인하면 본문이 없고, AI가 짚은 곳을 둔 채 그래도 승인할 때와 AI가 코드를 못 봤을 때는 한마디를 올리지 않는다', async () => {
+  GH.merged = false; GH.head = '1'.repeat(40); GH.posted = [];
+  const lines = JSON.stringify({ 'src/A.tsx': [[11, 12]] }), fresh = path.join(T, 'praise');   // 장부가 빈 자리에서(앞 테스트가 올린 지적과 섞이지 않게)
+  const run = args => exec([SCRIPT, 'decide', '--repo=o/web', '--number=7', '--summary=요약', `--lines=${lines}`, '--truncated=false', '--praise=👍 테스트까지 같이 고쳐 주셨네요.', '--bot=hash bot', '--model=claude-fable-5-2', `--api=${API}`, `--profile=${fresh}`, ...args]).then(JSON.parse);
+  const quiet = await run([`--head=${GH.head}`, '--verdict=ok', '--findings=[]', '--answer=approve-quiet']);
+  assert.deepEqual(GH.posted, [{ commit_id: GH.head, event: 'APPROVE' }]); assert.equal(quiet.findings, undefined); assert.equal(quiet.outcome.text, '1111111에 승인을 남겼어요');
+  GH.posted = [];
+  const found = JSON.stringify([{ path: 'src/A.tsx', start_line: 11, end_line: 11, category: 'logic', title: '조건이 뒤집혀요', scenario: '로그인한 사람이 막혀요', steps: [], why: '조건이 반대예요.', fix: '뒤집어 주세요.', confidence: 0.9 }]);
+  const ask = await run([`--head=${GH.head}`, '--verdict=block', `--findings=${found}`]);
+  assert.deepEqual(ask.findings.map(f => f.tag), ['로직 오류'], '짚은 곳이 남아 있으면 한마디 줄을 보이지 않는다');
+  await run([`--head=${GH.head}`, '--verdict=block', `--findings=${found}`, '--answer=approve']);
+  assert.deepEqual(GH.posted, [{ commit_id: GH.head, event: 'APPROVE' }], '그래도 승인에는 칭찬을 달지 않는다');
+  // 짚은 곳을 내가 모두 뺐으면 한마디와 함께 승인한다
+  GH.head = '2'.repeat(40); GH.posted = [];
+  const ask2 = await run([`--head=${GH.head}`, '--verdict=block', `--findings=${found}`]);
+  const cut = await run([`--head=${GH.head}`, '--verdict=block', `--findings=${found}`, `--answer=${ask2.findings[0].choose.value}`]);
+  assert.deepEqual(cut.findings.map(f => f.tag), ['한마디', '뺌']); assert.equal(cut.ask.choices.find(c => c.value === 'approve').label, '승인하기');
+  await run([`--head=${GH.head}`, '--verdict=block', `--findings=${found}`, '--answer=approve']);
+  assert.deepEqual(GH.posted, [{ commit_id: GH.head, event: 'APPROVE', body: '👍 테스트까지 같이 고쳐 주셨네요.\n\n<sub>hash bot - Claude Fable 5.2</sub>' }], 'AI가 👍를 이미 붙였어도 하나만 남는다');
+  // 검토한 커밋이 비어 오면(AI가 코드를 못 봄) 한마디를 믿을 수 없다
+  GH.posted = [];
+  const blind = await run(['--head=', '--verdict=ok', '--findings=[]', '--answer=approve']);
+  assert.deepEqual(GH.posted, [{ commit_id: GH.head, event: 'APPROVE' }]); assert.equal(blind.findings, undefined);
 });
