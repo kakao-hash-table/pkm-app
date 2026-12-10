@@ -4893,7 +4893,7 @@ async function plCardChanged(n, cardId){
   } catch (e) { /* 이미 진행 중(409)이거나 서버에 닿지 않을 때 — 어긋난 것은 목록에 남아 있어 직접 맞출 수 있다 */ }
 }
 // 항목 아래 펼치는 줄(fold) — 접기 한 겹. 펼친 상태는 그 브라우저에 기억(목록을 15초마다 다시 그려도 그대로). 줄마다 손익 색은 왼쪽 막대만, 뜻은 글(부호)로도
-function plFold(it, key){
+function plLines(it, key){
   const f = it.fold; if (!f || !f.rows || !f.rows.length || !key) return '';
   const tg = `fold:${key}:${it.id}`, open = LS.get(`pkm:v1:tg:${S.profile}:${tg}`, !!f.open);
   return `<details class="more pl-lines" data-tg="${esc(tg)}"${f.open ? ' data-def="1"' : ''}${open ? ' open' : ''}><summary>${esc(f.label)}</summary><ul class="pl-lines-rows">${f.rows.map(r => `<li${plTone(r) ? ` class="${plTone(r)}"` : ''}><span class="pl-lines-t">${esc(r.text)}</span>${r.sub ? `<span class="pl-lines-s">${esc(r.sub)}</span>` : ''}</li>`).join('')}</ul></details>`;
@@ -4922,7 +4922,7 @@ function plItemRow(it, hide, key){
     <span class="meta">${(it.tags || []).map(t => plBadge(t, /변경|멈|오류/.test(t) ? 'bad' : 'wait')).join('')}${(it.meta || []).slice(0, 6).map(m => `<span>${esc(m)}</span>`).join('')}</span>
     ${plPeople(it, key)}${plStats(it)}${excerpt.trim() && ex.text ? `<span class="pl-excerpt">${esc(excerpt)}</span>` : ''}</span>`;
   const x = hide ? `<button class="pl-x" type="button" data-pl="hide" data-id="${hide.id}" data-feed="${esc(hide.feed)}" data-item="${esc(it.id)}" data-version="${esc(it.version == null ? '' : it.version)}" aria-label="${esc(it.title || '이 항목')} 확인하고 닫기" title="확인하고 닫기">×</button>` : '';
-  const chart = plFold(it, key) + plChart(it.chart);   // 줄 아래에 — 링크 안에 조작되는 것을 넣지 않는다. 펼치는 줄이 그래프보다 위(요약 가까이)
+  const chart = plLines(it, key) + plChart(it.chart);   // 줄 아래에 — 링크 안에 조작되는 것을 넣지 않는다. 펼치는 줄이 그래프보다 위(요약 가까이)
   const cls = [x ? 'pl-hide-row' : '', plTone(it)].filter(Boolean).join(' '), li = cls ? `<li class="${cls}">` : '<li>';
   return plUrl(it.url) ? `${li}<a class="row" href="${esc(plUrl(it.url))}" target="_blank" rel="noopener">${inner}<span class="chev" aria-hidden="true">↗</span><span class="sr-only">새 창</span></a>${x}${chart}</li>` : `${li}<div class="row">${inner}</div>${x}${chart}</li>`;
 }
