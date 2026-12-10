@@ -186,11 +186,16 @@ if (mode === 'asset') {
 // 최근 올인 판 한 줄: 올인한 순서대로 '자리 닉 패 올인 → 자리 닉 패 콜', 나는 '나'. 패는 끝난 판에 공개된 것만 (안 보였으면 '패 안 보임')
 const SUIT = { s: '♠', h: '♥', d: '♦', c: '♣' };
 const cardsTxt = c => c ? c.split(' ').map(x => x[0] + (SUIT[x[1]] || x[1])).join('') : '패 안 보임';
-const allinFold = t => {   // 테이블 항목 아래 펼치는 줄 — 최근 5판, 한 판 한 줄, 처음엔 접어 둠
+const allinFold = t => {   // 테이블 항목 아래 펼치는 줄 — 최근 5판, 한 판 한 줄(시각·자리·카드 칩·내 승률·결과), 처음엔 접어 둠
   const rows = (t.allins || []).slice(0, 5).map(a => {
     const who = o => `${o.pos || '?'} ${o === a.me ? '나' : o.name} ${cardsTxt(o.cards)} ${o.act}`;
     const order = [a.me, ...a.opps].sort((x, y) => (x.act === '올인' ? 0 : 1) - (y.act === '올인' ? 0 : 1));
-    return { text: `${clock(a.at)} ${order.map(who).join(' → ')} · ${bbs(a.net)}${a.eq != null ? ` (내 승률 ${Math.round(a.eq * 100)}%)` : ''}`, tone: a.net > 0 ? 'up' : a.net < 0 ? 'down' : undefined };
+    // 짧게 그리는 조각: 시각 · (자리 알약 + 카드 칩) → … · 내 승률 · 결과. 내 자리·패는 강조(mark). 글(text)은 화면 읽기용으로 그대로
+    const parts = [clock(a.at)];
+    order.forEach((o, i) => { if (i) parts.push('→'); parts.push({ tag: o.pos || '?', ...(o === a.me ? { mark: true } : {}) }, { cards: o.cards || '??', ...(o === a.me ? { mark: true } : {}) }); });
+    if (a.eq != null) parts.push(`${Math.round(a.eq * 100)}%`);
+    parts.push(`${a.net > 0 ? '+' : ''}${Math.round(a.net)}`);
+    return { text: `${clock(a.at)} ${order.map(who).join(' → ')} · ${bbs(a.net)}${a.eq != null ? ` (내 승률 ${Math.round(a.eq * 100)}%)` : ''}`, parts, tone: a.net > 0 ? 'up' : a.net < 0 ? 'down' : undefined };
   });
   return rows.length ? { label: `최근 올인 ${rows.length}판`, rows } : null;
 };

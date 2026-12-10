@@ -338,6 +338,12 @@ test('목록 항목의 숫자 칸(stats) — 라벨·값이 있는 것만 6개�
   assert.equal(P.normStats(Array.from({ length: 9 }, (_, i) => ({ label: 'a' + i, value: String(i) }))).length, 6);
 });
 
+test('펼치는 줄 조각(parts) — 글·자리 알약·카드 칩, 꼴이 틀린 카드는 버림', () => {
+  const f = P.normFold({ rows: [{ text: '09:36 CO A♦Q♠ 올인 → BB 나 A♥8♣ 콜', parts: ['09:36', { tag: 'CO' }, { cards: 'Ad  Qs' }, '→', { tag: 'BB', mark: true }, { cards: 'Ah 8c', mark: true }, '27%', { cards: 'Zz 1x' }, { cards: '??' }, { tag: '' }, 5] }] });
+  assert.deepEqual(f.rows[0].parts, ['09:36', { tag: 'CO' }, { cards: 'Ad Qs' }, '→', { tag: 'BB', mark: true }, { cards: 'Ah 8c', mark: true }, '27%', { cards: '??' }]);
+  assert.equal(P.normFold({ rows: [{ text: 'x', parts: [] }] }).rows[0].parts, undefined);
+});
+
 test('목록 항목 아래 펼치는 줄(fold) — 빈 줄은 버리고 10줄·200자까지, tone은 up|down만', () => {
   assert.equal(P.normFold(null), null); assert.equal(P.normFold({ rows: [] }), null); assert.equal(P.normFold({ rows: [{ text: '  ' }, null, 'x'] }), null);
   assert.deepEqual(P.normFold({ label: '최근 올인 2판', open: true, rows: [{ text: '09:36 CO 나 A♣J♠ 올인 → SB 상대 A♥7♦ 콜 · +10.6bb', sub: '보드 6♠ 6♣', tone: 'up', x: 1 }, { text: '둘째', tone: 'red', sub: '' }] }),

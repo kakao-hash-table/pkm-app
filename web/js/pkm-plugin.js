@@ -148,11 +148,21 @@
       .filter(l => l && l.values.some(v => v != null));
     return { label: String(c.label || '').slice(0, 40), unit: String(c.unit || '').slice(0, 8), signed: c.signed === true, ...(c.zero === false ? { zero: false } : {}), points, ...(lines.length ? { lines } : {}) };
   }
-  /* 목록 항목 아래 펼치는 줄(fold) — { label, open, rows:[{ text, sub, tone }] }. 줄은 10개까지, 줄이 없으면 null(그리지 않는다).
+  /* 목록 항목 아래 펼치는 줄(fold) — { label, open, rows:[{ text, parts, sub, tone }] }. parts가 있으면 그 조각으로 그리고 text는 화면 읽기용. 줄은 10개까지, 줄이 없으면 null(그리지 않는다).
      text 200자·sub 200자·label 40자. tone은 up|down(손익 색)만. open: true면 처음에 펼쳐 둔다(사람이 접으면 그 브라우저에 기억) */
+  /* 줄 조각(parts) — 글 대신 짧은 조각으로 한 줄을 그릴 때: '글'(30자) | { tag: '짧은 표시'(8자), mark } | { cards: 'Ah 8c'(카드 1~7장), mark }.
+     cards는 카드 칩(숫자+무늬), tag는 작은 알약, mark: true면 강조(예: 내 패). 꼴이 틀린 조각은 버림 */
+  const CARD_RE = /^([2-9TJQKA][shdc])(\s+[2-9TJQKA][shdc]){0,6}$|^\?\?$/;
+  function normParts(a){
+    if (!Array.isArray(a)) return null;
+    const out = a.slice(0, 16).map(x => typeof x === 'string' ? (x.trim() ? x.trim().slice(0, 30) : null)
+      : x && typeof x === 'object' && typeof x.cards === 'string' && CARD_RE.test(x.cards.trim()) ? { cards: x.cards.trim().replace(/\s+/g, ' '), ...(x.mark === true ? { mark: true } : {}) }
+      : x && typeof x === 'object' && String(x.tag ?? '').trim() ? { tag: String(x.tag).trim().slice(0, 8), ...(x.mark === true ? { mark: true } : {}) } : null).filter(Boolean);
+    return out.length ? out : null;
+  }
   function normFold(f){
     if (!f || typeof f !== 'object' || !Array.isArray(f.rows)) return null;
-    const rows = f.rows.slice(0, 10).map(r => r && typeof r === 'object' && String(r.text ?? '').trim() ? { text: String(r.text).trim().slice(0, 200), ...(String(r.sub ?? '').trim() ? { sub: String(r.sub).trim().slice(0, 200) } : {}), ...(['up', 'down'].includes(r.tone) ? { tone: r.tone } : {}) } : null).filter(Boolean);
+    const rows = f.rows.slice(0, 10).map(r => r && typeof r === 'object' && String(r.text ?? '').trim() ? { text: String(r.text).trim().slice(0, 200), ...(normParts(r.parts) ? { parts: normParts(r.parts) } : {}), ...(String(r.sub ?? '').trim() ? { sub: String(r.sub).trim().slice(0, 200) } : {}), ...(['up', 'down'].includes(r.tone) ? { tone: r.tone } : {}) } : null).filter(Boolean);
     if (!rows.length) return null;
     return { label: String(f.label || '').trim().slice(0, 40) || `${rows.length}줄 더 보기`, ...(f.open === true ? { open: true } : {}), rows };
   }
