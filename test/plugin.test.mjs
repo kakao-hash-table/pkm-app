@@ -321,11 +321,14 @@ test('목록 묶음 — 처음 나온 순서로 묶고, 빈 group은 맨 위에,
   assert.equal(G('p', { name: '미신청', group: 'fold' }, rows.slice(1, 2), []), '<ul class="list"><li>b</li></ul>');
 });
 
-test('목록 항목의 사람 줄(people) — 이름이 있는 것만 8명까지, 머리글자는 없으면 이름 첫 글자', () => {
+test('목록 항목의 사람 줄(people) — 이름이 있는 것만 20명까지, 머리글자는 없으면 이름 첫 글자, 떠난 사람·상세', () => {
   assert.equal(P.normPeople(null), null); assert.equal(P.normPeople([{ value: '+1' }, 3]), null);
   assert.deepEqual(P.normPeople([{ name: 'G_1234567', initial: '67', value: '-6.3억', sub: '11,826판', badge: '균형형', tone: 'down', x: 1 }, { name: '하늘별', tone: 'red' }]),
     [{ name: 'G_1234567', initial: '67', value: '-6.3억', sub: '11,826판', badge: '균형형', tone: 'down' }, { name: '하늘별', initial: '하' }]);
-  assert.equal(P.normPeople(Array.from({ length: 10 }, (_, i) => ({ name: 'p' + i }))).length, 8);
+  assert.equal(P.normPeople(Array.from({ length: 25 }, (_, i) => ({ name: 'p' + i }))).length, 20);
+  // 떠난 사람(muted)·누르면 펼치는 상세(detail: stats·lines) — 빈 상세는 버림
+  assert.deepEqual(P.normPeople([{ name: '하늘별', muted: true, detail: { stats: [{ label: '결과', value: '+3bb' }], lines: ['SB 올인 52% (방 47%)', ''] } }, { name: '달빛', muted: 'yes', detail: { lines: [] } }]),
+    [{ name: '하늘별', initial: '하', muted: true, detail: { stats: [{ label: '결과', value: '+3bb' }], lines: ['SB 올인 52% (방 47%)'] } }, { name: '달빛', initial: '달' }]);
 });
 
 test('목록 항목의 숫자 칸(stats) — 라벨·값이 있는 것만 6개까지, bar는 -1~1로 자른다', () => {

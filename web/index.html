@@ -1164,8 +1164,13 @@ body.has-chat-fab main{padding-bottom:120px}
 .pl-chart-legend b{flex:0 0 auto;color:var(--text);font-weight:600}
 .pl-chart-range{margin:2px 0 0;font-size:.8125rem;color:var(--text-3);font-variant-numeric:tabular-nums}
 .pl-tone-up>.row,.pl-tone-down>.row{box-shadow:inset 3px 0 0 var(--tone)}.pl-tone-up{--tone:var(--up)}.pl-tone-down{--tone:var(--down)}
-.pl-people{display:flex;flex-wrap:wrap;gap:10px 6px;margin:10px 0 0;padding:0;list-style:none}
-.pl-person{width:78px;min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;--tone:var(--line-strong)}
+.pl-people{display:flex;flex-wrap:nowrap;gap:6px;margin:10px -4px 0;padding:4px 4px 6px;list-style:none;overflow-x:auto;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+.pl-people>li{flex:0 0 auto;scroll-snap-align:start}
+.pl-person{width:78px;min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;--tone:var(--line-strong);background:none;border:0;padding:4px 0;margin:0;font:inherit;color:inherit;border-radius:var(--r-md)}
+button.pl-person{cursor:pointer}button.pl-person:focus-visible{outline:2px solid var(--primary);outline-offset:2px}button.pl-person[aria-expanded="true"]{background:var(--fill)}
+.pl-person.pl-muted{opacity:.55}
+.pl-pdetail{margin:4px 0 0;padding:10px 12px;border-radius:var(--r-md);background:var(--fill)}.pl-pdh{margin:0 0 2px;font-weight:700;font-size:.875rem}
+.pl-pdetail .pl-stats{margin-top:6px}.pl-pdetail .pl-stat{background:var(--surface)}.pl-pdl{margin:6px 0 0;font-size:.8125rem;color:var(--text-2);line-height:1.5}
 .pl-ava{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--fill-strong);color:var(--text);font-weight:700;font-size:.875rem;box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--tone)}
 .pl-person.pl-tone-up{--tone:var(--up)}.pl-person.pl-tone-down{--tone:var(--down)}
 .pl-pn{margin-top:7px;max-width:100%;font-size:.75rem;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -4898,17 +4903,24 @@ function plStats(it){
   const a = it.stats; if (!a || !a.length) return '';
   return `<dl class="pl-stats">${a.map(x => `<div class="pl-stat"><dt>${esc(x.label)}</dt><dd><span class="pl-stat-v">${esc(x.value)}</span>${x.sub ? `<span class="pl-stat-s">${esc(x.sub)}</span>` : ''}</dd>${x.bar != null ? `<span class="pl-stat-bar" aria-hidden="true"><i class="${x.bar >= 0 ? 'up' : 'down'}" style="width:${Math.round(Math.abs(x.bar) * 50)}%"></i></span>` : ''}</div>`).join('')}</dl>`;
 }
-// 항목의 사람 줄(people) — 동그란 프로필(머리글자, 꾸밈이라 숨김)·이름·값·보조 글·배지. tone은 프로필 테두리 색, 뜻은 값 부호로
-function plPeople(it){
+// 항목의 사람 줄(people) — 동그란 프로필(머리글자, 꾸밈이라 숨김)·이름·값·보조 글·배지. 가로로 밀어 보고(넘치면), 상세가 있는 사람은 눌러서 줄 아래에 펼침(한 번에 한 명).
+// tone은 프로필 테두리 색, 뜻은 값 부호로. 펼친 사람은 이름으로 기억해서 목록을 다시 그려도(15초마다) 그대로
+const PLPEOPLE = {};
+function plPeople(it, key){
   const a = it.people; if (!a || !a.length) return '';
-  return `<ul class="pl-people">${a.map(x => `<li class="pl-person${plTone(x) ? ` ${plTone(x)}` : ''}"><span class="pl-ava" aria-hidden="true">${esc(x.initial)}</span><span class="pl-pn">${esc(x.name)}</span>${x.value ? `<span class="pl-pv">${esc(x.value)}</span>` : ''}${x.sub ? `<span class="pl-ps">${esc(x.sub)}</span>` : ''}${x.badge ? `<span class="pl-pb">${esc(x.badge)}</span>` : ''}</li>`).join('')}</ul>`;
+  const pk = `${key || ''}:${it.id}`, pid = plGroupId(pk).replace('plg-', 'plp-'), open = a.findIndex(x => x.detail && x.name === PLPEOPLE[pk]);
+  const face = x => `<span class="pl-ava" aria-hidden="true">${esc(x.initial)}</span><span class="pl-pn">${esc(x.name)}</span>${x.value ? `<span class="pl-pv">${esc(x.value)}</span>` : ''}${x.sub ? `<span class="pl-ps">${esc(x.sub)}</span>` : ''}${x.badge ? `<span class="pl-pb">${esc(x.badge)}</span>` : ''}`;
+  const cls = x => `pl-person${plTone(x) ? ` ${plTone(x)}` : ''}${x.muted ? ' pl-muted' : ''}`;
+  const row = `<ul class="pl-people">${a.map((x, i) => `<li>${x.detail ? `<button type="button" class="${cls(x)}" data-pl="person" data-pk="${esc(pk)}" data-name="${esc(x.name)}" aria-expanded="${i === open}" aria-controls="${pid}-${i}">${face(x)}</button>` : `<div class="${cls(x)}">${face(x)}</div>`}</li>`).join('')}</ul>`;
+  const panels = a.map((x, i) => x.detail ? `<div class="pl-pdetail" id="${pid}-${i}" role="region" aria-label="${esc(x.name)} 자세히"${i === open ? '' : ' hidden'}><p class="pl-pdh">${esc(x.name)}</p>${x.detail.stats ? plStats({ stats:x.detail.stats }) : ''}${(x.detail.lines || []).map(l => `<p class="pl-pdl">${esc(l)}</p>`).join('')}</div>` : '').join('');
+  return `<div class="pl-pwrap">${row}${panels}</div>`;
 }
 function plItemRow(it, hide, key){
   const ex = it.detail && it.detail.length ? it.detail[it.detail.length - 1] : null;
   const excerpt = ex ? `${ex.who ? `${ex.who}${ex.kind ? ` · ${ex.kind}` : ''}: ` : ''}${ex.text || (ex.kind ? '' : '')}` : '';
   const inner = `<span class="body"><span class="title">${esc(it.title || '(제목 없음)')}</span>
     <span class="meta">${(it.tags || []).map(t => plBadge(t, /변경|멈|오류/.test(t) ? 'bad' : 'wait')).join('')}${(it.meta || []).slice(0, 6).map(m => `<span>${esc(m)}</span>`).join('')}</span>
-    ${plPeople(it)}${plStats(it)}${excerpt.trim() && ex.text ? `<span class="pl-excerpt">${esc(excerpt)}</span>` : ''}</span>`;
+    ${plPeople(it, key)}${plStats(it)}${excerpt.trim() && ex.text ? `<span class="pl-excerpt">${esc(excerpt)}</span>` : ''}</span>`;
   const x = hide ? `<button class="pl-x" type="button" data-pl="hide" data-id="${hide.id}" data-feed="${esc(hide.feed)}" data-item="${esc(it.id)}" data-version="${esc(it.version == null ? '' : it.version)}" aria-label="${esc(it.title || '이 항목')} 확인하고 닫기" title="확인하고 닫기">×</button>` : '';
   const chart = plFold(it, key) + plChart(it.chart);   // 줄 아래에 — 링크 안에 조작되는 것을 넣지 않는다. 펼치는 줄이 그래프보다 위(요약 가까이)
   const cls = [x ? 'pl-hide-row' : '', plTone(it)].filter(Boolean).join(' '), li = cls ? `<li class="${cls}">` : '<li>';
@@ -6127,6 +6139,12 @@ document.addEventListener('click', async e => {
     case 'confirm': plAct(id, { type:'confirm', run, step }, b.dataset.msg || '끝난 것으로 옮겼어요'); break;
     case 'hand': b.disabled = true; plAct(id, { type:'answer', run, step, value:b.dataset.value }, b.dataset.value === 'done' ? 'AI가 이어서 해요' : 'AI에게 못 했다고 알렸어요'); break;   // 브라우저에서 넘겨받은 일
     case 'give-skip': b.disabled = true; plAct(id, { type:'answer', run, step, skip:true }, '건너뛰고 이어서 해요'); break;
+    case 'person': {   // 사람 줄 — 한 번에 한 명만 펼침. 다시 그리지 않고 그 자리에서 바꿈(펼친 사람은 PLPEOPLE에 이름으로 기억)
+      const wrap = b.closest('.pl-pwrap'), pk = b.dataset.pk, on = b.getAttribute('aria-expanded') !== 'true';
+      PLPEOPLE[pk] = on ? b.dataset.name : null;
+      wrap.querySelectorAll('button.pl-person').forEach(x => { const open = on && x === b; x.setAttribute('aria-expanded', String(open)); const pnl = document.getElementById(x.getAttribute('aria-controls')); if (pnl) pnl.hidden = !open; });
+      break;
+    }
     case 'feed-tab': { LS.set(`pkm:v1:pl-ftab:${S.profile}:${id}`, b.dataset.tab); render(); focusEl($(`.pl-tabs [role="tab"][aria-selected="true"]`)); break; }
     case 'login': pwLogin(id, b.dataset.url, b.dataset.name); break;
     case 'web-check': pwState(id, true); break;

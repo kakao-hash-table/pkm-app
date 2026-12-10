@@ -169,15 +169,18 @@
     }).filter(Boolean);
     return out.length ? out : null;
   }
-  /* 목록 항목의 사람 줄(people) — [{ name, initial, value, sub, badge, tone }] 8명까지. 동그란 프로필(머리글자)에 값·보조 글·작은 배지.
-     name 20자·initial 2자(없으면 이름 첫 글자)·value 12자·sub 16자·badge 8자. tone(up|down)은 프로필 테두리 색 — 뜻은 value 부호로도 */
+  /* 목록 항목의 사람 줄(people) — [{ name, initial, value, sub, badge, tone, muted, detail }] 20명까지(가로로 밀어 봄). 동그란 프로필(머리글자)에 값·보조 글·작은 배지.
+     name 20자·initial 2자(없으면 이름 첫 글자)·value 12자·sub 16자·badge 8자. tone(up|down)은 프로필 테두리 색 — 뜻은 value 부호로도.
+     muted: 흐리게(예: 떠난 사람). detail: 누르면 줄 아래에 펼치는 상세 { stats: (stats 와 같은 꼴), lines: [글 140자] 8줄 } */
   function normPeople(a){
     if (!Array.isArray(a)) return null;
     const t = (v, n) => String(v ?? '').trim().slice(0, n);
-    const out = a.slice(0, 8).map(x => {
+    const out = a.slice(0, 20).map(x => {
       if (!x || typeof x !== 'object' || !t(x.name, 20)) return null;
-      const name = t(x.name, 20);
-      return { name, initial: t(x.initial, 2) || Array.from(name)[0], ...(t(x.value, 12) ? { value: t(x.value, 12) } : {}), ...(t(x.sub, 16) ? { sub: t(x.sub, 16) } : {}), ...(t(x.badge, 8) ? { badge: t(x.badge, 8) } : {}), ...(['up', 'down'].includes(x.tone) ? { tone: x.tone } : {}) };
+      const name = t(x.name, 20), d = x.detail && typeof x.detail === 'object' ? x.detail : null;
+      const detail = d ? { ...(normStats(d.stats) ? { stats: normStats(d.stats) } : {}), ...(Array.isArray(d.lines) && d.lines.some(l => t(l, 140)) ? { lines: d.lines.map(l => t(l, 140)).filter(Boolean).slice(0, 8) } : {}) } : null;
+      return { name, initial: t(x.initial, 2) || Array.from(name)[0], ...(t(x.value, 12) ? { value: t(x.value, 12) } : {}), ...(t(x.sub, 16) ? { sub: t(x.sub, 16) } : {}), ...(t(x.badge, 8) ? { badge: t(x.badge, 8) } : {}), ...(['up', 'down'].includes(x.tone) ? { tone: x.tone } : {}),
+        ...(x.muted === true ? { muted: true } : {}), ...(detail && Object.keys(detail).length ? { detail } : {}) };
     }).filter(Boolean);
     return out.length ? out : null;
   }
