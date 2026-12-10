@@ -1164,6 +1164,13 @@ body.has-chat-fab main{padding-bottom:120px}
 .pl-chart-legend b{flex:0 0 auto;color:var(--text);font-weight:600}
 .pl-chart-range{margin:2px 0 0;font-size:.8125rem;color:var(--text-3);font-variant-numeric:tabular-nums}
 .pl-tone-up>.row,.pl-tone-down>.row{box-shadow:inset 3px 0 0 var(--tone)}.pl-tone-up{--tone:var(--up)}.pl-tone-down{--tone:var(--down)}
+.pl-people{display:flex;flex-wrap:wrap;gap:10px 6px;margin:10px 0 0;padding:0;list-style:none}
+.pl-person{width:78px;min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;--tone:var(--line-strong)}
+.pl-ava{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--fill-strong);color:var(--text);font-weight:700;font-size:.875rem;box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--tone)}
+.pl-person.pl-tone-up{--tone:var(--up)}.pl-person.pl-tone-down{--tone:var(--down)}
+.pl-pn{margin-top:7px;max-width:100%;font-size:.75rem;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-pv{font-size:.8125rem;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}.pl-ps{font-size:.6875rem;color:var(--text-3);white-space:nowrap}
+.pl-pb{margin-top:3px;padding:0 6px;border-radius:6px;background:var(--fill);font-size:.6875rem;font-weight:700;color:var(--text-2);line-height:1.6;white-space:nowrap}
 .pl-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0 2px;padding:0}
 .pl-stat{position:relative;min-width:0;background:var(--fill);border-radius:var(--r-sm);padding:7px 9px 9px;overflow:hidden}
 .pl-stat dt{font-size:.75rem;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pl-stat dd{margin:0;display:flex;flex-direction:column}
@@ -4891,12 +4898,17 @@ function plStats(it){
   const a = it.stats; if (!a || !a.length) return '';
   return `<dl class="pl-stats">${a.map(x => `<div class="pl-stat"><dt>${esc(x.label)}</dt><dd><span class="pl-stat-v">${esc(x.value)}</span>${x.sub ? `<span class="pl-stat-s">${esc(x.sub)}</span>` : ''}</dd>${x.bar != null ? `<span class="pl-stat-bar" aria-hidden="true"><i class="${x.bar >= 0 ? 'up' : 'down'}" style="width:${Math.round(Math.abs(x.bar) * 50)}%"></i></span>` : ''}</div>`).join('')}</dl>`;
 }
+// 항목의 사람 줄(people) — 동그란 프로필(머리글자, 꾸밈이라 숨김)·이름·값·보조 글·배지. tone은 프로필 테두리 색, 뜻은 값 부호로
+function plPeople(it){
+  const a = it.people; if (!a || !a.length) return '';
+  return `<ul class="pl-people">${a.map(x => `<li class="pl-person${plTone(x) ? ` ${plTone(x)}` : ''}"><span class="pl-ava" aria-hidden="true">${esc(x.initial)}</span><span class="pl-pn">${esc(x.name)}</span>${x.value ? `<span class="pl-pv">${esc(x.value)}</span>` : ''}${x.sub ? `<span class="pl-ps">${esc(x.sub)}</span>` : ''}${x.badge ? `<span class="pl-pb">${esc(x.badge)}</span>` : ''}</li>`).join('')}</ul>`;
+}
 function plItemRow(it, hide, key){
   const ex = it.detail && it.detail.length ? it.detail[it.detail.length - 1] : null;
   const excerpt = ex ? `${ex.who ? `${ex.who}${ex.kind ? ` · ${ex.kind}` : ''}: ` : ''}${ex.text || (ex.kind ? '' : '')}` : '';
   const inner = `<span class="body"><span class="title">${esc(it.title || '(제목 없음)')}</span>
     <span class="meta">${(it.tags || []).map(t => plBadge(t, /변경|멈|오류/.test(t) ? 'bad' : 'wait')).join('')}${(it.meta || []).slice(0, 6).map(m => `<span>${esc(m)}</span>`).join('')}</span>
-    ${plStats(it)}${excerpt.trim() && ex.text ? `<span class="pl-excerpt">${esc(excerpt)}</span>` : ''}</span>`;
+    ${plPeople(it)}${plStats(it)}${excerpt.trim() && ex.text ? `<span class="pl-excerpt">${esc(excerpt)}</span>` : ''}</span>`;
   const x = hide ? `<button class="pl-x" type="button" data-pl="hide" data-id="${hide.id}" data-feed="${esc(hide.feed)}" data-item="${esc(it.id)}" data-version="${esc(it.version == null ? '' : it.version)}" aria-label="${esc(it.title || '이 항목')} 확인하고 닫기" title="확인하고 닫기">×</button>` : '';
   const chart = plFold(it, key) + plChart(it.chart);   // 줄 아래에 — 링크 안에 조작되는 것을 넣지 않는다. 펼치는 줄이 그래프보다 위(요약 가까이)
   const cls = [x ? 'pl-hide-row' : '', plTone(it)].filter(Boolean).join(' '), li = cls ? `<li class="${cls}">` : '<li>';

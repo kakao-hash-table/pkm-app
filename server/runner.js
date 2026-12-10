@@ -299,6 +299,7 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
       ...(P.normChart(it.chart) ? { chart: P.normChart(it.chart) } : {}),   // 버튼 없는 목록이 그리는 선 그래프(예: 누적 손익)
       ...(P.normFold(it.fold) ? { fold: P.normFold(it.fold) } : {}),   // 버튼 없는 목록에서 항목 아래 펼치는 줄(예: 최근 올인 판)
       ...(P.normStats(it.stats) ? { stats: P.normStats(it.stats) } : {}),   // 버튼 없는 목록에서 제목 아래 숫자 칸(라벨·값·작은 막대)
+      ...(P.normPeople(it.people) ? { people: P.normPeople(it.people) } : {}),   // 버튼 없는 목록에서 동그란 프로필 줄(예: 같은 테이블 상대)
       ...(['up', 'down'].includes(it.tone) ? { tone: it.tone } : {}),   // 손익 색 — up 빨강(이익)·down 파랑(손해)
       ...(Array.isArray(it.starts) ? { starts: it.starts.slice(0, 10).map(x => clip(x, 60)) } : {}),   // 이 항목에 둘 워크플로우 버튼(목록 start 중에서)   // 손익 색 — up 빨강(이익)·down 파랑(손해)
       vars: Object.fromEntries(Object.entries(it.vars && typeof it.vars === 'object' ? it.vars : {}).slice(0, 20).map(([k, v]) => [clip(k, 40), clip(v, k === 'project' ? 30000 : 6000)])),

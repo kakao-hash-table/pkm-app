@@ -111,13 +111,12 @@ const tile = (label, v, sub, scale) => ({ label, value: typeof v === 'number' ? 
 const scaleOf = (...xs) => Math.max(10, ...xs.filter(Number.isFinite).map(Math.abs));
 const levelOf = t => t.level || (/^AoF\s+(\D+?)\d*\s*\[/.exec(t.name) || [])[1] || '기타';   // 'AoF 중수1 [18]' → 중수
 const gameDay = at =>String(at).slice(0, 10).replace(/\//g, '-');   // 게임 기록 시각(한국 시간)의 날짜
-const oppLines = (t, vs = {}) => {   // 상대: 익스 대상(이 등급 기록 30판 이상)과 기록 쌓는 중으로 나눔
-  if (!t.opponents?.length) return ['상대가 아직 없어요'];
-  if (!t.opps) return [`상대: ${t.opponents.join(', ')}`];
-  const n = x => x.toLocaleString('ko-KR'), w = o => o.name in vs ? ` ${won(vs[o.name], true)}` : '', ex = t.opps.filter(o => o.exploit), rest = t.opps.filter(o => !o.exploit);
-  return [...(ex.length ? [`익스 대상: ${ex.map(o => `${o.name}${w(o)} (${n(o.hands)}판${o.style ? ` · ${o.style}` : ''})`).join(', ')}`] : []),
-    ...(rest.length ? [`기록 쌓는 중: ${rest.map(o => `${o.name}${w(o)} (${o.hands}/${t.minHands || 30}판)`).join(', ')}`] : [])];
-};
+// 같은 테이블 상대 → 동그란 프로필(pkm people): 이번 세션 그 상대와 주고받은 돈 · 기록 판 수 · 균형형/익스/기록 쌓는 중
+const peopleOf = (t, vs = {}) => (t.opps || (t.opponents || []).map(name => ({ name }))).map(o => {
+  const v = vs[o.name], n = o.hands || 0;
+  return { name: o.name, initial: /^G_\d+$/.test(o.name) ? o.name.slice(-2) : Array.from(o.name)[0], ...(v ? { value: won(v, true), tone: v > 0 ? 'up' : 'down' } : { value: '0' }),
+    sub: `${n.toLocaleString('ko-KR')}판`, badge: o.style === '균형형' ? '균형형' : o.exploit ? '익스' : `${n}/${t.minHands || 30}` };
+});
 // pkm 그래프는 점을 앞에서부터 200개만 그림 → 전체를 고르게 200개 이하로 줄임 (처음·마지막 점은 꼭 넣음)
 const thin = (a, max = 200) => a.length <= max ? a : Array.from({ length: max }, (_, i) => a[Math.round(i * (a.length - 1) / (max - 1))]);
 const clock = at => String(at || '').slice(11, 16);   // 게임 기록 시각 'YYYY-MM-DD HH:MM:SS' → HH:MM
@@ -194,8 +193,8 @@ if (mode === 'tables') {
       r?.hands ? tile('레이크 전 실력', skill, per(skill), sc) : null,
       stl != null ? tile('스틸', stl, `뺏음${r.st.sN} 뺏김${r.st.tN}`, sc) : null,
     ].filter(Boolean);
-    const meta = [`${r?.hands ? `${clock(r.from)}부터` : '아직 끝난 판이 없어요'}${evNo != null ? ' · 기대는 100판당' : ''}`, ...oppLines(t, r?.vs)];
-    const item = { id: t.name, title: `${t.name.replace(/^AoF\s+/, '')} · ${t.players}명 · ${wl != null ? won(wl, true) : '-'}`, tone: wl > 0 ? 'up' : wl < 0 ? 'down' : undefined, tags, meta, stats };
+    const meta = [`${r?.hands ? `${clock(r.from)}부터` : '아직 끝난 판이 없어요'}${evNo != null ? ' · 기대는 100판당' : ''}`], people = peopleOf(t, r?.vs);
+    const item = { id: t.name, title: `${t.name.replace(/^AoF\s+/, '')} · ${t.players}명 · ${wl != null ? won(wl, true) : '-'}`, tone: wl > 0 ? 'up' : wl < 0 ? 'down' : undefined, tags, meta, stats, ...(people.length ? { people } : {}) };
     const fold = allinFold(t); if (fold) item.fold = fold;
     if (r && r.series.length >= 2) item.chart = { label: `${r.hands}판 누적`, unit: 'bb', signed: true, points: thin(r.series) };
     return item;

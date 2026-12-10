@@ -169,6 +169,18 @@
     }).filter(Boolean);
     return out.length ? out : null;
   }
+  /* 목록 항목의 사람 줄(people) — [{ name, initial, value, sub, badge, tone }] 8명까지. 동그란 프로필(머리글자)에 값·보조 글·작은 배지.
+     name 20자·initial 2자(없으면 이름 첫 글자)·value 12자·sub 16자·badge 8자. tone(up|down)은 프로필 테두리 색 — 뜻은 value 부호로도 */
+  function normPeople(a){
+    if (!Array.isArray(a)) return null;
+    const t = (v, n) => String(v ?? '').trim().slice(0, n);
+    const out = a.slice(0, 8).map(x => {
+      if (!x || typeof x !== 'object' || !t(x.name, 20)) return null;
+      const name = t(x.name, 20);
+      return { name, initial: t(x.initial, 2) || Array.from(name)[0], ...(t(x.value, 12) ? { value: t(x.value, 12) } : {}), ...(t(x.sub, 16) ? { sub: t(x.sub, 16) } : {}), ...(t(x.badge, 8) ? { badge: t(x.badge, 8) } : {}), ...(['up', 'down'].includes(x.tone) ? { tone: x.tone } : {}) };
+    }).filter(Boolean);
+    return out.length ? out : null;
+  }
   /* 그래프 자리 — 0~1 좌표(y는 위가 0). 가로는 시각(모든 점에 t가 있고 뒤로 가지 않을 때), 아니면 순서.
      세로는 0을 포함한다(손익처럼 0이 기준인 값). zero: false면 값과 기준선의 범위만(위아래 8% 여유) — 이때 zero는 null */
   function chartGeom(chart){
@@ -553,7 +565,7 @@
     return null;
   }
 
-  const api = { SPEC, DIR, MODES, LIMITS, validate, runOf, runFeedback, cardFor, parseWorkflows, parseFeeds, parseSearches, parseEditors, parseChats, parseLinks, parseRanges, parseTables, checkHoldemStrategy, parseHands, RANKS, HAND_COMBOS, parseLinkRules, parseChoices, parseLintRules, normChart, normFold, normStats, chartGeom, startsOf, sortsOf, ignored, DOC_EXT, SCRIPT_EXT, IMG_EXT };
+  const api = { SPEC, DIR, MODES, LIMITS, validate, runOf, runFeedback, cardFor, parseWorkflows, parseFeeds, parseSearches, parseEditors, parseChats, parseLinks, parseRanges, parseTables, checkHoldemStrategy, parseHands, RANKS, HAND_COMBOS, parseLinkRules, parseChoices, parseLintRules, normChart, normFold, normStats, normPeople, chartGeom, startsOf, sortsOf, ignored, DOC_EXT, SCRIPT_EXT, IMG_EXT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PKMPlugin = api;
 })(typeof self !== 'undefined' ? self : this);

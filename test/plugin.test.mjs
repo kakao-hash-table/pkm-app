@@ -321,6 +321,13 @@ test('목록 묶음 — 처음 나온 순서로 묶고, 빈 group은 맨 위에,
   assert.equal(G('p', { name: '미신청', group: 'fold' }, rows.slice(1, 2), []), '<ul class="list"><li>b</li></ul>');
 });
 
+test('목록 항목의 사람 줄(people) — 이름이 있는 것만 8명까지, 머리글자는 없으면 이름 첫 글자', () => {
+  assert.equal(P.normPeople(null), null); assert.equal(P.normPeople([{ value: '+1' }, 3]), null);
+  assert.deepEqual(P.normPeople([{ name: 'G_1234567', initial: '67', value: '-6.3억', sub: '11,826판', badge: '균형형', tone: 'down', x: 1 }, { name: '하늘별', tone: 'red' }]),
+    [{ name: 'G_1234567', initial: '67', value: '-6.3억', sub: '11,826판', badge: '균형형', tone: 'down' }, { name: '하늘별', initial: '하' }]);
+  assert.equal(P.normPeople(Array.from({ length: 10 }, (_, i) => ({ name: 'p' + i }))).length, 8);
+});
+
 test('목록 항목의 숫자 칸(stats) — 라벨·값이 있는 것만 6개까지, bar는 -1~1로 자른다', () => {
   assert.equal(P.normStats(null), null); assert.equal(P.normStats([{ label: '운' }, { value: '+1' }, 3]), null);
   assert.deepEqual(P.normStats([{ label: '운 빼면', value: '+14.2bb', sub: '100판당 +11', bar: 0.4, x: 1 }, { label: '운', value: '-46bb', bar: -3 }, { label: '기대', value: '-3.7', bar: '' }]),
