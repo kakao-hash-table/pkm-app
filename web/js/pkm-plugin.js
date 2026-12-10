@@ -36,7 +36,7 @@
   }
 
   /* 피드 문서: "## 이름" 아래 "- 키: 값" 줄. 키 = run(필수) · every(분) · days(weekdays|daily) · hours(09:00-18:00) · start(워크플로우) · start_mode(auto|button)
-     · view(sections|inline|cards — inline이면 항목 자리에서 진행 상태를, cards면 항목마다 카드 한 장에 다 보이고 끝나면 사라진다) · reveal(cards에서 [이 kind 보기]를 누른 뒤에 보일 detail kind) · undo·undo_for(cards에서 끝난 뒤 토스트 [되돌리기]로 돌릴 워크플로우와 그 대상) · start_label(시작 버튼 글자) · sort(이름=키, 이름=-키 — 설명 아래 정렬 칩, 항목 sort[키]로 브라우저에서 정렬) · reask(yes — 항목 version이 바뀌면 내 확인을 기다리던 스크립트 단계를 다시 돌려 새로 묻는다) · search(검색 칸 안내 글 — 적으면 목록 위에 찾는 칸) · dismiss(yes — 확인하고 닫기) · count · notify(yes — 사이드바 알림) · empty. 다른 줄은 설명 */
+     · view(sections|inline|cards — inline이면 항목 자리에서 진행 상태를, cards면 항목마다 카드 한 장에 다 보이고 끝나면 사라진다) · reveal(cards에서 [이 kind 보기]를 누른 뒤에 보일 detail kind) · undo·undo_for(cards에서 끝난 뒤 토스트 [되돌리기]로 돌릴 워크플로우와 그 대상) · start_label(시작 버튼 글자) · sort(이름=키, 이름=-키 — 설명 아래 정렬 칩, 항목 sort[키]로 브라우저에서 정렬) · reask(yes — 항목 version이 바뀌면 내 확인을 기다리던 스크립트 단계를 다시 돌려 새로 묻는다) · search(검색 칸 안내 글 — 적으면 목록 위에 찾는 칸) · group(fold|open — 항목 group끼리 접는 묶음, open이면 펼쳐 둔다) · dismiss(yes — 확인하고 닫기) · count · notify(yes — 사이드바 알림) · empty. 다른 줄은 설명 */
   function parseFeeds(text){
     const out = []; let cur = null;
     for (const line of String(text || '').split('\n')){
@@ -53,7 +53,7 @@
   /* 검색·편집기 문서도 피드와 같은 꼴: "## 이름" 아래 "- 키: 값" 줄, 다른 줄은 설명 */
   const parseSearches = parseFeeds, parseEditors = parseFeeds, parseChats = parseFeeds, parseLinks = parseFeeds;
   const CHAT_SCOPES = ['profile', 'card', 'project', 'plugin'];
-  /* 레인지 표 문서: "## 이름" 아래 설명·"- 키: 값"(pick · then · title · mark · rest · note), "### 고를 것" 아래 줄들이 그 칸의 핸드 글(쉼표로 나눈 홀덤 표기).
+  /* 레인지 표 문서: "## 이름" 아래 설명·"- 키: 값"(pick · then · title · mark · rest · find · find_vs · note), "### 고를 것" 아래 줄들이 그 칸의 핸드 글(쉼표로 나눈 홀덤 표기).
      then이 있으면 두 번 고른다 — 고를 것 이름은 "첫째 / 둘째"(예: "### UTG / BTN") */
   function parseRanges(text){
     const out = []; let cur = null, spot = null;
@@ -147,6 +147,52 @@
       .map(l => l && Array.isArray(l.values) && l.values.length === c.points.length ? { label: String(l.label || '').slice(0, 30), values: l.values.slice(0, 200).map(v => v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v)) } : null)
       .filter(l => l && l.values.some(v => v != null));
     return { label: String(c.label || '').slice(0, 40), unit: String(c.unit || '').slice(0, 8), signed: c.signed === true, ...(c.zero === false ? { zero: false } : {}), points, ...(lines.length ? { lines } : {}) };
+  }
+  /* 목록 항목 아래 펼치는 줄(fold) — { label, open, rows:[{ text, parts, sub, tone }] }. parts가 있으면 그 조각으로 그리고 text는 화면 읽기용. 줄은 10개까지, 줄이 없으면 null(그리지 않는다).
+     text 200자·sub 200자·label 40자. tone은 up|down(손익 색)만. open: true면 처음에 펼쳐 둔다(사람이 접으면 그 브라우저에 기억) */
+  /* 줄 조각(parts) — 글 대신 짧은 조각으로 한 줄을 그릴 때: '글'(30자) | { tag: '짧은 표시'(8자), mark } | { cards: 'Ah 8c'(카드 1~7장), mark }.
+     cards는 카드 칩(숫자+무늬), tag는 작은 알약, mark: true면 강조(예: 내 패). 꼴이 틀린 조각은 버림 */
+  const CARD_RE = /^([2-9TJQKA][shdc])(\s+[2-9TJQKA][shdc]){0,6}$|^\?\?$/;
+  function normParts(a){
+    if (!Array.isArray(a)) return null;
+    const out = a.slice(0, 16).map(x => typeof x === 'string' ? (x.trim() ? x.trim().slice(0, 30) : null)
+      : x && typeof x === 'object' && typeof x.cards === 'string' && CARD_RE.test(x.cards.trim()) ? { cards: x.cards.trim().replace(/\s+/g, ' '), ...(x.mark === true ? { mark: true } : {}) }
+      : x && typeof x === 'object' && String(x.tag ?? '').trim() ? { tag: String(x.tag).trim().slice(0, 8), ...(x.mark === true ? { mark: true } : {}) } : null).filter(Boolean);
+    return out.length ? out : null;
+  }
+  function normFold(f){
+    if (!f || typeof f !== 'object' || !Array.isArray(f.rows)) return null;
+    const rows = f.rows.slice(0, 10).map(r => r && typeof r === 'object' && String(r.text ?? '').trim() ? { text: String(r.text).trim().slice(0, 200), ...(normParts(r.parts) ? { parts: normParts(r.parts) } : {}), ...(String(r.sub ?? '').trim() ? { sub: String(r.sub).trim().slice(0, 200) } : {}), ...(['up', 'down'].includes(r.tone) ? { tone: r.tone } : {}) } : null).filter(Boolean);
+    if (!rows.length) return null;
+    return { label: String(f.label || '').trim().slice(0, 40) || `${rows.length}줄 더 보기`, ...(f.open === true ? { open: true } : {}), rows };
+  }
+  /* 목록 항목의 숫자 칸(stats) — [{ label, value, sub, bar }] 6개까지. 줄글 대신 한눈에 보는 칸(예: 결과·운·운 빼면·스틸).
+     label 14자·value 16자·sub 30자. bar는 -1~1(0 기준 좌우 막대, 양수 오른쪽·음수 왼쪽) — 칸끼리 크기를 견주는 그림이라 뜻은 value 글로도 적는다 */
+  function normStats(a){
+    if (!Array.isArray(a)) return null;
+    const out = a.slice(0, 6).map(x => {
+      if (!x || typeof x !== 'object') return null;
+      const label = String(x.label ?? '').trim().slice(0, 14), value = String(x.value ?? '').trim().slice(0, 16);
+      if (!label || !value) return null;
+      const b = x.bar == null || x.bar === '' ? NaN : Number(x.bar);
+      return { label, value, ...(String(x.sub ?? '').trim() ? { sub: String(x.sub).trim().slice(0, 30) } : {}), ...(Number.isFinite(b) ? { bar: Math.max(-1, Math.min(1, b)) } : {}) };
+    }).filter(Boolean);
+    return out.length ? out : null;
+  }
+  /* 목록 항목의 사람 줄(people) — [{ name, initial, value, sub, badge, tone, muted, detail }] 20명까지(가로로 밀어 봄). 동그란 프로필(머리글자)에 값·보조 글·작은 배지.
+     name 20자·initial 2자(없으면 이름 첫 글자)·value 12자·sub 16자·badge 8자. tone(up|down)은 프로필 테두리 색 — 뜻은 value 부호로도.
+     muted: 흐리게(예: 떠난 사람). detail: 누르면 줄 아래에 펼치는 상세 { stats: (stats 와 같은 꼴), lines: [글 140자] 8줄 } */
+  function normPeople(a){
+    if (!Array.isArray(a)) return null;
+    const t = (v, n) => String(v ?? '').trim().slice(0, n);
+    const out = a.slice(0, 20).map(x => {
+      if (!x || typeof x !== 'object' || !t(x.name, 20)) return null;
+      const name = t(x.name, 20), d = x.detail && typeof x.detail === 'object' ? x.detail : null;
+      const detail = d ? { ...(normStats(d.stats) ? { stats: normStats(d.stats) } : {}), ...(Array.isArray(d.lines) && d.lines.some(l => t(l, 140)) ? { lines: d.lines.map(l => t(l, 140)).filter(Boolean).slice(0, 8) } : {}) } : null;
+      return { name, initial: t(x.initial, 2) || Array.from(name)[0], ...(t(x.value, 12) ? { value: t(x.value, 12) } : {}), ...(t(x.sub, 16) ? { sub: t(x.sub, 16) } : {}), ...(t(x.badge, 8) ? { badge: t(x.badge, 8) } : {}), ...(['up', 'down'].includes(x.tone) ? { tone: x.tone } : {}),
+        ...(x.muted === true ? { muted: true } : {}), ...(detail && Object.keys(detail).length ? { detail } : {}) };
+    }).filter(Boolean);
+    return out.length ? out : null;
   }
   /* 그래프 자리 — 0~1 좌표(y는 위가 0). 가로는 시각(모든 점에 t가 있고 뒤로 가지 않을 때), 아니면 순서.
      세로는 0을 포함한다(손익처럼 0이 기준인 값). zero: false면 값과 기준선의 범위만(위아래 8% 여유) — 이때 zero는 null */
@@ -289,7 +335,9 @@
         if (!ref) err(`${where}: run이 없어요`);
         else if (!bundled.includes(ref)) err(`${where}: permissions.bundled에 선언하지 않은 스크립트 "${ref}"`);
         const every = d.every == null ? 60 : Number(String(d.every).replace(/분$/, ''));
-        if (!(every >= 5 && every <= 1440)) err(`${where}: every는 5~1440분이에요`);
+        if (!(every >= 1 && every <= 1440)) err(`${where}: every는 1~1440분이에요`);
+        const live = d.live == null ? null : Number(String(d.live).replace(/초$/, ''));
+        if (live != null && !(Number.isInteger(live) && live >= 10 && live <= 300)) err(`${where}: live는 10~300초예요`);
         if (d.days && !['weekdays', 'daily'].includes(d.days)) err(`${where}: days는 weekdays 또는 daily`);
         if (d.hours && !HOURS_RE.test(d.hours)) err(`${where}: hours는 09:00-18:00 형식이에요`);
         if (d.start_mode && !['auto', 'button'].includes(d.start_mode)) err(`${where}: start_mode는 auto 또는 button`);
@@ -319,9 +367,11 @@
         if (sorts.length > 4) err(`${where}: sort는 4개까지예요`);
         if (sorts.length && ['inline', 'cards'].includes(d.view)) err(`${where}: sort는 view: ${d.view}에서 쓰지 않아요(항목 자리가 고정이에요)`);
         if (d.tab != null && (!String(d.tab).trim() || String(d.tab).length > 20)) err(`${where}: tab은 탭 이름 20자까지예요`);   // 플러그인 화면에서 이 목록을 따로 볼 탭(없으면 첫 탭 '할 일')
+        if (d.group && !['fold', 'open'].includes(d.group)) err(`${where}: group은 fold 또는 open`);
+        if (d.group && (d.view === 'cards' || d.controls)) err(`${where}: group은 view: cards·controls와 함께 쓰지 않아요`);
         if (feeds.some(x => x.name === d.name)) err(`${where}: 피드 이름이 겹쳐요`);
-        feeds.push({ name: d.name, file: f.path, description: d.description, run: String(d.run || ''), every: every || 60, days: d.days || 'daily', hours: d.hours || null,
-          ...(d.tab ? { tab: String(d.tab).trim().slice(0, 20) } : {}), start: starts[0] || null, starts, start_mode: starts.length ? d.start_mode || 'button' : null, ...(d.auto_scope === 'all' ? { auto_scope: 'all' } : {}), ...(d.history && d.view === 'inline' ? { history: String(d.history).trim().slice(0, 20) } : {}), empty: d.empty || '', count: d.count || null, notify: ['yes', 'push'].includes(d.notify), ...(d.notify === 'push' ? { push: true } : {}) });
+        feeds.push({ name: d.name, file: f.path, description: d.description, run: String(d.run || ''), every: every || 60, ...(live ? { live } : {}), days: d.days || 'daily', hours: d.hours || null,
+          ...(d.tab ? { tab: String(d.tab).trim().slice(0, 20) } : {}), ...(d.group ? { group: d.group } : {}), start: starts[0] || null, starts, start_mode: starts.length ? d.start_mode || 'button' : null, ...(d.auto_scope === 'all' ? { auto_scope: 'all' } : {}), ...(d.history && d.view === 'inline' ? { history: String(d.history).trim().slice(0, 20) } : {}), empty: d.empty || '', count: d.count || null, notify: ['yes', 'push'].includes(d.notify), ...(d.notify === 'push' ? { push: true } : {}) });
       }
     }
     // 검색 — 찾기 화면에서 사람이 누를 때만. {q}가 찾는 말
@@ -416,7 +466,8 @@
         const two = d.then != null, max = two ? 100 : 12;
         if (!d.spots.length) err(`${where}: 고를 것이 없어요("### 이름" 아래에 핸드를 적어 주세요)`);
         if (d.spots.length > max) err(`${where}: 고를 것은 ${max}개까지예요`);
-        for (const k of ['pick', 'then', 'mark', 'rest']) if (d[k] != null && (!String(d[k]).trim() || String(d[k]).length > 12)) err(`${where}: ${k}는 12자까지예요`);
+        for (const k of ['pick', 'then', 'mark', 'rest', 'find']) if (d[k] != null && (!String(d[k]).trim() || String(d[k]).length > 12)) err(`${where}: ${k}는 12자까지예요`);
+        if (d.find_vs != null && (!two || d.find == null || String(d.find_vs).trim() !== '첫째')) err(`${where}: find_vs는 then과 find가 있을 때 '첫째'로만 써요(첫째가 먼저 한 자리, 둘째가 내 자리)`);
         if (d.title != null && (!two || String(d.title).length > 40 || !String(d.title).includes('{a}') || !String(d.title).includes('{b}'))) err(`${where}: title은 then이 있을 때만, {a}와 {b}를 넣어 40자까지예요`);
         const spots = d.spots.map(sp => {
           const r = parseHands(sp.text), parts = sp.name.split(/\s*\/\s*/).map(x => x.trim());
@@ -430,7 +481,7 @@
         if (two){ const as = [...new Set(spots.map(x => x.a))]; if (as.length > 12 || as.some(a => spots.filter(x => x.a === a).length > 12)) err(`${where}: 고를 것은 단계마다 12개까지예요`); }
         if (ranges.some(x => x.name === d.name)) err(`${where}: 레인지 표 이름이 겹쳐요`);
         ranges.push({ name: d.name, file: f.path, description: d.description, pick: d.pick ? String(d.pick).trim() : '고르기', ...(two ? { then: String(d.then).trim(), title: d.title ? String(d.title) : '' } : {}),
-          mark: d.mark ? String(d.mark).trim() : '포함', ...(d.rest ? { rest: String(d.rest).trim() } : {}), note: d.note ? String(d.note).slice(0, 500) : '', spots });
+          mark: d.mark ? String(d.mark).trim() : '포함', ...(d.rest ? { rest: String(d.rest).trim() } : {}), ...(d.find ? { find: String(d.find).trim() } : {}), ...(d.find_vs ? { find_vs: true } : {}), note: d.note ? String(d.note).slice(0, 500) : '', spots });
       }
     }
     // 홀덤 테이블 — 앱이 테이블을 그리고 봇을 돌린다. 플러그인은 블라인드·스택·좌석과 전략 표(JSON)만 준다. 실행되는 것은 없다
@@ -527,7 +578,7 @@
     return null;
   }
 
-  const api = { SPEC, DIR, MODES, LIMITS, validate, runOf, runFeedback, cardFor, parseWorkflows, parseFeeds, parseSearches, parseEditors, parseChats, parseLinks, parseRanges, parseTables, checkHoldemStrategy, parseHands, RANKS, HAND_COMBOS, parseLinkRules, parseChoices, parseLintRules, normChart, chartGeom, startsOf, sortsOf, ignored, DOC_EXT, SCRIPT_EXT, IMG_EXT };
+  const api = { SPEC, DIR, MODES, LIMITS, validate, runOf, runFeedback, cardFor, parseWorkflows, parseFeeds, parseSearches, parseEditors, parseChats, parseLinks, parseRanges, parseTables, checkHoldemStrategy, parseHands, RANKS, HAND_COMBOS, parseLinkRules, parseChoices, parseLintRules, normChart, normFold, normStats, normPeople, chartGeom, startsOf, sortsOf, ignored, DOC_EXT, SCRIPT_EXT, IMG_EXT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PKMPlugin = api;
 })(typeof self !== 'undefined' ? self : this);

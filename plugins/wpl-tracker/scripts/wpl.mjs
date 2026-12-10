@@ -1,0 +1,253 @@
+#!/usr/bin/env node
+// WPL 트래커 — 게임 컴퓨터(VM)의 aof/scripts/wpl-snapshot.mjs 를 ssh 로 불러 보유 코인과 테이블별 손익을 목록으로 낸다.
+//   node scripts/wpl.mjs asset|tables --host=<ssh 이름> --dir=<aof 폴더>
+// 기록: <프로필>/_플러그인/.data/wpl-tracker/history.json (보유 코인 시각별, 4일치 — 그래프용) · 받은 한 장은 .cache/snap.json 에 10초 둔다(같은 때 가져오는 목록 셋이 함께 쓴다)
+//       opponents.json — 날짜별 상대별 손익 (판마다 내 손익을 맞붙은 상대에게 나눠 붙인 것, 7일치)
+//       sessions.json — 테이블별로 끝난 판 결과를 쌓아 세션 손익을 센다. 게임의 winloss(칩 − 누적 바이인)는 AoF 에서 자동 충전이 바이인으로 쌓여 손익이 아니다.
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const args = Object.fromEntries(process.argv.slice(3).map(a => { const m = /^--([\w-]+)=(.*)$/s.exec(a); return m ? [m[1], m[2]] : [a, true]; }));
+const mode = process.argv[2];
+const here = path.dirname(fileURLToPath(import.meta.url));
+const profile = args.profile ? path.resolve(args.profile) : path.resolve(here, '..', '..', '..');   // <프로필>/_플러그인/wpl-tracker/scripts
+const DATA = path.join(profile, '_플러그인', '.data', 'wpl-tracker'), CACHE = path.join(DATA, '.cache'), HIST = path.join(DATA, 'history.json'), SNAP = path.join(CACHE, 'snap.json'), SESS = path.join(DATA, 'sessions.json'), OPP = path.join(DATA, 'opponents.json');
+const chipsOf = s => (s.tables || []).reduce((a, t) => a + (t.money?.chips || 0), 0);   // 테이블에 앉아 있는 칩 (바이인으로 잔고에서 빠져 있는 돈)
+const totalOf = s => Math.round(s.gold + chipsOf(s));
+const print = o => { process.stdout.write(JSON.stringify(o) + '\n'); process.exit(0); };
+
+const won = (n, signed = false) => {
+  if (n == null || !Number.isFinite(n)) return '?';
+  const s = n > 0 && signed ? '+' : n < 0 ? '-' : '', a = Math.abs(n);
+  if (a >= 1e8) return `${s}${(a / 1e8).toFixed(2)}억`;
+  if (a >= 1e4) return `${s}${Math.round(a / 1e4).toLocaleString('ko-KR')}만`;
+  return `${s}${Math.round(a).toLocaleString('ko-KR')}`;
+};
+const bbs = (n, signed = true) => `${n > 0 && signed ? '+' : ''}${(Math.round(n * 10) / 10).toLocaleString('ko-KR')}bb`;
+const hm = iso => new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
+const hms = iso => new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+const dayOf = iso => new Date(iso).toLocaleDateString('sv-SE');   // 이 컴퓨터 시간대의 YYYY-MM-DD
+
+function snapshot() {
+  try { const s = JSON.parse(fs.readFileSync(SNAP, 'utf8')); if (Date.now() - Date.parse(s.at) < 10000) return keep(s); } catch {}
+  const host = String(args.host || ''), dir = String(args.dir || '');
+  if (!host || !dir) return { error: 'settings' };
+  if (!/^[\w.@-]+$/.test(host) || !/^[A-Za-z]:[\w\\/ .()-]+$/.test(dir)) return { error: 'settings-bad' };
+  let text;
+  try {
+    text = execFileSync('/usr/bin/ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', host, `cd /d "${dir}" && node\\node.exe --no-warnings scripts\\wpl-snapshot.mjs`],
+      { encoding: 'utf8', timeout: 90000, stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (e) { return { error: e.code === 'ETIMEDOUT' ? 'timeout' : 'ssh', detail: String(e.stderr || e.message).trim().split('\n').pop().slice(0, 160) }; }
+  const line = text.trim().split('\n').pop();
+  let s; try { s = JSON.parse(line); } catch { return { error: 'parse', detail: line.slice(0, 160) }; }
+  fs.mkdirSync(CACHE, { recursive: true }); fs.writeFileSync(SNAP, JSON.stringify(s));
+  if (s.gold > 0) {
+    let h = []; try { h = JSON.parse(fs.readFileSync(HIST, 'utf8')); } catch {}
+    const last = h[h.length - 1];
+    if (!last || Date.parse(s.at) - Date.parse(last.t) >= 60000) h.push({ t: s.at, gold: Math.round(s.gold), total: totalOf(s) });
+    const keep = Date.now() - 4 * 864e5; h = h.filter(p => Date.parse(p.t) >= keep);
+    fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(HIST, JSON.stringify(h));
+  }
+  return keep(s);
+}
+function keep(s) {   // 판 결과를 테이블별로 쌓는다 (같은 판은 한 번만)
+  if (Array.isArray(s.tables)) {
+    let ss = {}; try { ss = JSON.parse(fs.readFileSync(SESS, 'utf8')); } catch {}
+    let op = {}; try { op = JSON.parse(fs.readFileSync(OPP, 'utf8')); } catch {}
+    for (const t of s.tables) {
+      // 같은 이름([12])이라도 방 번호가 바뀌면(다시 들어감·방 이동) 게임처럼 새로 셈 — 전엔 이름으로만 묶어 이어 붙였음
+      if (ss[t.name] && t.room && ss[t.name].room && ss[t.name].room !== t.room) delete ss[t.name];
+      const x = ss[t.name] ||= { since: s.at, room: t.room, hands: {} };
+      x.room ||= t.room; x.last = s.at;
+      const lvName = levelOf(t);
+      for (const [at, net, bb, vs, luck, st, rk] of t.recent?.list || []) {
+        if (at && (!(at in x.hands) || (vs && !x.hands[at][2]) || (luck !== undefined && x.hands[at][3] === undefined) || (st !== undefined && x.hands[at][4] === undefined) || (rk !== undefined && x.hands[at][5] === undefined))) x.hands[at] = [net, bb, vs || null, luck, st, rk];
+        if (!at || !bb) continue;
+        const D = op[gameDay(at)] ||= { seen: {}, opp: {}, from: at }, key = `${t.name}|${at}`;
+        const L = (D.lv ||= {})[lvName] ||= { hands: 0, bb: 0, luck: 0, sd: 0, from: at };   // 등급별 하루 손익 (운 빼면 보기용)
+        if (!(D.hseen ||= {})[key]) { D.hseen[key] = 1; L.hands++; L.bb += net / bb; if (at < L.from) L.from = at; }
+        if (luck !== undefined && !(D.lseen ||= {})[key]) {   // 운 몫(1:1 올인 쇼다운의 실제 − 기댓값)은 따로 한 번만
+          D.lseen[key] = 1; D.lfrom = !D.lfrom || at < D.lfrom ? at : D.lfrom;
+          if (luck) { const o = D.opp[luck[0]] ||= { net: 0, bb: 0, hands: 0 }; o.luck = (o.luck || 0) + luck[1] / bb; o.sd = (o.sd || 0) + 1; L.luck += luck[1] / bb; L.sd++; }
+        }
+        if (rk !== undefined && !(D.rseen ||= {})[key]) {   // 레이크: 판마다 내 몫(1:1 쇼다운은 승률×레이크) — 등급별 하루 합과 1:1 상대별
+          D.rseen[key] = 1; D.rfrom = !D.rfrom || at < D.rfrom ? at : D.rfrom; L.rake = (L.rake || 0) + rk / bb; if (luck) L.rsd = (L.rsd || 0) + 1;
+          if (luck) { const o = D.opp[luck[0]] ||= { net: 0, bb: 0, hands: 0 }; o.rake = (o.rake || 0) + rk / bb; o.rsd = (o.rsd || 0) + 1; }
+        }
+        if (st && !(D.sseen ||= {})[key]) {   // 스틸: 내가 뺏은 블라인드(s)·뺏긴 블라인드(t) — 등급별 하루 합과 상대별(그 판의 맞붙은 몫)
+          D.sseen[key] = 1; D.sfrom = !D.sfrom || at < D.sfrom ? at : D.sfrom; const T = (D.steal ||= {})[lvName] ||= { s: 0, sN: 0, t: 0, tN: 0 };
+          if (st === 's') { T.s += net / bb; T.sN++; } else { T.t += net / bb; T.tN++; }
+          for (const [name, v] of Object.entries(vs || {})) if (v) { const o = D.opp[name] ||= { net: 0, bb: 0, hands: 0 }; if (st === 's') { o.sOk = (o.sOk || 0) + v / bb; o.sOkN = (o.sOkN || 0) + 1; } else { o.sBy = (o.sBy || 0) + v / bb; o.sByN = (o.sByN || 0) + 1; } }
+        }
+        if (!vs || D.seen[key]) continue; D.seen[key] = 1; if (at < D.from) D.from = at;
+        for (const [name, v] of Object.entries(vs)) { const o = D.opp[name] ||= { net: 0, bb: 0, hands: 0 }; o.net += v; o.bb += v / bb; o.hands++; }
+      }
+    }
+    for (const d of Object.keys(op).sort().slice(0, -7)) delete op[d];
+    fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(OPP, JSON.stringify(op));
+    for (const k of Object.keys(ss)) if (Date.parse(s.at) - Date.parse(ss[k].last) > 10 * 60000) delete ss[k];   // 10분 넘게 안 보이면 일어난 것으로 본다
+    fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(SESS, JSON.stringify(ss));
+  }
+  return s;
+}
+const session = name => {
+  let ss = {}; try { ss = JSON.parse(fs.readFileSync(SESS, 'utf8')); } catch {}
+  const x = ss[name]; if (!x) return null;
+  const hs = Object.entries(x.hands).sort(([a], [b]) => a.localeCompare(b));
+  if (!hs.length) return { hands: 0, net: 0, bb: 0, series: [], from: null };
+  let cum = 0; const series = hs.map(([, [n, b]]) => +(cum += n / b).toFixed(2));
+  const vs = {}; for (const [, [, , v]] of hs) for (const [n, x] of Object.entries(v || {})) vs[n] = (vs[n] || 0) + x;
+  const sd = hs.filter(([, h]) => h[3]), luck = sd.reduce((a, [, h]) => a + h[3][1] / h[1], 0);
+  const st = { s: 0, sN: 0, t: 0, tN: 0, from: (hs.find(([, h]) => h[4] !== undefined) || [])[0] };
+  const rake = hs.reduce((a, [, h]) => a + (h[5] !== undefined ? h[5] / h[1] : h[3] ? h[3][2] * RAKE_HU : 0), 0);   // 레이크 몫을 안 적던 옛 판은 1:1 쇼다운만 승률 × 0.5bb 로 어림
+  for (const [, [n, b, , , k]] of hs) if (k === 's') { st.s += n / b; st.sN++; } else if (k === 't') { st.t += n / b; st.tN++; }
+  return { hands: hs.length, net: hs.reduce((a, [, [n]]) => a + n, 0), bb: cum, series, from: hs[0][0], vs, sd: sd.length, luck, st, rake };
+};
+const RAKE_HU = 0.5;   // 1:1 올인 팟(20bb)의 레이크 2.5% = 0.5bb — 레이크 몫을 안 적던 판의 어림값(× 내 승률)
+const rakeOf = x => (x.rake || 0) + Math.max(0, (x.sd || 0) - (x.rsd || 0)) * 0.5 * RAKE_HU;   // 하루·상대 합: 적은 몫 + 안 적은 1:1 쇼다운은 승률 50% 로 어림
+// 숫자 칸(pkm stats): bb 값은 같은 항목 안에서 가장 큰 값을 기준으로 막대 길이를 맞춤
+const bbt = v => Math.abs(v) >= 100 ? `${v > 0 ? '+' : ''}${Math.round(v).toLocaleString('ko-KR')}bb` : bbs(v);   // 칸 안은 좁아서 100bb 넘으면 소수점 뺌
+const tile = (label, v, sub, scale) => ({ label, value: typeof v === 'number' ? bbt(v) : v, ...(sub ? { sub } : {}), ...(typeof v === 'number' && scale ? { bar: +(v / scale).toFixed(3) } : {}) });
+const scaleOf = (...xs) => Math.max(10, ...xs.filter(Number.isFinite).map(Math.abs));
+const levelOf = t => t.level || (/^AoF\s+(\D+?)\d*\s*\[/.exec(t.name) || [])[1] || '기타';   // 'AoF 중수1 [18]' → 중수
+const gameDay = at =>String(at).slice(0, 10).replace(/\//g, '-');   // 게임 기록 시각(한국 시간)의 날짜
+// 같은 테이블 상대 → 동그란 프로필(pkm people). 지금 앉은 사람 먼저, 이번 세션에 주고받다 떠난 사람은 뒤에 흐리게.
+// 누르면: 오늘 그 상대와의 전적(결과·운·레이크·레이크 전 실력·스틸) + 어떻게 읽히는지(스팟 빈도·실제 공개 패 구성) + 익스 내역
+const SPOT_NAME = k => k.includes('→') ? `${k.split('→')[1]} 콜(${k.split('→')[0]} 올인에)` : `${k} 올인`;
+const GRP = [['A', 'A'], ['K', 'K'], ['pair', '페어'], ['bw', '브로드웨이'], ['weak', '약한 패']];
+function personDetail(o, d) {
+  const stats = [];
+  if (d) { const lk = d.luck || 0, rk = rakeOf(d), sk = d.bb - lk + rk, stl = d.sOkN || d.sByN ? (d.sOk || 0) + (d.sBy || 0) : null, sc = scaleOf(d.bb, lk, rk, sk, stl);
+    stats.push(tile('오늘 결과', d.bb, `${d.hands}판`, sc), ...(d.sd ? [tile('운', lk, `올인 ${d.sd}판`, sc), tile('레이크', -rk, null, sc)] : []), tile('레이크 전 실력', sk, d.hands >= 30 ? `/100판 ${bbs(sk / d.hands * 100)}` : null, sc), ...(stl != null ? [tile('스틸', stl, `뺏음${d.sOkN || 0} 뺏김${d.sByN || 0}`, sc)] : [])); }
+  const lines = [];
+  if (!o) lines.push('자리를 떠났어요 — 위 숫자는 오늘 이 상대와 주고받은 것이에요');
+  else {
+    lines.push(`읽기 · ${o.style || (o.exploit ? '익스 대상' : '기록 쌓는 중')} · 기록 ${(o.hands || 0).toLocaleString('ko-KR')}판`);
+    const sp = (o.read?.spots || []).filter(x => x[4] > 0).map(([k, f, pf, rf]) => `${SPOT_NAME(k)} ${f}% (방 ${pf}%${rf != null ? ` · 최근 ${rf}%` : ''})`);
+    for (let i = 0; i < sp.length; i += 2) lines.push(sp.slice(i, i + 2).join(' · '));
+    for (const [k, g] of Object.entries(o.read?.own || {})) lines.push(`실제 ${SPOT_NAME(k)} 패 ${g.n}개: ${GRP.filter(([x]) => g[x]).map(([x, nm]) => `${nm} ${g[x]}%`).join(' · ')}`);
+    const e = o.ex;
+    lines.push(e ? `익스 · 최근 판단 ${e.n.toLocaleString('ko-KR')}판 중 범위표에서 바꾼 판 ${e.ch}${e.ch ? ` (올인 ${e.push} · 폴드 ${e.fold})` : ''}${e.last ? ` · 마지막 ${e.last}` : ''}` : '익스 · 아직 이 상대가 걸린 판단이 없어요');
+    if (o.read?.own) lines.push('범위는 이 상대가 실제로 보여 준 패 구성으로 계산해요' + (o.read.spots.some(x => x[3] != null) ? ' · 최근에 달라진 빈도는 일부 반영' : ''));
+  }
+  return { ...(stats.length ? { stats } : {}), lines: lines.slice(0, 8) };
+}
+const peopleOf = (t, vs = {}, D = {}) => {
+  const here = t.opps || (t.opponents || []).map(name => ({ name })), seated = new Set(here.map(o => o.name));
+  const face = (name, v) => ({ name, initial: /^G_\d+$/.test(name) ? name.slice(-2) : Array.from(name)[0], ...(v ? { value: won(v, true), tone: v > 0 ? 'up' : 'down' } : { value: '0' }) });
+  const now = here.map(o => { const n = o.hands || 0; return { ...face(o.name, vs[o.name]), sub: `${n.toLocaleString('ko-KR')}판`, badge: o.style === '균형형' ? '균형형' : o.exploit ? '익스' : `${n}/${t.minHands || 30}`, detail: personDetail(o, D[o.name]) }; });
+  const gone = Object.entries(vs).filter(([name, v]) => !seated.has(name) && v).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+    .map(([name, v]) => ({ ...face(name, v), sub: '떠남', badge: '나감', muted: true, detail: personDetail(null, D[name]) }));
+  return [...now, ...gone].slice(0, 20);
+};
+// pkm 그래프는 점을 앞에서부터 200개만 그림 → 전체를 고르게 200개 이하로 줄임 (처음·마지막 점은 꼭 넣음)
+const thin = (a, max = 200) => a.length <= max ? a : Array.from({ length: max }, (_, i) => a[Math.round(i * (a.length - 1) / (max - 1))]);
+const clock = at => String(at || '').slice(11, 16);   // 게임 기록 시각 'YYYY-MM-DD HH:MM:SS' → HH:MM
+
+const WHY = {
+  settings: ['연결 정보를 넣어 주세요', '준비와 설정에서 게임 컴퓨터 ssh 이름과 aof 폴더를 적어 주세요'],
+  'settings-bad': ['연결 정보를 다시 확인해 주세요', 'ssh 이름은 영문·숫자로, aof 폴더는 C:/… 처럼 적어 주세요'],
+  ssh: ['게임 컴퓨터에 접속하지 못했어요', 'VM 이 켜져 있는지, 이 Mac 에서 ssh 로 들어갈 수 있는지 확인해 주세요'],
+  timeout: ['게임 컴퓨터가 답하지 않아요', 'VM 이 바쁘거나 멈췄을 수 있어요. 5분 뒤 다시 가져와요'],
+  parse: ['게임 컴퓨터에서 읽은 값이 이상해요', 'aof 폴더에 scripts/wpl-snapshot.mjs 가 있는지 확인해 주세요'],
+  'wpl-off': ['WPL 이 꺼져 있어요', 'WPL 을 켜면 다음 가져오기 때 보여요'],
+  'not-ready': ['WPL 화면을 읽을 준비가 아직 안 됐어요', 'WPL 을 켠 직후면 잠시 뒤 다시 가져와요'],
+};
+const problem = s => { const [title, hint] = WHY[s.error] || ['값을 읽지 못했어요', String(s.error)]; return { id: 'error', title, meta: [hint, ...(s.detail ? [s.detail] : [])], tags: ['확인 필요'] }; };
+
+const s = snapshot();
+if (mode === 'asset') {
+  if (s.error) print({ items: [problem(s)] });
+  if (s.gold == null) print({ items: [{ id: 'asset', title: '보유 코인을 아직 못 읽었어요', meta: ['로비나 테이블에서 잔고가 한 번 갱신되면 보여요', `${hm(s.at)} 기준`] }] });
+  let h = []; try { h = JSON.parse(fs.readFileSync(HIST, 'utf8')); } catch {}
+  const today = h.filter(p => p.total != null && dayOf(p.t) === dayOf(s.at)), start = today[0], total = totalOf(s), chips = chipsOf(s);
+  const ses = s.tables.map(t => session(t.name)).filter(Boolean), sum = ses.reduce((a, r) => a + r.net, 0);
+  const delta = start ? total - start.total : 0;
+  let op = {}; try { op = JSON.parse(fs.readFileSync(OPP, 'utf8')); } catch {}
+  const day = Object.keys(op).sort().pop(), LV = day ? op[day].lv || {} : {};
+  const STL = day ? op[day].steal || {} : {};
+  const stAll = Object.values(STL).reduce((a, x) => ({ s: a.s + x.s, sN: a.sN + x.sN, t: a.t + x.t, tN: a.tN + x.tN }), { s: 0, sN: 0, t: 0, tN: 0 });
+  const lvs = Object.entries(LV).filter(([, L]) => L.hands).sort(([, a], [, b]) => b.hands - a.hands).slice(0, 3), lsc = scaleOf(...lvs.map(([, L]) => L.bb - L.luck + rakeOf(L)), stAll.s + stAll.t);
+  const item = {
+    id: 'asset', title: `보유 ${won(total)}`, tone: delta > 0 ? 'up' : delta < 0 ? 'down' : undefined,
+    stats: [
+      { label: '오늘', value: start && today.length > 1 ? won(delta, true) : '처음 잼', ...(start ? { sub: `${won(start.total)}부터` } : {}) },
+      { label: '잔고', value: won(s.gold), sub: `칩 ${won(chips)}` },
+      ...lvs.map(([name, L]) => tile(`${name} 실력`, L.bb - L.luck + rakeOf(L), `레이크 ${bbt(-rakeOf(L))} · 결과 ${bbt(L.bb)}`, lsc)),
+      ...(stAll.sN || stAll.tN ? [tile('오늘 스틸', stAll.s + stAll.t, `뺏음${stAll.sN} 뺏김${stAll.tN}`, lsc)] : []),
+    ],
+    meta: [`테이블 ${s.tables.length}개 · 손익 합 ${won(sum, true)}`, `${hms(s.at)} 기준 · 실력 = 운·레이크 뺀 몫${op[day]?.sfrom ? ` · 스틸은 ${clock(op[day].sfrom)}부터` : ''}`],
+  };
+  if (today.length >= 2) item.chart = { label: '오늘 보유 코인', unit: '억', zero: false, points: thin(today).map(p => ({ t: p.t, v: +(p.total / 1e8).toFixed(4) })) };
+  print({ items: [item] });
+}
+// 최근 올인 판 한 줄: 올인한 순서대로 '자리 닉 패 올인 → 자리 닉 패 콜', 나는 '나'. 패는 끝난 판에 공개된 것만 (안 보였으면 '패 안 보임')
+const SUIT = { s: '♠', h: '♥', d: '♦', c: '♣' };
+const cardsTxt = c => c ? c.split(' ').map(x => x[0] + (SUIT[x[1]] || x[1])).join('') : '패 안 보임';
+const allinFold = t => {   // 테이블 항목 아래 펼치는 줄 — 최근 5판, 한 판 한 줄(시각·자리·카드 칩·내 승률·결과), 처음엔 접어 둠
+  const rows = (t.allins || []).slice(0, 5).map(a => {
+    const who = o => `${o.pos || '?'} ${o === a.me ? '나' : o.name} ${cardsTxt(o.cards)} ${o.act}`;
+    const order = [a.me, ...a.opps].sort((x, y) => (x.act === '올인' ? 0 : 1) - (y.act === '올인' ? 0 : 1));
+    // 짧게 그리는 조각: 시각 · (자리 알약 + 카드 칩) → … · 내 승률 · 결과. 내 자리·패는 강조(mark). 글(text)은 화면 읽기용으로 그대로
+    const parts = [clock(a.at)];
+    order.forEach((o, i) => { if (i) parts.push('→'); parts.push({ tag: o.pos || '?', ...(o === a.me ? { mark: true } : {}) }, { cards: o.cards || '??', ...(o === a.me ? { mark: true } : {}) }); });
+    if (a.eq != null) parts.push(`${Math.round(a.eq * 100)}%`);
+    parts.push(`${a.net > 0 ? '+' : ''}${Math.round(a.net)}`);
+    return { text: `${clock(a.at)} ${order.map(who).join(' → ')} · ${bbs(a.net)}${a.eq != null ? ` (내 승률 ${Math.round(a.eq * 100)}%)` : ''}`, parts, tone: a.net > 0 ? 'up' : a.net < 0 ? 'down' : undefined };
+  });
+  return rows.length ? { label: `최근 올인 ${rows.length}판`, rows } : null;
+};
+if (mode === 'tables') {
+  let OPD = {}; try { const op = JSON.parse(fs.readFileSync(OPP, 'utf8')), day = Object.keys(op).sort().pop(); OPD = day ? op[day].opp : {}; } catch {}   // 오늘 상대별 전적(프로필 상세)
+  if (s.error) print({ items: [problem(s)] });
+  const rank = t => t.headsUp ? 0 : t.players <= 1 ? 2 : 1;
+  const num = t => +((/\[(\d+)\]/.exec(t.name) || [])[1] || 999);
+  const items = [...s.tables].sort((a, b) => rank(a) - rank(b) || num(a) - num(b)).map(t => {
+    const r = session(t.name), wl = r?.hands ? r.net : null;
+    const bal = (t.opps || []).filter(o => o.style === '균형형').length;   // 균형형 = 솔버 범위대로 치는 상대 — 1:1 이면 둘 다 레이크만큼 잃음
+    const tags = t.headsUp ? [bal ? '1:1 균형형 상대 — 지금 일어나세요' : '1:1 — 일어나기 권장'] : t.players <= 1 ? ['상대 없음'] : [];
+    const ex = (t.opps || []).filter(o => o.exploit).length; if (ex) tags.push(`익스 대상 ${ex}명`);
+    if (bal && !t.headsUp) tags.push(`균형형 ${bal}명`);
+    if (t.ev?.ev < 0 && !t.headsUp && t.players > 1) tags.push('기대 마이너스 — 일어나기 고려');
+    // 숫자 칸: 기대 · 결과 · 운 · 운 빼면 · 스틸 (줄글은 상대 이름만 남김)
+    // 결과 = 운 + 레이크 + 레이크 전 실력. 기대도 레이크 전 값과 레이크를 나눠 봄
+    const skill = r?.hands ? r.bb - (r.luck || 0) + (r.rake || 0) : null, stl = r?.st && (r.st.sN || r.st.tN) ? r.st.s + r.st.t : null, sc = scaleOf(r?.bb, r?.luck, r?.rake, skill, stl);
+    const per = v => r.hands >= 30 ? `/100판 ${bbs(v / r.hands * 100)}` : null;
+    const evNo = t.ev?.ev != null && t.ev.rake != null ? t.ev.ev + t.ev.rake : null;
+    const stats = [
+      t.ev?.pending ? tile('레이크 전 기대', '계산 중', '1분쯤') : evNo != null ? tile('레이크 전 기대', evNo, `레이크 ${(-t.ev.rake).toFixed(1)}`, 5) : null,
+      r?.hands ? tile('결과', r.bb, `${r.hands}판`, sc) : null,
+      r?.sd ? tile('운', r.luck, `올인 ${r.sd}판`, sc) : null,
+      r?.hands ? tile('레이크', -(r.rake || 0), per(-(r.rake || 0)), sc) : null,
+      r?.hands ? tile('레이크 전 실력', skill, per(skill), sc) : null,
+      stl != null ? tile('스틸', stl, `뺏음${r.st.sN} 뺏김${r.st.tN}`, sc) : null,
+    ].filter(Boolean);
+    const meta = [`${r?.hands ? `${clock(r.from)}부터` : '아직 끝난 판이 없어요'}${evNo != null ? ' · 기대는 100판당' : ''}`], people = peopleOf(t, r?.vs, OPD);
+    const item = { id: t.name, title: `${t.name.replace(/^AoF\s+/, '')} · ${t.players}명 · ${wl != null ? won(wl, true) : '-'}`, tone: wl > 0 ? 'up' : wl < 0 ? 'down' : undefined, tags, meta, stats, ...(people.length ? { people } : {}) };
+    const fold = allinFold(t); if (fold) item.fold = fold;
+    if (r && r.series.length >= 2) item.chart = { label: `${r.hands}판 누적`, unit: 'bb', signed: true, points: thin(r.series) };
+    return item;
+  });
+  print({ items, note: `${hms(s.at)} 기준 · 화면을 열어 두면 15초마다, 닫아 두면 가져오는 주기마다 가져와요` });   // 1:1 테이블은 맨 위·태그로만 (휴대폰 알림은 2026-12-10 사용자 요청으로 뺌)
+}
+if (mode === 'opps') {
+  if (s.error) print({ items: [problem(s)] });
+  let op = {}; try { op = JSON.parse(fs.readFileSync(OPP, 'utf8')); } catch {}
+  const day = Object.keys(op).sort().pop(), D = day ? op[day].opp : {};
+  const where = {}; for (const t of s.tables || []) for (const o of t.opps || t.opponents.map(name => ({ name }))) (where[o.name] ||= { tables: [], o }).tables.push(t.name.replace(/^AoF\s+\S+\s*/, ''));
+  const items = Object.entries(D).filter(([name, o]) => o.net !== 0 || where[name]).sort(([, a], [, b]) => Math.abs(b.net) - Math.abs(a.net)).slice(0, 40).map(([name, o]) => {
+    const now = where[name];
+    return { id: name, title: `${name} · ${won(o.net, true)}`, tone: o.net > 0 ? 'up' : o.net < 0 ? 'down' : undefined,
+      tags: [...(now?.o.exploit ? ['익스 대상'] : []), ...(now?.o.style ? [now.o.style] : [])],
+      stats: (() => { const lk = o.luck || 0, rk = rakeOf(o), sk = o.bb - lk + rk, stl = o.sOkN || o.sByN ? (o.sOk || 0) + (o.sBy || 0) : null, sc = scaleOf(o.bb, lk, rk, sk, stl);
+        return [tile('결과', o.bb, `${o.hands}판`, sc), ...(o.sd ? [tile('운', lk, `올인 ${o.sd}판`, sc), tile('레이크', -rk, '둘이 올인한 판', sc)] : []), tile('레이크 전 실력', sk, o.hands >= 30 ? `/100판 ${bbs(sk / o.hands * 100)}` : null, sc),
+          ...(stl != null ? [tile('스틸', stl, `뺏음${o.sOkN || 0} 뺏김${o.sByN || 0}`, sc)] : [])]; })(),
+      meta: [
+        now ? `지금 같은 테이블: ${now.tables.join(', ')}` : '지금 같은 테이블에 없음'] };
+  });
+  const tot = Object.values(D).reduce((a, o) => a + o.net, 0);
+  print({ items, note: day ? `오늘 ${clock(op[day].from)}부터 · 합 ${won(tot, true)} · 판마다 내 손익을 맞붙은 상대에게 나눠 붙였어요${op[day].lfrom ? ` · 운은 ${clock(op[day].lfrom)}부터 1:1 올인 쇼다운만 셈` : ''}` : '아직 쌓인 판이 없어요' });
+}
+print({ items: [], note: `알 수 없는 모드: ${mode}` });

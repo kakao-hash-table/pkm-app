@@ -434,7 +434,7 @@ async function api(req, res, url){
     if (sub === 'runner' && req.method === 'POST') return send(res, 200, await runner.setRunner(p, await body(req)));
     if (sub === 'jobs' && !parts[3] && req.method === 'GET') return send(res, 200, await jobs.status(p));
     if (sub === 'jobs' && parts[3] && parts[4] === 'run' && req.method === 'POST') return send(res, 200, await jobs.runNow(p, parts[3]));
-    if (sub === 'plugins' && parts[3] === 'state' && req.method === 'GET') return sendTagged(res, await runner.status(p));
+    if (sub === 'plugins' && parts[3] === 'state' && req.method === 'GET') return sendTagged(res, await runner.status(p, url.searchParams.get('live')));
     if (sub === 'notifications' && !parts[3] && req.method === 'GET') return send(res, 200, await runner.notes(p));
     if (sub === 'notifications' && parts[3] === 'read' && req.method === 'POST'){ const b = await body(req); return send(res, 200, await runner.readNotes(p, Array.isArray(b.ids) ? b.ids.map(String).slice(0, 200) : null)); }
     if (sub === 'chats'){

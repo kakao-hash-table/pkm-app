@@ -5,7 +5,7 @@
   'use strict';
   const H = root.PKMHoldem;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const SPEEDS = [['slow', '느리게', 1400, 2600], ['normal', '보통', 650, 1400], ['fast', '빠르게', 160, 400], ['instant', '즉시', 0, 0]];
+  const SPEEDS = [['manual', '한 수씩', 0, 0], ['slow', '느리게', 1400, 2600], ['normal', '보통', 650, 1400], ['fast', '빠르게', 160, 400], ['instant', '즉시', 0, 0]];
   const MODES = [['watch', '관전'], ['play', '플레이']];
   const HIST_MAX = 30, CURVE_MAX = 400, BATCH = 10000, ME = 0;
   const SUIT_KO = ['스페이드', '하트', '다이아', '클로버'];
@@ -104,6 +104,7 @@
   function loop(A){
     clearTimeout(A.timer); A.timer = 0;
     if (!A.el.isConnected){ A.running = false; return; }   // 다른 화면으로 갔다 — 멈춰 둔다(돌아오면 [계속 보기])
+    if (A.speed === 'manual'){ A.running = false; paint(A); save(A); if (H.turnOf(tOf(A)) === 'human') focusAction(A); return; }   // 한 수씩 — [다음 수]를 누를 때만 둔다
     const sp = SPEEDS.find(s => s[0] === A.speed), m = A.mode;
     if (A.speed === 'instant'){   // 즉시 — 60ms씩 몰아서 두고 그때만 그린다
       const t0 = performance.now(); let r = '';
@@ -210,6 +211,11 @@
   function felt(A, v){
     const t = tOf(A), ring = RING[v.n] || RING[6], last = {};
     for (const e of v.log) if (e.seat >= 0 && e.street === v.street) last[e.seat] = e;
+    const sy = says(v.log, v.street);
+    // 말풍선 — 자리 카드의 판 가운데 쪽에 높이를 늘 비워 둔 칸. 보드·카드를 덮지 않고, 생기고 사라져도 판이 출렁이지 않는다
+    const bubble = i => { const r = sy.by[i], s = v.seats[i];
+      return r ? `<div class="hd-say${sy.latest === i ? ' is-new' : ''}${s.folded ? ' is-out' : ''}" title="${esc(r)}"><p>${esc(r)}</p></div>` : '<div class="hd-say is-empty" aria-hidden="true"></div>'; };
+    const spot = (i, top) => `<div class="hd-spot${top ? ' is-top' : ''}">${top ? seat(i) + bubble(i) : bubble(i) + seat(i)}</div>`;
     const seat = i => {
       const s = v.seats[i], res = v.result, net = res ? res.net[i] : null, hn = res && res.names && res.names[i];
       const cls = ['hd-seat', v.cur === i && !v.done ? 'is-turn' : '', s.folded ? 'is-out' : '', t.seats[i] && t.seats[i].human && !v.replay ? 'is-me' : '', net > 0 ? 'is-win' : ''].filter(Boolean).join(' ');
@@ -226,9 +232,19 @@
     const board = Array.from({ length: 5 }, (_, i) => cardHtml(v.board[i] ?? null)).join('');
     const pots = v.result ? v.result.pots.filter(p => !p.back) : [];
     const potLine = v.empty ? '블라인드 0.5/1 · 100bb' : v.result ? (pots.length > 1 ? pots.map((p, i) => `${i ? `사이드팟 ${i}` : '메인팟'} ${bbOf(p.amount)}`).join(' · ') : `팟 ${bbOf(pots[0] ? pots[0].amount : 0)}`) : `팟 ${bbOf(v.pot)}`;
-    return `<div class="hd-row">${ring[0].map(seat).join('')}</div>
+    return `<div class="hd-row">${ring[0].map(i => spot(i, true)).join('')}</div>
       <div class="hd-center"><div class="hd-board" role="group" aria-label="보드">${board}</div><p class="hd-pot num">${esc(potLine)}</p></div>
-      <div class="hd-row">${ring[1].map(seat).join('')}</div>`;
+      <div class="hd-row">${ring[1].map(i => spot(i, false)).join('')}</div>`;
+  }
+  // 이번 스트리트에 자리마다 마지막으로 고른 이유(블라인드·이유 없는 내 선택은 빼고)와 방금 둔 자리(latest, 카드가 깔리면 -1)
+  function says(log, street){
+    const by = {}; let latest = -1;
+    for (const e of log){
+      if (e.seat < 0){ latest = -1; continue; }
+      if (e.street !== street || e.type === 'sb' || e.type === 'bb') continue;
+      if (e.reason){ by[e.seat] = e.reason; latest = e.seat; } else { delete by[e.seat]; latest = -1; }
+    }
+    return { by, latest };
   }
   function nowLine(A, v){
     if (A.err) return `<span class="hd-bad">${esc(A.err)}</span>`;
@@ -247,20 +263,26 @@
   function radios(name, items, cur, dis){ return items.map(([k, l]) => `<label><input type="radio" name="${name}" value="${k}" data-k="${name}-${k}" ${cur === k ? 'checked' : ''} ${dis ? 'disabled' : ''}><span>${l}</span></label>`).join(''); }
   function controls(A, v){
     if (A.replay) return replayCtl(A, v);
-    const speed = `<fieldset class="rg-pick hd-speed"><legend>${A.mode === 'play' ? '봇 속도' : '속도'}</legend><div class="rg-spots" style="--n:4">${radios('hd-speed', SPEEDS.map(s => [s[0], s[1]]), A.speed, !!A.batch)}</div></fieldset>`;
+    const manual = A.speed === 'manual';
+    const speed = `<fieldset class="rg-pick hd-speed"><legend>${A.mode === 'play' ? '봇 속도' : '속도'}</legend><div class="rg-spots" style="--n:${SPEEDS.length}">${radios('hd-speed', SPEEDS.map(s => [s[0], s[1]]), A.speed, !!A.batch)}</div></fieldset>`;
     if (A.err) return `<div class="hd-acts"><button class="btn btn-primary" type="button" data-hd="reset-hand" data-k="reset-hand">새 핸드로 다시 하기</button></div>`;
     if (A.mode === 'watch'){
       if (A.batch){ const B = A.batch; return `<div class="hd-batch"><label for="hd-prog">1만 핸드 바로 돌리는 중 · <span class="num">${B.done.toLocaleString()} / ${B.total.toLocaleString()}</span></label><progress id="hd-prog" max="${B.total}" value="${B.done}"></progress>
         <button class="btn btn-ghost btn-sm" type="button" data-hd="batch-stop" data-k="batch-stop">멈추기</button></div>`; }
-      const main = A.running ? `<button class="btn btn-primary" type="button" data-hd="pause" data-k="toggle">멈추기</button>` : `<button class="btn btn-primary" type="button" data-hd="play" data-k="toggle">${A.ran || tOf(A).handNo ? '계속 보기' : '보기 시작'}</button>`;
-      const one = A.running ? '' : `<button class="btn btn-text" type="button" data-hd="step" data-k="step">한 수만 보기</button>`;
+      const main = manual ? stepBtn(A) : A.running ? `<button class="btn btn-primary" type="button" data-hd="pause" data-k="toggle">멈추기</button>` : `<button class="btn btn-primary" type="button" data-hd="play" data-k="toggle">${A.ran || tOf(A).handNo ? '계속 보기' : '보기 시작'}</button>`;
+      const one = manual || A.running ? '' : `<button class="btn btn-text" type="button" data-hd="step" data-k="step">한 수만 보기</button>`;
       return `${speed}<div class="hd-acts">${main}${one}<button class="btn btn-text" type="button" data-hd="batch" data-k="batch">1만 핸드 바로 돌리기</button></div>${A.note ? `<p class="hd-note" role="status">${esc(A.note)}</p>` : ''}${undoLine(A)}`;
     }
     const t = tOf(A), turn = t.hand && !t.hand.done ? H.turnOf(t) : 'done';
     if (!t.hand) return `${speed}<div class="hd-acts"><button class="btn btn-primary" type="button" data-hd="deal" data-k="deal">앉아서 시작하기</button></div>${undoLine(A)}`;
     if (turn === 'done') return `${speed}<div class="hd-acts"><button class="btn btn-primary" type="button" data-hd="deal" data-k="deal">다음 핸드</button></div>${undoLine(A)}`;
-    if (turn !== 'human') return `${speed}<p class="hd-note">봇이 두는 중이에요</p>`;
+    if (turn !== 'human') return `${speed}${manual ? `<div class="hd-acts">${stepBtn(A)}</div>` : A.running ? '<p class="hd-note">봇이 두는 중이에요</p>' : `<div class="hd-acts"><button class="btn btn-primary" type="button" data-hd="play" data-k="toggle">봇 이어서 두기</button></div>`}`;
     return speed + actionBar(A, t);
+  }
+  // 한 수씩 — 누가 둘 차례인지 버튼에 적는다(핸드가 끝났으면 새 핸드를 돌리고 첫 수)
+  function stepBtn(A){
+    const t = tOf(A), h = t.hand, who = !h || h.done ? '새 핸드 · 첫 수' : `다음 수 · ${seatLabel(A, t, h.ps[h.cur].seat)}`;
+    return `<button class="btn btn-primary" type="button" data-hd="step" data-k="step">${esc(who)} ›</button>`;
   }
   const undoLine = A => A.undo ? `<p class="hd-note" role="status">통계를 새로 셌어요 <button class="btn btn-text btn-sm" type="button" data-hd="undo" data-k="undo">되돌리기</button></p>` : '';
   // 내 차례 — 폴드·체크/콜, 크기별 벳/레이즈(누르면 바로), 직접 적기
@@ -391,7 +413,7 @@
     A.note = A.note && k !== 'undo' ? '' : A.note;
     if (k === 'play') play(A);
     else if (k === 'pause'){ stop(A); paint(A); save(A, true); }
-    else if (k === 'step'){ A.replay = null; A.ran = true; let r; do { r = advance(A); } while (r === 'deal'); paint(A); save(A); }
+    else if (k === 'step'){ A.replay = null; A.ran = true; let r; do { r = advance(A); } while (r === 'deal'); paint(A); save(A); if (r === 'human') focusAction(A); }
     else if (k === 'batch') runBatch(A);
     else if (k === 'batch-stop'){ if (A.batch) A.batch.stop = true; }
     else if (k === 'deal'){ A.replay = null; A.err = null; newHand(A, 'play'); A.running = true; A.ran = true; loop(A); }
@@ -421,7 +443,7 @@
   function onChange(A, e){
     const el = e.target;
     if (el.name === 'hd-mode'){ stop(A); A.replay = null; A.err = null; A.mode = el.value; paint(A); save(A, true); return; }
-    if (el.name === 'hd-speed'){ A.speed = el.value; save(A, true); if (A.running) loop(A); else paint(A); return; }
+    if (el.name === 'hd-speed'){ A.speed = el.value; save(A, true); if (A.running || (A.mode === 'play' && !A.replay && H.turnOf(tOf(A)) === 'bot')){ A.running = true; loop(A); } else paint(A); return; }
     if (el.dataset.hdSeat != null){
       const i = +el.dataset.hdSeat, t = tOf(A);
       if (t.hand && !t.hand.done) A.pending[A.mode][i] = el.value; else setSeat(A, A.mode, i, el.value);
@@ -451,6 +473,16 @@
 .hd-where{margin:0;color:var(--text-2);font-weight:600}
 .hd-felt{background:var(--hd-felt);border:1px solid var(--hd-felt-line);border-radius:var(--r-xl);padding:12px;display:flex;flex-direction:column;gap:10px}
 .hd-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.hd-spot{display:flex;flex-direction:column;gap:7px;min-width:0}
+.hd-say{position:relative;height:calc(2.7em + 12px);padding:5px 8px;border-radius:var(--r-md);background:var(--surface);border:1px solid var(--line);color:var(--text-2);font-size:.8125rem;line-height:1.35}
+.hd-say p{margin:0;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.hd-say::before{content:"";position:absolute;left:16px;width:9px;height:9px;background:inherit;border:1px solid;border-color:inherit;transform:rotate(45deg)}
+.hd-spot.is-top .hd-say::before{top:-5.5px;border-right:0;border-bottom:0}
+.hd-spot:not(.is-top) .hd-say::before{bottom:-5.5px;border-left:0;border-top:0}
+.hd-say.is-empty{visibility:hidden}.hd-say.is-out{opacity:.55}
+.hd-say.is-new{border-color:var(--primary);color:var(--text);font-weight:600;animation:hd-pop .18s ease-out}
+@keyframes hd-pop{from{opacity:0;transform:translateY(3px)}}
+@media (prefers-reduced-motion:reduce){.hd-say.is-new{animation:none}}
 .hd-seat{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:8px 10px;min-width:0}
 .hd-seat p{margin:0}.hd-seat-h{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:.875rem;line-height:1.3}
 .hd-seat-h b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -507,8 +539,8 @@
 .hd-hist-btn>span:last-child{grid-column:2}.hd-hist-btn:hover{background:var(--fill)}.hd-hist .is-cur .hd-hist-btn{box-shadow:inset 3px 0 0 var(--primary)}
 .hd-streets{display:flex;flex-wrap:wrap;gap:6px}.hd-streets [aria-current]{background:var(--text);color:var(--surface);border-color:var(--text)}
 .hd-rp-pos{color:var(--text-2);min-width:4.5em;text-align:center}
-@media (max-width:599px){.hd-felt{padding:8px}.hd-row{gap:6px}.hd-seat{padding:6px}.hd-card{width:1.75em;height:2.5em;font-size:.8125rem}.hd-board .hd-card{width:2.2em;height:3em;font-size:.9375rem}.hd-seat-h{font-size:.8125rem;flex-wrap:wrap}.hd-seat-h b{white-space:normal;overflow:visible}}`;
+@media (max-width:599px){.hd-say{height:calc(5.4em + 12px);font-size:.75rem;padding:5px 6px}.hd-say p{-webkit-line-clamp:4}.hd-felt{padding:8px}.hd-row{gap:6px}.hd-seat{padding:6px}.hd-card{width:1.75em;height:2.5em;font-size:.8125rem}.hd-board .hd-card{width:2.2em;height:3em;font-size:.9375rem}.hd-seat-h{font-size:.8125rem;flex-wrap:wrap}.hd-seat-h b{white-space:normal;overflow:visible}}`;
   if (typeof document !== 'undefined' && !document.getElementById('hd-css')){ const s = document.createElement('style'); s.id = 'hd-css'; s.textContent = STYLE; document.head.appendChild(s); }
 
-  root.PKMHoldemUI = { mount, apps };
+  root.PKMHoldemUI = { mount, apps, says };
 })(typeof self !== 'undefined' ? self : this);

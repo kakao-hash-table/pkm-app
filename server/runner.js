@@ -55,8 +55,11 @@ function writeConf(c){
 const profConf = (c, p) => (c.profiles[p] ||= { on: false, plugins: {} });
 const plugConf = (c, p, id) => (profConf(c, p).plugins[id] ||= { settings: {}, auto: false, auto_since: null });
 const everyOf = (pc, feed) => (pc.every && pc.every[feed.name]) || feed.every;   // 이 컴퓨터에서 바꾼 주기가 먼저
+// live: 그 플러그인 화면을 누군가 보고 있는 동안(마지막으로 읽은 지 LIVE_SEEN_MS 안)에만 every 대신 live초마다 가져온다. 화면을 닫으면 every로 돌아간다
+const LIVE_SEEN_MS = 45000;
+const liveOf = d => { const n = d.live == null ? 0 : Number(String(d.live).replace(/초$/, '')); return Number.isInteger(n) && n >= 10 && n <= 300 ? n : 0; };
 const gateKey = (workflow, step) => `${workflow}|${step}`;
-export const EVERY_MIN = 5, EVERY_MAX = 1440;
+export const EVERY_MIN = 1, EVERY_MAX = 1440;
 
 /* ---------- pkm-ai-server 호출 ---------- */
 async function ai(conn, pathname, opt = {}){
@@ -217,7 +220,7 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
     const docs = async dir => Object.values(Object.fromEntries((await fs.promises.readdir(path.join(x.path, dir)).catch(() => [])).filter(f => f.endsWith('.md')).map(f => [f, fs.readFileSync(path.join(x.path, dir, f), 'utf8')])));
     const workflows = Object.values(wf).flatMap(t => P.parseWorkflows(t));
     const feeds = Object.values(files).flatMap(t => P.parseFeeds(t)).map(d => { const starts = P.startsOf(d.start);
-      return { ...d, every: Number(String(d.every || 60).replace(/분$/, '')) || 60, days: d.days || 'daily', start: starts[0] || null, starts, start_mode: starts.length ? d.start_mode || 'button' : null }; });
+      return { ...d, every: Number(String(d.every || 60).replace(/분$/, '')) || 60, live: liveOf(d), days: d.days || 'daily', start: starts[0] || null, starts, start_mode: starts.length ? d.start_mode || 'button' : null }; });
     // 검색·편집기·퀵링크는 검사기가 정리한 꼴 그대로 쓴다(설치할 때 이미 검사했다)
     const v = P.validate([{ path: 'plugin.md', size: 0, text: fs.readFileSync(path.join(x.path, 'plugin.md'), 'utf8') },
       ...(await docs('searches')).map((t, i) => ({ path: `searches/${i}.md`, size: t.length, text: t })), ...(await docs('editors')).map((t, i) => ({ path: `editors/${i}.md`, size: t.length, text: t })),
@@ -291,9 +294,12 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
     const strs = (a, n, len = 80) => (Array.isArray(a) ? a : []).filter(x => x != null && x !== '').slice(0, n).map(x => clip(x, len));
     return {
       id: clip(it.id, 200), title: clip(it.title || it.id, 300), url: /^https?:\/\//.test(String(it.url || '')) ? String(it.url) : '',
-      meta: strs(it.meta, 6), tags: strs(it.tags, 4, 30), at: it.at ? String(it.at) : null, version: it.version != null ? clip(it.version, 100) : null,
+      meta: strs(it.meta, 6), tags: strs(it.tags, 4, 30), ...(String(it.group ?? '').trim() ? { group: clip(String(it.group).trim(), 40) } : {}), at: it.at ? String(it.at) : null, version: it.version != null ? clip(it.version, 100) : null,
       detail: (Array.isArray(it.detail) ? it.detail : []).slice(0, 8).map(d => ({ who: clip(d.who, 120), at: d.at ? String(d.at) : null, text: clip(d.text, 2000), url: /^https?:\/\//.test(String(d.url || '')) ? String(d.url) : '', kind: d.kind ? clip(d.kind, 30) : '' })),
       ...(P.normChart(it.chart) ? { chart: P.normChart(it.chart) } : {}),   // 버튼 없는 목록이 그리는 선 그래프(예: 누적 손익)
+      ...(P.normFold(it.fold) ? { fold: P.normFold(it.fold) } : {}),   // 버튼 없는 목록에서 항목 아래 펼치는 줄(예: 최근 올인 판)
+      ...(P.normStats(it.stats) ? { stats: P.normStats(it.stats) } : {}),   // 버튼 없는 목록에서 제목 아래 숫자 칸(라벨·값·작은 막대)
+      ...(P.normPeople(it.people) ? { people: P.normPeople(it.people) } : {}),   // 버튼 없는 목록에서 동그란 프로필 줄(예: 같은 테이블 상대)
       ...(['up', 'down'].includes(it.tone) ? { tone: it.tone } : {}),   // 손익 색 — up 빨강(이익)·down 파랑(손해)
       ...(Array.isArray(it.starts) ? { starts: it.starts.slice(0, 10).map(x => clip(x, 60)) } : {}),   // 이 항목에 둘 워크플로우 버튼(목록 start 중에서)   // 손익 색 — up 빨강(이익)·down 파랑(손해)
       vars: Object.fromEntries(Object.entries(it.vars && typeof it.vars === 'object' ? it.vars : {}).slice(0, 20).map(([k, v]) => [clip(k, 40), clip(v, k === 'project' ? 30000 : 6000)])),
@@ -340,7 +346,7 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
       const out = parseOut(job.result.stdout);
       if (!out || !Array.isArray(out.items)) throw fail(502, '스크립트 결과에 items 목록이 없어요');
       tell(p, x, out);
-      const items = out.items.map(normItem).filter(Boolean).slice(0, 200);
+      const items = out.items.map(normItem).filter(Boolean).slice(0, feed.group ? 600 : 200);   // 묶어 접는 목록(group)은 더 많이 받는다
       if (f.seeded && ['yes', 'push'].includes(feed.notify)) fresh = items.filter(it => !f.first[it.id]);   // 처음 가져온 목록은 알리지 않는다
       // 처음 가져온 목록은 "원래 있던 것" — 자동 시작을 먼저 켰어도 이미 할당돼 있던 티켓까지 한꺼번에 돌지 않게
       for (const it of items) f.first[it.id] ||= f.seeded ? now() : '1970-01-01T00:00:00.000Z';
@@ -989,7 +995,8 @@ ${squeeze(result, 12000)}`;
           }
           for (const feed of x.feeds){
             const f = st.feeds[feed.name];
-            const interval = feed.controls === 'project' ? Math.min(everyOf(pc, feed) * 60000, 30000) : everyOf(pc, feed) * 60000;
+            const watched = feed.live && Date.now() - (viewed.get(key) || 0) < LIVE_SEEN_MS;
+            const interval = watched ? feed.live * 1000 : feed.controls === 'project' ? Math.min(everyOf(pc, feed) * 60000, 30000) : everyOf(pc, feed) * 60000;
             const force = again === 'all' || (again && f && !f.ok);
             if (!force && (!inWindow(feed) || (f && f.at && Date.now() - Date.parse(f.at) < interval))) continue;
             await refreshFeed(p, x, pc, feed, st, conf.ai);
@@ -1017,7 +1024,9 @@ ${squeeze(result, 12000)}`;
     const host = runnerHost(p);
     return { host: HOST, on: !!pc.on && host === HOST, runner: host, runner_since: (readJSON(runnerFile(p), {}) || {}).since || null, ai: c.ai ? { url: c.ai.url, at: c.ai.at || null } : null };
   }
-  async function status(p){
+  const viewed = new Map();   // '프로필|플러그인' → 그 플러그인 화면이 마지막으로 상태를 읽은 때 (live 목록용, 화면이 ?live=<id>로 알린다)
+  async function status(p, live){
+    if (live) viewed.set(`${p}|${live}`, Date.now());
     const list = await installed(p).catch(() => []), c = readConf();
     if (borrowSettings(c, p, list).size) writeConf(c);
     const out = {};

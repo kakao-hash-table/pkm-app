@@ -63,7 +63,9 @@ test('피드·비밀값·단계 폴더 — 선언한 스크립트로만 가져�
   assert.deepEqual(ok.feeds[0], { name: '내 할 일', file: 'feeds/목록.md', description: '바뀐 것만 가져와요.', run: 'scripts/pr-body.mjs list {jira_project}', every: 30, days: 'weekdays', hours: '08:30-18:00', start: '배포', starts: ['배포'], start_mode: 'auto', empty: '', count: null, notify: false });
   assert.match(P.validate(feed('## a\n- run: scripts/pr-body.mjs\n- notify: maybe\n')).errors.join(), /notify는 yes·no·push 중 하나/);
   assert.match(P.validate(feed('## a\n- run: scripts/none.mjs\n')).errors.join(), /선언하지 않은 스크립트 "scripts\/none.mjs"/);
-  assert.match(P.validate(feed('## a\n- run: scripts/pr-body.mjs\n- every: 1\n- start: 없는것\n')).errors.join(), /every는 5~1440분[\s\S]*워크플로우 "없는것"가 없어요/);
+  assert.match(P.validate(feed('## a\n- run: scripts/pr-body.mjs\n- every: 0\n- start: 없는것\n')).errors.join(), /every는 1~1440분[\s\S]*워크플로우 "없는것"가 없어요/);
+  assert.equal(P.validate(feed('## a\n- run: scripts/pr-body.mjs\n- every: 5\n- live: 15\n')).feeds[0].live, 15);   // 화면을 보는 동안 15초마다
+  assert.match(P.validate(feed('## a\n- run: scripts/pr-body.mjs\n- live: 3\n')).errors.join(), /live는 10~300초/);
   assert.match(P.validate(manifest(t => t.replace('bundled: [scripts/pr-body.mjs]', 'bundled: [scripts/pr-body.mjs]\n  secrets: [token]'))).errors.join(), /영문 대문자/);
   assert.equal(P.validate(feed('## a\n- run: scripts/pr-body.mjs\n- start: 배포\n- view: cards\n- reveal: 정답\n')).ok, true);
   assert.match(P.validate(feed('## a\n- run: scripts/pr-body.mjs\n- view: cards\n')).errors.join(), /view: cards은 start와 함께/);
@@ -276,6 +278,80 @@ test('목록의 tab — 탭 이름을 받고 20자를 넘으면 막는다', () =
   assert.match(P.validate(files('가'.repeat(21))).errors.join('\n'), /낸 것: tab은 탭 이름 20자까지예요/);
 });
 
+test('목록의 group — fold·open만 받고, 카드 보기·controls와는 막는다', () => {
+  const files = extra => [{ path: 'plugin.md', size: 1, text: '---\npkm_plugin: 1\nid: group-demo\nname: 묶음\nversion: 0.1.0\npermissions:\n  bundled: [scripts/a.mjs]\n---\n묶음' }, { path: 'scripts/a.mjs', size: 1, text: '' },
+    { path: 'workflows/w.md', size: 1, text: '## 신청\n- [a] 신청 · script: scripts/a.mjs\n' },
+    { path: 'feeds/f.md', size: 1, text: `## 그냥\n- run: scripts/a.mjs\n\n## 미신청\n- run: scripts/a.mjs\n${extra}\n` }];
+  const ok = P.validate(files('- group: fold'));
+  assert.equal(ok.ok, true, ok.errors.join());
+  assert.deepEqual(ok.feeds.map(f => f.group), [undefined, 'fold']);
+  assert.equal('group' in ok.feeds[0], false);   // 없으면 키도 없다
+  assert.equal(P.validate(files('- group: open\n- start: 신청\n- view: inline')).ok, true);
+  assert.match(P.validate(files('- group: yes')).errors.join('\n'), /미신청: group은 fold 또는 open/);
+  assert.match(P.validate(files('- group: fold\n- start: 신청\n- view: cards')).errors.join('\n'), /미신청: group은 view: cards·controls와 함께 쓰지 않아요/);
+  assert.match(P.validate(files('- group: fold\n- start: 신청\n- view: inline\n- controls: project')).errors.join('\n'), /group은 view: cards·controls와 함께 쓰지 않아요/);
+});
+
+test('목록 묶음 — 처음 나온 순서로 묶고, 빈 group은 맨 위에, 내 확인·멈춤을 글로 세고, 찾는 중엔 맞는 묶음만 펼친다', () => {
+  const app = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
+  const fn = name => { const i = app.indexOf(`function ${name}(`); let d = 0, j = app.indexOf('){', i) + 1; for (; j < app.length; j++){ if (app[j] === '{') d++; else if (app[j] === '}' && --d === 0) break; } return app.slice(i, j + 1); };
+  const line = name => app.match(new RegExp(`const ${name} = [^\\n]+`))[0];
+  const saved = { 'pkm:v1:tg:개인:plg:p:미신청:식품': true }, PL = { sent: { r3: 1 } };
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const G = new Function('PL', 'LS', 'S', 'esc', `${line('plList')}\n${line('plBadge')}\n${line('plFindText')}\n${line('plFindHit')}\n${line('plGroupId')}\n${fn('plGrouped')}\nreturn plGrouped;`)(
+    PL, { get: (k, d) => k in saved ? saved[k] : d }, { profile: '개인' }, esc);
+  const it = (id, group, title = id) => ({ id, title, ...(group ? { group } : {}) });
+  const rows = [it('a', '리빙'), it('b', ''), it('c', '식품', '김치'), it('d', '리빙'), it('e', '<b>뷰티</b>')].map(x => ({ it: x, html: `<li>${x.id}</li>` }));
+  const runs = [{ id: 'r1', item: { id: 'a' }, status: 'input' }, { id: 'r0', item: { id: 'a' }, status: 'stopped' }, { id: 'r2', item: { id: 'd' }, status: 'stopped' },
+    { id: 'r3', item: { id: 'c' }, status: 'input' }, { id: 'r4', item: { id: 'e' }, status: 'canceled' }];
+  const html = G('p', { name: '미신청', group: 'fold' }, rows, runs);
+  assert.ok(html.startsWith('<ul class="list"><li>b</li></ul>'), '빈 group은 묶음 없이 맨 위');
+  assert.deepEqual([...html.matchAll(/<summary id="(plg-\w+)">([^<]*) <span class="count">(\d+)<\/span>/g)].map(m => [m[2], m[3]]), [['리빙', '2'], ['식품', '1'], ['&lt;b>뷰티&lt;/b>', '1']]);
+  assert.match(html, /<li>a<\/li><li>d<\/li>/);   // 묶음 안은 받은 순서
+  assert.match(html, /리빙 <span class="count">2<\/span><span class="badge pl-wait">내 확인 1<\/span><span class="badge pl-bad">멈춤 1<\/span><\/summary>/);   // 항목마다 가장 새 실행만
+  assert.doesNotMatch(html.split('식품')[1].split('</summary>')[0], /내 확인/, '보낸 답은 세지 않는다');
+  assert.match(html, /<details class="more pl-group" data-tg="plg:p:미신청:리빙"><summary/, 'fold는 접힌 채');
+  assert.match(html, /data-tg="plg:p:미신청:식품" open>/, '펼친 상태는 저장한 대로');
+  assert.equal(html, G('p', { name: '미신청', group: 'fold' }, rows, runs), 'summary id는 다시 그려도 같다');
+  assert.match(G('p', { name: '미신청', group: 'open' }, rows, []), /data-tg="plg:p:미신청:리빙" data-def="1" open>/);
+  const found = G('p', { name: '미신청', group: 'fold' }, rows, [], '김치', 'list pl-ilist');
+  assert.match(found, /data-tg="plg:p:미신청:식품" data-finding="1" open>/);
+  assert.match(found, /data-tg="plg:p:미신청:리빙" data-finding="1" hidden>/);
+  assert.ok(found.startsWith('<ul class="list pl-ilist"><li>b</li></ul>'));
+  assert.equal(G('p', { name: '미신청', group: 'fold' }, rows.slice(1, 2), []), '<ul class="list"><li>b</li></ul>');
+});
+
+test('목록 항목의 사람 줄(people) — 이름이 있는 것만 20명까지, 머리글자는 없으면 이름 첫 글자, 떠난 사람·상세', () => {
+  assert.equal(P.normPeople(null), null); assert.equal(P.normPeople([{ value: '+1' }, 3]), null);
+  assert.deepEqual(P.normPeople([{ name: 'G_1234567', initial: '67', value: '-6.3억', sub: '11,826판', badge: '균형형', tone: 'down', x: 1 }, { name: '하늘별', tone: 'red' }]),
+    [{ name: 'G_1234567', initial: '67', value: '-6.3억', sub: '11,826판', badge: '균형형', tone: 'down' }, { name: '하늘별', initial: '하' }]);
+  assert.equal(P.normPeople(Array.from({ length: 25 }, (_, i) => ({ name: 'p' + i }))).length, 20);
+  // 떠난 사람(muted)·누르면 펼치는 상세(detail: stats·lines) — 빈 상세는 버림
+  assert.deepEqual(P.normPeople([{ name: '하늘별', muted: true, detail: { stats: [{ label: '결과', value: '+3bb' }], lines: ['SB 올인 52% (방 47%)', ''] } }, { name: '달빛', muted: 'yes', detail: { lines: [] } }]),
+    [{ name: '하늘별', initial: '하', muted: true, detail: { stats: [{ label: '결과', value: '+3bb' }], lines: ['SB 올인 52% (방 47%)'] } }, { name: '달빛', initial: '달' }]);
+});
+
+test('목록 항목의 숫자 칸(stats) — 라벨·값이 있는 것만 6개까지, bar는 -1~1로 자른다', () => {
+  assert.equal(P.normStats(null), null); assert.equal(P.normStats([{ label: '운' }, { value: '+1' }, 3]), null);
+  assert.deepEqual(P.normStats([{ label: '운 빼면', value: '+14.2bb', sub: '100판당 +11', bar: 0.4, x: 1 }, { label: '운', value: '-46bb', bar: -3 }, { label: '기대', value: '-3.7', bar: '' }]),
+    [{ label: '운 빼면', value: '+14.2bb', sub: '100판당 +11', bar: 0.4 }, { label: '운', value: '-46bb', bar: -1 }, { label: '기대', value: '-3.7' }]);
+  assert.equal(P.normStats(Array.from({ length: 9 }, (_, i) => ({ label: 'a' + i, value: String(i) }))).length, 6);
+});
+
+test('펼치는 줄 조각(parts) — 글·자리 알약·카드 칩, 꼴이 틀린 카드는 버림', () => {
+  const f = P.normFold({ rows: [{ text: '09:36 CO A♦Q♠ 올인 → BB 나 A♥8♣ 콜', parts: ['09:36', { tag: 'CO' }, { cards: 'Ad  Qs' }, '→', { tag: 'BB', mark: true }, { cards: 'Ah 8c', mark: true }, '27%', { cards: 'Zz 1x' }, { cards: '??' }, { tag: '' }, 5] }] });
+  assert.deepEqual(f.rows[0].parts, ['09:36', { tag: 'CO' }, { cards: 'Ad Qs' }, '→', { tag: 'BB', mark: true }, { cards: 'Ah 8c', mark: true }, '27%', { cards: '??' }]);
+  assert.equal(P.normFold({ rows: [{ text: 'x', parts: [] }] }).rows[0].parts, undefined);
+});
+
+test('목록 항목 아래 펼치는 줄(fold) — 빈 줄은 버리고 10줄·200자까지, tone은 up|down만', () => {
+  assert.equal(P.normFold(null), null); assert.equal(P.normFold({ rows: [] }), null); assert.equal(P.normFold({ rows: [{ text: '  ' }, null, 'x'] }), null);
+  assert.deepEqual(P.normFold({ label: '최근 올인 2판', open: true, rows: [{ text: '09:36 CO 나 A♣J♠ 올인 → SB 상대 A♥7♦ 콜 · +10.6bb', sub: '보드 6♠ 6♣', tone: 'up', x: 1 }, { text: '둘째', tone: 'red', sub: '' }] }),
+    { label: '최근 올인 2판', open: true, rows: [{ text: '09:36 CO 나 A♣J♠ 올인 → SB 상대 A♥7♦ 콜 · +10.6bb', sub: '보드 6♠ 6♣', tone: 'up' }, { text: '둘째' }] });
+  const f = P.normFold({ open: 'yes', rows: Array.from({ length: 12 }, (_, i) => ({ text: 'x'.repeat(300) + i })) });
+  assert.deepEqual([f.label, 'open' in f, f.rows.length, f.rows[0].text.length], ['10줄 더 보기', false, 10, 200]);
+});
+
 test('목록 항목의 그래프(chart) — 숫자나 { t, v } 점을 받고, 0을 포함한 자리로 바꾼다', () => {
   assert.equal(P.normChart(null), null); assert.equal(P.normChart({ points: [1] }), null); assert.equal(P.normChart({ points: ['a', {}, { v: '' }] }), null);
   const c = P.normChart({ label: '누적 손익', unit: '원', signed: true, points: [{ t: '2026-11-01T00:00:00Z', v: 0 }, { t: '2026-11-02T00:00:00Z', v: '100' }, { t: 'x', v: NaN }, { t: '2026-11-04T00:00:00Z', v: -100 }], extra: 1 });
@@ -329,4 +405,12 @@ test('레인지 표 — 핸드 표기를 169칸으로 풀고, 틀린 조각은 �
   // 3벳: 오픈한 자리 뒤의 모든 자리(7+6+…+1 = 28)가 있다
   const pos = ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
   assert.deepEqual(bundled.ranges[1].spots.map(sp => sp.name), pos.flatMap((a, i) => pos.slice(i + 1).map(b => `${a} / ${b}`)));
+  // AOF(올인폴드.md): find로 자리별 표에 합친다 — 올인은 CO·BTN·SB, 콜은 앞 자리 → 뒤 자리 6가지. 같은 칸 수
+  const aof = P.validate(['plugin.md', 'ranges/올인폴드.md'].map(p => { const text = fs.readFileSync(new URL(`../plugins/holdem-ranges/${p}`, import.meta.url), 'utf8'); return { path: p, size: text.length, text }; }));
+  assert.equal(aof.ok, true, aof.errors.join('\n'));
+  assert.deepEqual(aof.ranges.map(r => r.find), ['오픈 가능', '콜(이니셜 레이저)']);
+  assert.deepEqual([...new Set(aof.ranges[1].spots.map(sp => sp.b))], ['CO→BTN', 'CO→SB', 'CO→BB', 'BTN→SB', 'BTN→BB', 'SB→BB']);
+  assert.match(P.validate(files('## 표\n- find: 열 이름이 열두 자를 넘는 아주 긴 이름\n### CO\nAA\n')).errors.join(), /find는 12자까지/);
+  assert.deepEqual(bundled.ranges.map(r => [r.find, !!r.find_vs]), [['오픈 가능', false], ['3벳(이니셜 레이저)', true]]);
+  assert.match(P.validate(files('## 표\n- find: 열\n- find_vs: 첫째\n### CO\nAA\n')).errors.join(), /find_vs는/);
 });
