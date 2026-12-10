@@ -57,8 +57,10 @@ function keep(s) {   // 판 결과를 테이블별로 쌓는다 (같은 판은 �
     let ss = {}; try { ss = JSON.parse(fs.readFileSync(SESS, 'utf8')); } catch {}
     let op = {}; try { op = JSON.parse(fs.readFileSync(OPP, 'utf8')); } catch {}
     for (const t of s.tables) {
-      const x = ss[t.name] ||= { since: s.at, hands: {} };
-      x.last = s.at;
+      // 같은 이름([12])이라도 방 번호가 바뀌면(다시 들어감·방 이동) 게임처럼 새로 셈 — 전엔 이름으로만 묶어 이어 붙였음
+      if (ss[t.name] && t.room && ss[t.name].room && ss[t.name].room !== t.room) delete ss[t.name];
+      const x = ss[t.name] ||= { since: s.at, room: t.room, hands: {} };
+      x.room ||= t.room; x.last = s.at;
       const lvName = levelOf(t);
       for (const [at, net, bb, vs, luck, st, rk] of t.recent?.list || []) {
         if (at && (!(at in x.hands) || (vs && !x.hands[at][2]) || (luck !== undefined && x.hands[at][3] === undefined) || (st !== undefined && x.hands[at][4] === undefined) || (rk !== undefined && x.hands[at][5] === undefined))) x.hands[at] = [net, bb, vs || null, luck, st, rk];
