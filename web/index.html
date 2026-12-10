@@ -487,6 +487,12 @@ mark{background:var(--primary-weak);color:inherit;font-weight:700;border-radius:
 .nc-title a:hover{text-decoration:underline}
 .nc-acts{display:flex;gap:8px;flex:none;margin-left:auto}
 .nc-quiet .nc-title,.nc-empty .nc-title{color:var(--text-2)}
+.left-open{appearance:none;border:0;background:none;padding:0;margin:0;font:inherit;color:var(--text);text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.left-open:hover{text-decoration:underline}
+.rs-draft{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.rs-draft:empty{display:none}
+.rs-draft .rs-pick{appearance:none;border:1px solid var(--line);background:var(--surface-2);color:var(--text);border-radius:var(--r-md);padding:8px 12px;font:inherit;font-size:.875rem;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.rs-draft .rs-pick:hover{border-color:var(--primary)}
 .now-card .meta{display:flex;flex-wrap:wrap;gap:4px 10px;color:var(--text-2);font-size:.875rem}
 .now-card>.bq-list,.now-card>.bq-more,.now-card>.bq-retro,.now-card>.bq-done{flex-basis:100%;margin-top:0}
 .now-next{margin:12px 0 0;padding:0 4px;color:var(--text-2)}
@@ -1686,9 +1692,10 @@ body.has-chat-fab main{padding-bottom:120px}
     <div><h2 id="rs-title">결과 한 줄</h2><p class="faint" id="rs-sub" style="margin:4px 0 0"></p></div>
     <label class="field"><span>무엇이 나왔나요 <span class="hint">한 것보다 나온 것 — 예: 배포 실수 0건(2주)</span></span><input name="result" id="rs-input" autocomplete="off" aria-describedby="rs-err"></label>
     <p class="err" id="rs-err" hidden>결과를 한 줄 적어 주세요</p>
+    <div id="rs-draft" class="rs-draft"></div>
     <div class="dlg-actions">
       <button class="btn btn-text" type="button" data-act="close-dlg">나중에</button>
-      <button class="btn btn-primary" type="submit">저장하기</button>
+      <button class="btn btn-primary" type="submit" id="rs-go">저장하기</button>
     </div>
   </form>
 </dialog>
@@ -2469,6 +2476,59 @@ function shiftAsk(D, P){
     <div class="t-acts"><button class="btn btn-text" type="button" data-act="shift-no">${P.day_start} 그대로 두기</button><button class="btn btn-primary" type="button" data-act="shift-yes" data-at="${at}">${at}에 시작하기</button></div></section>`;
 }
 const routineBtns = x => `<button class="btn btn-ghost btn-sm" type="button" id="now-skip-${kId(x.k)}" data-act="routine-skip" data-id="${x.r.id}" data-k="${x.k}" aria-label="${esc(kName(x))} 건너뛰기">건너뛰기</button><button class="btn btn-tonal btn-sm" type="button" id="now-did-${kId(x.k)}" data-act="routine-did" data-id="${x.r.id}" data-k="${x.k}" aria-label="${esc(kName(x))} 했어요">했어요</button>`;
+/* 남은 일 — ① 기다리던 날이 됐거나 지난 카드("12/7 배포"처럼 기다리는 이유에 날짜가 있을 때) ② AI 답이 "→ 다음: …"으로 남긴 일(방마다 마지막 답의 것, 서버가 방 목록에 실어 준다) */
+function waitDate(t){   // 기다리는 이유에서 날짜 찾기: 2026-12-07 · 12/7 · 12월 7일 · 14일(기다리기 시작한 달 기준, 이미 지난 날이면 다음 달). 못 찾으면 ''
+  const s = String(t.waitOn || ''), base = t.waitSince || t.created || TODAY, iso = (y, m, d) => m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : '';
+  let m = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return iso(+m[1], +m[2], +m[3]);
+  let y = +base.slice(0, 4), mo, d;
+  if ((m = s.match(/(?<![\d\/.])(\d{1,2})\s*\/\s*(\d{1,2})(?![\d\/])/) || s.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/))){ mo = +m[1]; d = +m[2]; }
+  else if ((m = s.match(/(?<!\d)(\d{1,2})\s*일(?!\s*(?:간|동안|뒤|후|전|째|차))/))){ d = +m[1]; mo = +base.slice(5, 7) + (d < +base.slice(8, 10) ? 1 : 0); if (mo > 12){ mo = 1; y++; } }
+  else return '';
+  const date = iso(y, mo, d);
+  return date && date < addDays(base, -1) ? iso(y + 1, mo, d) : date;   // 12월에 적은 "1/5"는 다음 해
+}
+function leftItems(D){
+  const out = [];
+  D.tasks.filter(t => t.status === '기다림' && !t.archived).forEach(t => { const date = waitDate(t); if (date && date <= TODAY) out.push({ kind:'due', t, date }); });
+  ((CH.st && CH.st.rooms) || []).filter(r => r.next).sort((a, b) => String(b.next.at).localeCompare(String(a.next.at))).forEach(r => {
+    const t = r.kind === 'card' && r.card ? find('tasks', r.card.id) : null;
+    if (r.kind === 'card' && (!t || t.status === '완료')) return;        // 끝낸 카드에 남은 말은 내지 않는다
+    if (dayDiff(TODAY, ymd(new Date(r.next.at))) > 14) return;            // 두 주 넘게 묵은 것은 조용히 뺀다
+    out.push({ kind:'next', r, t });
+  });
+  return out;
+}
+function leftSection(D){
+  const items = leftItems(D); if (!items.length) return '';
+  const ago = n => n <= 0 ? '오늘' : n === 1 ? '어제' : `${n}일 전`;
+  const card = x => {
+    if (x.kind === 'due'){
+      const t = x.t, n = dayDiff(TODAY, x.date);
+      return nowCard('', `기다리던 날 · <span class="num">${md2(x.date)}</span> ${n ? `<span class="over">${n}일 지남</span>` : '오늘'}`, qlCardLink(t.title, `#/action/short/${t.id}`), `<span>${esc(t.waitOn)}</span>`,
+        `<button class="btn btn-ghost btn-sm" type="button" id="left-wait-${t.id}" data-act="task-wait" data-id="${t.id}" aria-label="${esc(t.title)} 기다리는 날 바꾸기">날짜 바꾸기</button><button class="btn btn-tonal btn-sm" type="button" id="left-fin-${t.id}" data-act="task-move" data-id="${t.id}" data-to="완료" aria-label="${esc(t.title)} 완료하기">완료하기</button>`);
+    }
+    const r = x.r, where = x.t ? x.t.title : r.kind === 'data' ? '데이터 관리' : (r.card && r.card.title) || chRoomWord(r), rid = esc(r.id);
+    return nowCard('', `AI가 남긴 일 · ${ago(dayDiff(TODAY, ymd(new Date(r.next.at))))}`, `<button class="left-open" type="button" data-ch="goto-live" data-room="${rid}" aria-label="${esc(r.next.text)} — 채팅 열기">${esc(r.next.text)}</button>`, `<span>${esc(where.length > 44 ? where.slice(0, 43) + '…' : where)}</span>`,
+      `${x.t ? `<button class="btn btn-ghost btn-sm" type="button" id="left-todo-${rid}" data-act="left-todo" data-room="${rid}" data-turn="${esc(r.next.turn)}" aria-label="${esc(r.next.text)} 카드 할 일로 보내기">할 일로 보내기</button>` : ''}<button class="btn btn-tonal btn-sm" type="button" id="left-done-${rid}" data-act="left-done" data-room="${rid}" data-turn="${esc(r.next.turn)}" aria-label="${esc(r.next.text)} 끝냈어요">끝냈어요</button>`);
+  };
+  const shown = items.slice(0, 5), rest = items.slice(5);
+  return `<section class="section" aria-labelledby="left-h"><h2 id="left-h" tabindex="-1">남은 일 <span class="count">${items.length}</span></h2><p class="faint" style="margin:-4px 0 12px">기다리던 날이 된 카드와, AI 답이 "다음"으로 남긴 일이에요.</p>
+    <ul class="now-list">${shown.map(card).join('')}</ul>${rest.length ? `<details class="more" data-key="left-more"><summary>${rest.length}개 더 보기</summary><ul class="now-list">${rest.map(card).join('')}</ul></details>` : ''}</section>`;
+}
+// 남은 일 정리 — 서버에 그 말의 "다음"을 끝낸 것으로 적는다. todo면 카드 할 일에 한 줄 더한다
+async function leftDone(room, turn, todo){
+  const r = chSum(room), text = r && r.next && r.next.text, t = todo && r && r.card ? find('tasks', r.card.id) : null;
+  if (!r || !text) return;
+  try { await capi(`/${encodeURIComponent(room)}/next`, { turn }); }
+  catch (e) { return toast(e.status === 404 ? '앱을 다시 켜면 쓸 수 있어요(서버가 아직 옛 버전이에요)' : `정리하지 못했어요 — ${e.message}`); }
+  const keep = r.next; r.next = null;
+  if (t) t.todos.push({ t:text, d:false });
+  render(); focusEl($('#left-h') || $('#now-h'));
+  toast(t ? `'${t.title.slice(0, 20)}' 카드의 할 일로 보냈어요` : '남은 일에서 지웠어요', { label:'되돌리기', fn:async () => {
+    if (t){ const i = t.todos.findIndex(x => x.t === text && !x.d); if (i >= 0) t.todos.splice(i, 1); }
+    try { await capi(`/${encodeURIComponent(room)}/next`, { turn, done:false }); r.next = keep; } catch (e) {}
+    render(); } });
+}
 function nowCard(cls, kicker, title, meta, acts, extra = ''){
   return `<li class="now-card ${cls}"><div class="nc-main"><span class="nc-kicker">${kicker}</span><span class="nc-title">${title}</span>${meta ? `<span class="meta">${meta}</span>` : ''}</div>${acts ? `<div class="nc-acts">${acts}</div>` : ''}${extra}</li>`;
 }
@@ -2517,6 +2577,7 @@ function vNow(){
       <span class="doc-actions" style="margin:0"><a class="btn btn-ghost btn-sm" href="#/time/plan/${TODAY}">오늘 계획</a></span></header>
     ${allEmpty ? firstRun : `${ask}${wrapSec}
     <section class="section" ${wrapSec ? '' : 'style="margin-top:0" '}aria-labelledby="now-h"><h2 id="now-h" tabindex="-1">지금 할 것${todo ? ` <span class="count">${todo}</span>` : ''}</h2>${cards.length ? `<ul class="now-list">${cards.join('')}</ul>` : quietCard}${nextLine}</section>
+    ${leftSection(D)}
     ${missed.length ? `<section class="section" aria-labelledby="missed-h"><h2 id="missed-h">지나간 루틴 <span class="count">${missed.length}</span></h2><p class="faint" style="margin:-4px 0 12px">했으면 [했어요], 못 했으면 [건너뛰기]를 눌러요. 건너뛴 것은 실패로 세지 않아요.</p>
       <ul class="now-list">${missed.map(x => nowCard(x.r.block ? `tl-kind blk-${x.r.block}` : '', `${x.r.block ? BLOCKS[x.r.block].label : '루틴'} · ${span(x)}`, esc(kName(x)), '', routineBtns(x))).join('')}</ul></section>` : ''}
     ${(() => { const dis = S.recDismiss || [], kindFor = a => D.kinds.find(x => a.title.toLowerCase().includes(x.name.toLowerCase())) || D.kinds[0], k = D.kinds[0], ended = k ? D.appts.filter(a => a.start.slice(0, 10) === TODAY && a.end.slice(0, 10) === TODAY && toMin(hm(a.end)) <= NOW_MIN && NOW_MIN - toMin(hm(a.end)) <= 180 && !D.meetings.some(m => m.appt === a.id) && !dis.includes(a.id)) : [];
@@ -4194,7 +4255,7 @@ function vTask(id){
     <p class="eyebrow">단기</p><h1 tabindex="-1">${(q => !q ? esc(t.title) : q.rest ? `${qlA(q)} ${esc(q.rest)}` : `${esc(t.title)} ${qlA(q)}`)(qlOf(t.title))}</h1>
     <dl class="meta-dl"><dt>마감</dt><dd>${t.due ? `${fmtDate(t.due)} · ${dueText(t.due, t.status)}` : '없음'}</dd><dt>쌓이는 곳</dt><dd>${t.area ? areaLink(t.area) : '없음'}</dd><dt>만든 날</dt><dd>${md2(t.created)}</dd><dt>ID</dt><dd><code class="num">${esc(t.id)}</code> <button class="btn btn-text btn-sm" type="button" data-act="copy-task-id" data-id="${t.id}" style="padding:0 4px;min-height:28px" aria-label="ID ${esc(t.id)} 복사">복사</button></dd>${t.status === '완료' ? `<dt>결과</dt><dd>${t.result ? esc(t.result) : `<button class="btn btn-text btn-sm" type="button" data-act="result" data-id="${t.id}" style="padding:0;min-height:28px">결과 한 줄 남기기</button>`}</dd>` : ''}${t.status === '기다림' ? `<dt>기다리는 사람</dt><dd>${t.waitOn ? esc(t.waitOn) : '적지 않음'} · ${md2(t.waitSince)}부터</dd>` : ''}${m ? `<dt>나온 곳</dt><dd><a href="${recHref(m)}">${esc(recKind(m).name)} · ${esc(m.title)}</a></dd>` : ''}</dl>
     <div class="doc-actions state-bar" role="group" aria-label="상태">${statusBadge(t.status)}${t.archived ? `<span class="meta">${md2(t.archived)} 보관함으로 옮김</span><button class="btn btn-text btn-sm" type="button" data-act="task-unarchive" data-id="${t.id}">보관함에서 꺼내기</button>` : t.status === '완료' ? `<button class="btn btn-text btn-sm" type="button" data-act="task-archive" data-id="${t.id}">보관하기</button>` : ''}${taskActs(t)}</div>
-    <div class="doc-actions" style="margin-top:8px">${editBtn()}${obsBtn()}${chCards() ? (() => { const r = chCardRoom(t.id); return `<button class="btn btn-ghost btn-sm" type="button" data-ch="card" data-id="${t.id}">${CH_ICON}AI Chat${r ? ` · ${CH_LABEL[chState(r)]}` : ''}</button>`; })() : ''}${pckCardBtn(t)}</div>
+    <div class="doc-actions" style="margin-top:8px">${editBtn()}${obsBtn()}${chCards() ? (() => { const r = chCardRoom(t.id); return `<button class="btn btn-ghost btn-sm" type="button" data-ch="card" data-id="${t.id}">${CH_ICON}AI Chat${r ? ` · ${CH_LABEL[chState(r)]}` : ''}</button>${t.status === '완료' ? '' : `<button class="btn btn-ghost btn-sm" type="button" data-ch="card-do" data-what="work" data-id="${t.id}">작업 시작</button><button class="btn btn-ghost btn-sm" type="button" data-ch="card-do" data-what="pr" data-id="${t.id}">PR 올리기</button>`}`; })() : ''}${pckCardBtn(t)}</div>
     ${section(`할 일${t.todos.length ? ` <span class="count num">${t.todos.filter(x => x.d).length}/${t.todos.length}</span>` : ''}`, (t.todos.length ? meter(t.todos.filter(x => x.d).length, t.todos.length, 'thin') : '') + todos + `<form data-form="task-todo" data-id="${t.id}" class="form-row" style="margin-top:12px"><label class="field" style="flex:1 1 240px"><span class="sr-only">할 일</span><input name="t" id="ttodo-${t.id}" placeholder="할 일 하나"></label><button class="btn btn-ghost" type="submit">할 일 추가하기</button></form>`)}
     ${section('완료 조건', t.done.filter(Boolean).length ? `<div class="md">${md(t.done.map(x => '- ' + x).join('\n'))}</div>` : noneText)}
     ${section('메모', t.memo ? `<div class="md">${md(t.memo)}</div>` : noneText)}
@@ -6407,7 +6468,7 @@ async function chLoad(){
   if (!plOK() || S.mode !== 'data' || CH.loading) return;
   if (CH.p !== S.profile){ Object.assign(CH, { p:S.profile, st:null, rooms:{}, room:'data', sig:'', pick:null, err:'', wasActive:new Set(), memoEdit:null }); chClose(true); }
   CH.loading = true;
-  const before = JSON.stringify(CH.st && [CH.st.ok, CH.st.rooms]);
+  const before = JSON.stringify(CH.st && [CH.st.ok, CH.st.rooms]), leftSig = () => JSON.stringify(((CH.st && CH.st.rooms) || []).map(r => r.next ? [r.id, r.next.turn] : 0)), leftBefore = leftSig();
   try {
     CH.st = await capi(puDev() && document.visibilityState === 'visible' ? `?dev=${encodeURIComponent(puDev())}` : '');
     const ended = [...CH.wasActive].filter(id => { const r = chSum(id); return !r || !CH_ACTIVE.includes(r.status); });
@@ -6426,6 +6487,8 @@ async function chLoad(){
   // 카드 아이콘(세션 상태)은 보드·카드 화면에만 — 입력 중이면 그리지 않는다
   if (before !== JSON.stringify(CH.st && [CH.st.ok, CH.st.rooms]) && /^#\/(action\/short|plugins\/[^/]+\/setup)/.test(location.hash) && !document.querySelector('dialog[open]')
     && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#main input, #main textarea, #main select'))) render();
+  // 지금 화면의 '남은 일'은 방 목록에서 온다 — 남은 일이 달라졌을 때만 다시 그린다(하는 중인 답의 진행 글자로는 그리지 않는다)
+  else if (leftBefore !== leftSig() && /^#\/(now|today)|^#?$/.test(location.hash) && !document.querySelector('dialog[open]')) render();
 }
 // 보고 있는 방의 끝난 답은 읽은 것으로 — 카드의 '새 답'이 '내 차례'로 바뀐다. 창이 열려 있고 탭이 보일 때만
 // 실시간 현황 줄 — 내 답이 필요한 방을 먼저, 그다음 오래 돈 순. 세 개까지 보이고 나머지는 개수로
@@ -6530,6 +6593,30 @@ async function chCard(tid){
   if (!chCards()) return toast('카드 세션은 이 컴퓨터의 pkm-ai-server에 연결돼 있을 때만 만들 수 있어요');
   try { const r = await capi('', { card:tid }); CH.rooms[r.id] = r; await chLoad(); return chOpen(r.id); }
   catch (e) { toast(`카드 세션을 만들지 못했어요 — ${e.message}`); }
+}
+/* 카드의 [작업 시작]·[PR 올리기] — 카드 채팅을 열고, 티켓 키와 규칙이 든 부탁 글을 입력 칸에 채운다.
+   보내기는 사람이 누른다: 기준 브랜치처럼 그때마다 다른 것을 적고 고칠 수 있게, 그리고 PR처럼 밖으로 나가는 일이 누름 한 번에 시작되지 않게 */
+const CH_HOLE = '(여기에 적기)';
+function chCardPrompt(t, what){
+  const key = (t.title.match(/^[\s\[(]*([A-Z][A-Z0-9_]+-\d+)(?![A-Za-z0-9_-])/) || [])[1] || '';
+  const ticket = key ? `- 티켓: ${key}` : `- 티켓: 아직 없어. 같은 일의 지라 티켓이 있는지 먼저 찾고, 없으면 만들 내용을 보여 준 뒤 만들어서 카드 제목 앞에 키를 붙여줘.`;
+  const k = key || '{키}';
+  if (what === 'pr') return [`이 카드의 PR을 올려줘.`, ticket, `- base 브랜치: ${CH_HOLE}`,
+    `- 지금 작업 브랜치를 push하고, PR 제목은 "${k}: 티켓 제목", 본문은 저장소 템플릿대로 써줘.`,
+    `- 만들기 전에 보낼 내용(드라이런)을 먼저 보여 주고, 만든 뒤 PR 링크를 이 카드 메모에 적어줘.`].join('\n');
+  return [`이 카드 작업을 시작해줘.`, ticket, `- 기준 브랜치: ${CH_HOLE}`,
+    `- 기준 브랜치에서 feature/${k} 브랜치를 따고, 카드의 완료 조건대로 구현해서 커밋까지 해줘. 커밋 메시지는 "${k}: 티켓 제목".`,
+    `- push와 PR은 하지 마. 끝나면 바꾼 것과 확인한 방법을 짧게 알려줘.`].join('\n');
+}
+async function chCardDo(tid, what){
+  const t = find('tasks', tid); if (!t) return;
+  await chCard(tid);
+  const el = $('#chat-in'); if (!CH.open || CH.room !== `card-${tid}` || !el) return;   // 방을 열지 못했다(연결 없음 등) — chCard가 이유를 알렸다
+  const text = chCardPrompt(t, what), had = el.value.trim();
+  el.value = had ? `${el.value.replace(/\s+$/, '')}\n\n${text}` : text;
+  chDraftSave(CH.room); el.dispatchEvent(new Event('input', { bubbles:true })); el.focus();
+  const i = el.value.lastIndexOf(CH_HOLE); if (i >= 0) el.setSelectionRange(i, i + CH_HOLE.length);   // 기준 브랜치 자리를 골라 둔다 — 바로 치면 바뀐다
+  toast(had ? '쓰던 글 아래에 붙였어요 · 기준 브랜치를 적고 보내면 시작해요' : '기준 브랜치를 적고 보내면 시작해요');
 }
 /* 작업 폴더 고르기 — 경로를 외우지 않아도 되게 폴더를 눌러 들어가며 고른다(휴대폰에서도). 먼저 볼 곳: 설정한 폴더·최근 고른 폴더·홈 */
 async function chPickGo(at){
@@ -7041,6 +7128,7 @@ document.addEventListener('click', async e => {
   if (act === 'push') return puOpen();
   if (act === 'goto-live') return chOpen(b.dataset.room);
   if (act === 'card') return chCard(b.dataset.id);
+  if (act === 'card-do') return chCardDo(b.dataset.id, b.dataset.what);
   if (act === 'plugin') return chPlugin(b.dataset.id);
   if (act === 'project'){ if (b.closest('summary')) e.preventDefault(); return chProject(b.dataset.id); }   // 묶음 머리 안의 아이콘 — 펼치고 접기는 하지 않는다
   if (act === 'pick'){ const r = CH.rooms[CH.room]; return chPickGo((r && r.cwd) || (CH.st && CH.st.card_cwd) || ''); }
@@ -7277,9 +7365,32 @@ function moveTask(id, to, waitOn){
   toast(msg, to === '완료' && !t.result ? [{ label:'결과 한 줄 남기기', fn:() => openResult(id) }, undo] : undo);
 }
 /* 결과 한 줄 — 보고·평가 재료. 완료를 막지 않고 토스트·돌아보기에서 채운다 */
-function openResult(id){
-  const t = find('tasks', id), f = $('#dlg-result form'); f.reset(); f.dataset.id = id;
-  $('#rs-sub').textContent = t.title; f.result.value = t.result || '';
+/* 결과 한 줄 — then이 'archive'면 저장한 뒤 보관한다(결과 없이 보관하려 할 때 띄운다).
+   초안: 카드에 이미 적힌 것(완료 조건, 날짜가 든 기다린 이유)을 누르면 칸에 채우고, AI가 연결돼 있으면 [AI 초안]으로 한 줄을 받아 온다 */
+async function resultAI(b){
+  const f = $('#dlg-result form'), t = find('tasks', f.dataset.id), err = $('#rs-err'), label = b.textContent; if (!t || b.disabled) return;
+  b.disabled = true; b.setAttribute('aria-busy', 'true'); b.textContent = 'AI가 쓰는 중…';
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 90000), line = x => String(x || '').replace(/\[([^\]]+)\]\(https?:[^)\s]+\)/g, '$1').trim();
+  const prompt = `아래 할 일 카드의 "결과 한 줄"을 한국어 한 문장(40자 안팎)으로 써 주세요. 한 일의 나열이 아니라 그래서 무엇이 나왔는지(무엇이 달라졌는지)를 적습니다. 카드에 없는 사실·수치는 지어내지 않습니다. 따옴표·머리말·설명 없이 문장 하나만 답합니다.\n\n제목: ${t.title}\n완료 조건:\n${t.done.filter(Boolean).map(x => '- ' + line(x)).join('\n') || '(없음)'}\n할 일:\n${t.todos.map(x => `- [${x.d ? 'x' : ' '}] ${line(x.t)}`).join('\n') || '(없음)'}\n메모:\n${String(t.memo || '(없음)').slice(0, 1500)}`;
+  try {
+    let text = ''; const job = await PKMAI.run({ prompt, tag:'pkm-result', signal:ac.signal, onText:x => { text += x; } });
+    if (job.status !== 'done') throw new Error(job.error || '답을 받지 못했어요');
+    const out = String((job.result && job.result.text) || text).trim().split('\n').map(s => s.trim()).filter(Boolean)[0] || '';
+    if (!out) throw new Error('빈 답이 왔어요');
+    if ($('#dlg-result').open && f.dataset.id === t.id){ f.result.value = out.replace(/^["'“”‘’\-\s]+|["'“”‘’\s]+$/g, '').slice(0, 120); err.hidden = true; f.result.focus(); f.result.select(); }
+  } catch (e) { err.textContent = `AI 초안을 받지 못했어요 — ${e.name === 'AbortError' ? '90초 안에 답이 오지 않았어요' : e.message}`; err.hidden = false; }
+  clearTimeout(tm); b.disabled = false; b.removeAttribute('aria-busy'); b.textContent = label;
+}
+function resultDrafts(t){
+  const out = t.done.filter(Boolean).map(x => String(x).replace(/\[([^\]]+)\]\(https?:[^)\s]+\)/g, '$1').trim()).filter(x => x.length >= 4).slice(0, 2);
+  if (t.waitOn && waitDate(t)) out.push(t.waitOn.trim());
+  return [...new Set(out)].map(x => x.length > 80 ? x.slice(0, 79) + '…' : x);
+}
+function openResult(id, then = ''){
+  const t = find('tasks', id), f = $('#dlg-result form'); f.reset(); f.dataset.id = id; f.dataset.then = then;
+  $('#rs-sub').textContent = then === 'archive' ? `${t.title} · 결과 한 줄을 남겨야 보관돼요` : t.title; f.result.value = t.result || '';
+  $('#rs-go').textContent = then === 'archive' ? '저장하고 보관하기' : '저장하기';
+  $('#rs-draft').innerHTML = `${resultDrafts(t).map(x => `<button class="rs-pick" type="button" data-act="rs-pick" data-text="${esc(x)}" aria-label="초안으로 쓰기: ${esc(x)}">${esc(x)}</button>`).join('')}${aiReady() ? `<button class="btn btn-ghost btn-sm" type="button" data-act="rs-ai" data-id="${t.id}">AI 초안 받기</button>` : ''}`;
   openDlg('dlg-result'); f.result.focus();
 }
 function openStatus(id, to){
@@ -7504,12 +7615,14 @@ document.addEventListener('click', e => {
       focusEl($(`#tdel-${id}-${Math.min(i, t.todos.length - 1)}`) || $('#ttodo-' + id));
       toast('할 일을 지웠어요', { label:'되돌리기', fn:() => { const c = find('tasks', id); if (!c) return; c.todos.splice(Math.min(i, c.todos.length), 0, x); render(); } }, 'todo-del');
       break; }
-    case 'task-archive': { const t = find('tasks', id); if (!t) break; const nx = b.closest('li') && (b.closest('li').nextElementSibling || b.closest('li').previousElementSibling); t.archived = TODAY; render(); focusEl(nx && $(`[data-id="${nx.dataset.id}"] a`) || $('#col-완료'));
+    case 'task-archive': { const t = find('tasks', id); if (!t) break; if (!t.result){ openResult(id, 'archive'); break; }   // 결과 한 줄이 있어야 보관한다 — 돌아보기·평가 때 꺼내 쓸 재료
+      const nx = b.closest('li') && (b.closest('li').nextElementSibling || b.closest('li').previousElementSibling); t.archived = TODAY; render(); focusEl(nx && $(`[data-id="${nx.dataset.id}"] a`) || $('#col-완료'));
       // 연달아 보관하면 토스트 하나로 모으고, 되돌리기는 모은 것을 한꺼번에
       if (Date.now() - ARCH.at > 7000) ARCH.ids = []; ARCH.ids.push(t.id); ARCH.at = Date.now(); const ids = ARCH.ids.slice();
       toast(ids.length > 1 ? `${ids.length}개를 보관함으로 옮겼어요` : `'${t.title.slice(0, 24)}'를 보관했어요`, { label:'되돌리기', fn:() => { ids.forEach(i => { const x = find('tasks', i); if (x) x.archived = ''; }); ARCH.ids = []; render(); } }, 'archive'); break; }
-    case 'task-archive-all': { const arr = db().tasks.filter(t => t.status === '완료' && !t.archived); arr.forEach(t => { t.archived = TODAY; }); render();
-      toast(`완료 ${arr.length}개를 보관함으로 옮겼어요`, { label:'되돌리기', fn:() => { arr.forEach(t => { t.archived = ''; }); render(); } }); break; }
+    case 'task-archive-all': { const all = db().tasks.filter(t => t.status === '완료' && !t.archived), arr = all.filter(t => t.result), left = all.filter(t => !t.result); arr.forEach(t => { t.archived = TODAY; }); render();
+      const undo = { label:'되돌리기', fn:() => { arr.forEach(t => { t.archived = ''; }); render(); } }, fill = { label:'결과 남기기', fn:() => openResult(left[0].id, 'archive') };
+      toast(!left.length ? `완료 ${arr.length}개를 보관함으로 옮겼어요` : arr.length ? `${arr.length}개를 보관했어요 · 결과 한 줄이 없는 ${left.length}개는 남겼어요` : `결과 한 줄이 없어 보관하지 않았어요(${left.length}개)`, !left.length ? undo : arr.length ? [fill, undo] : fill); break; }
     case 'task-unarchive': { const t = find('tasks', id); if (!t) break; t.archived = ''; render(); toast('보관함에서 꺼냈어요 · 완료 칸에 다시 보여요', { label:'되돌리기', fn:() => { t.archived = TODAY; render(); } }); break; }
     case 'sort-inbox': openSort(id); break;
     case 'profiles': openProfiles(); break;
@@ -7575,6 +7688,8 @@ document.addEventListener('click', e => {
     case 'day-add-row': { const n = $('#day-rows').children.length; $('#day-rows').insertAdjacentHTML('beforeend', dayRow({ days:'1-5', from:'12:00', to:'13:00', label:'' }, n)); focusEl($('#day-rows').lastElementChild.querySelector('select')); break; }
     case 'day-del-row': { const r = b.closest('[data-row]'), nx = r.nextElementSibling || r.previousElementSibling; r.remove(); focusEl(nx ? nx.querySelector('select') : $('#dlg-day [data-act=day-add-row]')); break; }
     case 'go-waiting': S.shortTab = '기다림'; go('#/action/short'); break;
+    case 'left-done': leftDone(b.dataset.room, b.dataset.turn, false); break;
+    case 'left-todo': leftDone(b.dataset.room, b.dataset.turn, true); break;
     case 'switch-profile': {
       $('#dlg-profile').close();
       if (b.dataset.name !== S.profile){ clearTimeout(saveTimer); if (saveTimer || saving) saveNow(); S.inline = null; go('#/now'); const to = b.dataset.name; openProfile(to).then(() => toast(`${to} 프로필로 바꿨어요`)); }
@@ -7653,6 +7768,8 @@ document.addEventListener('click', e => {
     }
     case 'new-record': createRecord(b.dataset.kind); break;
     case 'result': openResult(id); break;
+    case 'rs-pick': { const f = $('#dlg-result form'); f.result.value = b.dataset.text; f.result.focus(); break; }
+    case 'rs-ai': resultAI(b); break;
     case 'rv-copy': copyText(rvMarkdown(), '보고 내용을 복사했어요'); break;
     case 'lr-copy': { const L = find('longs', id); const n = lrRecords(L).length; copyText(lrMarkdown(L), `기록 ${n}개를 마크다운으로 복사했어요`); break; }
     case 'rv-save': {
@@ -7891,8 +8008,9 @@ document.addEventListener('submit', e => {
     openData().then(() => render());
   } else if (kind === 'result'){
     const v = f.result.value.trim(); if (!v) return invalid(f.result, 'rs-err');
-    const t = find('tasks', f.dataset.id), prev = t.result; t.result = v; f.closest('dialog').close(); render();
-    toast('결과를 남겼어요', { label:'되돌리기', fn:() => { t.result = prev; render(); } });
+    const t = find('tasks', f.dataset.id), prev = t.result, arch = f.dataset.then === 'archive' && t.status === '완료' && !t.archived;
+    t.result = v; if (arch) t.archived = TODAY; f.closest('dialog').close(); render();
+    toast(arch ? `결과를 남기고 '${t.title.slice(0, 20)}'를 보관했어요` : '결과를 남겼어요', { label:'되돌리기', fn:() => { t.result = prev; if (arch) t.archived = ''; render(); } });
   } else if (kind === 'rvsave'){
     const k = kindOf(f.kind.value), r = rvRange(), md = rvMarkdown(false), undo = snapshot();   // 제목은 기록 제목으로, 본문엔 넣지 않는다
     const m = { id:uid('m'), kind:k.id, title:`${rvTitle(r)}`, date:TODAY, time:nowHM(), attendees:[], appt:null, todos:[], draft:false };

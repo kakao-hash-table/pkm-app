@@ -24,7 +24,7 @@ const tabHits = [];
 const push = (j, ev) => { for (const w of subs.get(j.id) || []) w(ev); };
 function finish(j){
   push(j, { type: 'text', text: '하는 중이에요' });
-  const tail = /요약해/.test(j.prompt) ? '\n\n<pkm-summary>\n질문: 테스트 실패 원인을, 네트워크 문제는 빼고 찾아 달라고 함\n답: 날짜 계산 버그를 고쳐 테스트 통과, 문서는 남음\n</pkm-summary>\n' : '';
+  const tail = /다음남겨/.test(j.prompt) ? '\n\n<pkm-summary>\n질문: 플러그인 고치기\n답: 0.3.1로 고침, 테스트 통과 → 다음: 업데이트 승인\n</pkm-summary>\n' : /요약해/.test(j.prompt) ? '\n\n<pkm-summary>\n질문: 테스트 실패 원인을, 네트워크 문제는 빼고 찾아 달라고 함\n답: 날짜 계산 버그를 고쳐 테스트 통과, 문서는 남음\n</pkm-summary>\n' : '';
   Object.assign(j, { status: 'done', pending: [], result: { text: `끝났어요: ${j.prompt}${tail}`, session: j.session } });
   push(j, { type: 'status', job: view(j) }); push(j, { type: 'end' });
 }
@@ -282,6 +282,25 @@ test('요약 — 답 끝의 <pkm-summary>를 떼어 턴에 두고, 시스템 프
   assert.deepEqual(t.summary, { q: '테스트 실패 원인을, 네트워크 문제는 빼고 찾아 달라고 함', a: '날짜 계산 버그를 고쳐 테스트 통과, 문서는 남음' });
   await chats.send(P, 'data', { id: 'sum-000002', text: '고마워' });
   assert.equal((await until(() => { const x = lastTurn('data'); return x.status === 'done' ? x : null; })).summary, undefined);
+});
+
+test('남은 일 — 마지막 답의 요약이 "→ 다음: …"으로 끝나면 방 목록에 싣고, 정리하면 빠지고, 새 말이 오면 그 말 것으로 바뀐다', async () => {
+  const sum = async () => (await chats.status(P)).rooms.find(r => r.id === 'data');
+  assert.equal((await sum()).next, null);   // 바로 앞 테스트의 마지막 답에는 요약이 없다
+  await chats.send(P, 'data', { id: 'next-000001', text: '다음남겨 — 플러그인 고쳐 줘' });
+  await until(() => { const x = lastTurn('data'); return x.id === 'next-000001' && x.status === 'done' ? x : null; });
+  const n = (await sum()).next;
+  assert.deepEqual([n.turn, n.text], ['next-000001', '업데이트 승인']); assert.ok(n.at);
+  assert.throws(() => chats.setNext(P, 'data', { turn: '없는말' }), /없는 말/);
+  assert.equal(chats.setNext(P, 'data', { turn: 'next-000001' }).next, null);          // 끝냈어요
+  assert.equal(chats.setNext(P, 'data', { turn: 'next-000001', done: false }).next.text, '업데이트 승인');   // 되돌리기
+  chats.setNext(P, 'data', { turn: 'next-000001' });
+  await chats.send(P, 'data', { id: 'next-000002', text: '다음남겨 — 하나 더' });
+  await until(() => { const x = lastTurn('data'); return x.id === 'next-000002' && x.status === 'done' ? x : null; });
+  assert.equal((await sum()).next.turn, 'next-000002');   // 정리한 것은 앞의 말뿐 — 새 답의 "다음"은 다시 나온다
+  await chats.send(P, 'data', { id: 'next-000003', text: '고마워' });
+  await until(() => { const x = lastTurn('data'); return x.id === 'next-000003' && x.status === 'done' ? x : null; });
+  assert.equal((await sum()).next, null);   // 마지막 답에 "다음"이 없으면 남은 일도 없다
 });
 
 test('프로젝트 세션 — 프로젝트마다 방 하나, 처음 작업 폴더는 그 프로젝트의 AI 작업 폴더, 프롬프트에 목표와 카드 목록', async () => {

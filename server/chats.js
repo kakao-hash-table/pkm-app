@@ -162,9 +162,16 @@ export function createChats({ DATA, readConf, findCard, findProject = async () =
     if (t.status === 'done') return unreadOf(r) ? 'new' : 'reply';
     return 'idle';
   };
+  // 남은 일 — 마지막으로 끝난 답의 요약이 "… → 다음: 할 일"로 끝났으면 그 할 일. 하는 중인 말이 있으면(이어서 하는 중) 없고, 사람이 정리한 것(next_done = 그 말의 id)은 다시 내지 않는다
+  const nextOf = r => {
+    if (r.turns.some(t => !FINAL.has(t.status))) return null;
+    const t = r.turns.filter(t => t.status === 'done').sort((a, b) => String(b.finished || b.created).localeCompare(String(a.finished || a.created)))[0];
+    const m = t && t.summary && String(t.summary.a || '').match(/(?:→|->)\s*다음\s*[:：]\s*(.+?)\s*$/);
+    return m && r.next_done !== t.id ? { turn: t.id, text: clip(m[1], 120), at: t.finished || t.created } : null;
+  };
   const summary = r => {
     const t = lastTurn(r);
-    return { id: r.id, kind: r.kind, card: r.card, cwd: r.cwd, memo: r.memo || null, created: r.created, updated: r.updated, turns: r.turns.length,
+    return { id: r.id, kind: r.kind, card: r.card, cwd: r.cwd, memo: r.memo || null, next: nextOf(r), created: r.created, updated: r.updated, turns: r.turns.length,
       status: t ? t.status : null, state: stateOf(r), unread: unreadOf(r), read: r.read || null, finished: t ? t.finished : null,
       pending: t ? (t.pending || []).length : 0, last: t ? clip(t.reply || t.error || t.text, 120) : '', ...live(t) };
   };
@@ -289,6 +296,13 @@ export function createChats({ DATA, readConf, findCard, findProject = async () =
     r.memo = v ? { text: v, at: now() } : null;
     touch(p, true);
     return r;
+  }
+  // 남은 일 정리 — 그 말(turn)의 "다음"을 끝냈거나 카드 할 일로 보냈다. done: false면 되돌린다
+  function setNext(p, id, { turn, done = true } = {}){
+    const r = roomOf(p, id);
+    if (done){ if (!r.turns.some(t => t.id === turn)) throw fail(404, '없는 말이에요'); r.next_done = String(turn); } else delete r.next_done;
+    touch(p, true);
+    return summary(r);
   }
   // 읽음 — 채팅 창에서 그 방의 끝난 답을 본 시각. 카드에서 '새 답'과 '내 차례'를 가른다
   function markRead(p, id){
@@ -648,5 +662,5 @@ export function createChats({ DATA, readConf, findCard, findProject = async () =
   }
 
   const forget = () => { loc = { key: '', at: 0, v: null }; apMemo = { at: 0, list: null }; };   // AI 연결·승인을 바꾼 뒤 바로 다시 확인
-  return { status, room, open, remove, reset, send, handoff, cancel, cancelTurn, runNow, answer, setCwd, setMemo, markRead, dirs, start, locality, forget, upload, attachment, openFile, browser };
+  return { status, room, open, remove, reset, send, handoff, cancel, cancelTurn, runNow, answer, setCwd, setMemo, setNext, markRead, dirs, start, locality, forget, upload, attachment, openFile, browser };
 }

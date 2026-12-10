@@ -456,6 +456,7 @@ async function api(req, res, url){
       if (rid && req.method === 'POST' && act === 'answer') return send(res, 200, await chats.answer(p, rid, await body(req)));
       if (rid && req.method === 'POST' && act === 'read') return send(res, 200, chats.markRead(p, rid));
       if (rid && req.method === 'POST' && act === 'memo'){ const b = await body(req); return send(res, 200, await chats.setMemo(p, rid, b.text)); }
+      if (rid && req.method === 'POST' && act === 'next'){ const b = await body(req); return send(res, 200, chats.setNext(p, rid, { turn: String(b.turn || ''), done: b.done !== false })); }
       if (rid && req.method === 'POST' && act === 'cwd'){ const b = await body(req); return send(res, 200, await chats.setCwd(p, rid, b.cwd ? String(b.cwd) : null)); }
       if (rid && act === 'browser'){   // 이 방의 브라우저 탭 — 화면(JPEG)·열기·누르기·적기(server/chats.js)
         const ba = parts[5] || '';
