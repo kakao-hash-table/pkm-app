@@ -16,7 +16,8 @@ const profile = args.profile ? path.resolve(args.profile) : path.resolve(here, '
 const DATA = path.join(profile, '_플러그인', '.data', 'wpl-tracker'), CACHE = path.join(DATA, '.cache'), HIST = path.join(DATA, 'history.json'), SNAP = path.join(CACHE, 'snap.json'), SESS = path.join(DATA, 'sessions.json'), OPP = path.join(DATA, 'opponents.json');
 const chipsOf = s => (s.tables || []).reduce((a, t) => a + (t.money?.chips || 0), 0);   // 테이블에 앉아 있는 칩 (바이인으로 잔고에서 빠져 있는 돈)
 const totalOf = s => Math.round(s.gold + chipsOf(s));
-const print = o => { process.stdout.write(JSON.stringify(o) + '\n'); process.exit(0); };
+// 다 쓴 뒤에 끝냄 — process.stdout.write 뒤 바로 exit 하면 파이프에선 64KB 에서 잘림(프로필 상세가 붙어 넘침, 2026-12-10)
+const print = o => { const b = Buffer.from(JSON.stringify(o) + '\n'); let off = 0; while (off < b.length) { try { off += fs.writeSync(1, b, off); } catch (e) { if (e.code !== 'EAGAIN') throw e; } } process.exit(0); };
 
 const won = (n, signed = false) => {
   if (n == null || !Number.isFinite(n)) return '?';
