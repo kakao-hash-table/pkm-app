@@ -339,6 +339,23 @@ progress.meter.thin{height:4px;margin:4px 0 12px}
 .rg-key{display:flex;flex-wrap:wrap;gap:4px 16px;margin:10px 0 0;color:var(--text-2);font-size:.8125rem}
 .rg-key i{display:inline-block;width:12px;height:12px;margin-right:6px;border:1px solid var(--line-strong);border-radius:3px;background:var(--surface);vertical-align:-1px}
 .rg-key i.on{border-color:var(--primary-fill);background:var(--primary-fill)}
+.rg-find{margin:0 0 16px;max-width:900px}
+.rg-find label{display:block;margin-bottom:6px;color:var(--text-2);font-size:.875rem;font-weight:600}
+.rg-find input{width:9em;min-height:44px;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--surface);color:var(--text);font:inherit;font-size:1.125rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.rg-find input::placeholder{text-transform:none;letter-spacing:0;font-weight:400}
+.rg-find-hint{margin:6px 0 0;font-size:.875rem}
+.rg-found{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;margin-top:10px}
+.rg-found section{padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface)}
+.rg-found h2{margin:0 0 8px;font-size:1.125rem}.rg-found h2 small{margin-left:4px;color:var(--text-2);font-size:.875rem;font-weight:600}
+.rg-found dl{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:6px 12px;font-size:.9375rem}
+.rg-found dt{color:var(--text-2);font-weight:600}.rg-found dd{margin:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.rg-found dd b{font-weight:700;margin-right:4px}
+.rg-seat{width:100%;border-collapse:collapse;margin:0 0 12px;font-size:.9375rem}
+.rg-seat caption{text-align:left;font-weight:700;padding:0 0 4px}
+.rg-seat th,.rg-seat td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.rg-seat thead th{color:var(--text-2);font-size:.8125rem;font-weight:600}
+.rg-seat tbody th{font-weight:700;width:1%;white-space:nowrap}
+.rg-seat td b{color:var(--primary)}
 .rg-text{margin:16px 0 0;max-width:560px;font-weight:600;overflow-wrap:anywhere}
 .rg-note{margin:12px 0 0;max-width:560px}
 @media (max-width:359px){.rg-spots{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -1147,7 +1164,15 @@ body.has-chat-fab main{padding-bottom:120px}
 .pl-chart-legend b{flex:0 0 auto;color:var(--text);font-weight:600}
 .pl-chart-range{margin:2px 0 0;font-size:.8125rem;color:var(--text-3);font-variant-numeric:tabular-nums}
 .pl-tone-up>.row,.pl-tone-down>.row{box-shadow:inset 3px 0 0 var(--tone)}.pl-tone-up{--tone:var(--up)}.pl-tone-down{--tone:var(--down)}
-.pl-tone-up>.row .title,.pl-tone-down>.row .title{color:var(--tone)}
+.pl-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0 2px;padding:0}
+.pl-stat{position:relative;min-width:0;background:var(--fill);border-radius:var(--r-sm);padding:7px 9px 9px;overflow:hidden}
+.pl-stat dt{font-size:.75rem;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pl-stat dd{margin:0;display:flex;flex-direction:column}
+.pl-stat-v{font-size:.9375rem;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}.pl-stat-s{font-size:.75rem;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-stat-bar{position:absolute;left:9px;right:9px;bottom:4px;height:3px;background:var(--fill-strong);border-radius:2px}.pl-stat-bar::after{content:'';position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--line-strong)}
+.pl-stat-bar i{position:absolute;top:0;bottom:0;border-radius:2px}.pl-stat-bar i.up{left:50%;background:var(--up)}.pl-stat-bar i.down{right:50%;background:var(--down)}
+@media (min-width:720px){.pl-stats{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.pl-lines{margin:0 16px 8px}.pl-lines>summary{font-size:.875rem}.pl-lines-rows{list-style:none;margin:0;padding:0}.pl-lines-rows>li{padding:6px 0 6px 10px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.pl-lines-t{font-size:.875rem;font-variant-numeric:tabular-nums}.pl-lines-s{font-size:.8125rem;color:var(--text-2)}.pl-lines-rows>li.pl-tone-up,.pl-lines-rows>li.pl-tone-down{box-shadow:inset 3px 0 0 var(--tone)}
 .pl-excerpt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--text-2);font-size:.875rem;margin-top:6px;overflow-wrap:anywhere}
 .row .title{overflow-wrap:anywhere}
 .pl-find{display:flex;align-items:center;gap:8px;margin:0 0 12px}.pl-find input{flex:1;min-height:44px}.pl-find .faint{white-space:nowrap}
@@ -1159,6 +1184,11 @@ body.has-chat-fab main{padding-bottom:120px}
 ::highlight(pkm-find){background:#FFE38A;color:#191F28}
 ::highlight(pkm-find-cur){background:#FF9632;color:#191F28}
 .pl-ilist>li{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}.pl-ilist>li:last-child{border-bottom:0}
+.pl-group+.pl-group{border-top:1px solid var(--line)}.pl-group>.list{margin-bottom:12px}.list+.pl-group{margin-top:12px}
+.pl-group>summary{list-style:none;color:var(--text);gap:8px;flex-wrap:wrap;padding:0 4px}.pl-group>summary::-webkit-details-marker{display:none}
+.pl-group>summary::after{content:'›';margin-left:auto;font-size:1.25rem;color:var(--text-3);transition:transform .15s}.pl-group[open]>summary::after{transform:rotate(90deg)}
+.pl-group>summary .count{color:var(--text-3);font-weight:600;font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){.pl-group>summary::after{transition:none}}
 .pl-ihead{display:flex;flex-direction:column;gap:4px;min-width:0}.pl-ihead .title{color:inherit;text-decoration:none;font-weight:600;overflow-wrap:anywhere}.pl-ihead a.title:hover{text-decoration:underline}
 .pl-gone .pl-ihead{opacity:.72}
 .pl-state{padding:10px 14px;border-radius:var(--r-md);background:var(--s-wait-bg)}.pl-state>b{display:block}.pl-state>span{display:block;margin-top:2px;overflow-wrap:anywhere;color:var(--text-2)}
@@ -4543,7 +4573,8 @@ function plPairCollect(fs){
 }
 // 플러그인 상태는 크다(실행 기록까지 수백 KB) — 15초마다 묻되, 지난번에 받은 것과 같으면 서버가 304만 준다
 async function plStateGet(){
-  const r = await fetch(`/api/profile/${encodeURIComponent(S.profile)}/plugins/state`, PL.etag && PL.st ? { headers:{ 'if-none-match':PL.etag } } : undefined);
+  const live = plLiveId();
+  const r = await fetch(`/api/profile/${encodeURIComponent(S.profile)}/plugins/state${live ? `?live=${encodeURIComponent(live)}` : ''}`, PL.etag && PL.st ? { headers:{ 'if-none-match':PL.etag } } : undefined);
   if (r.status === 304) return null;
   const b = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(b.error || `서버 오류(${r.status})`), { status:r.status });
@@ -4708,7 +4739,7 @@ async function plMachine(id, force){
   plRepaint();
 }
 const plUrl = u => /^https?:\/\//.test(String(u || '')) ? String(u) : '';   // 밖에서 온 주소는 http(s)만 링크로
-const PL_EVERY = [5, 10, 15, 30, 60, 120, 240, 480, 1440];
+const PL_EVERY = [1, 5, 10, 15, 30, 60, 120, 240, 480, 1440];
 const plEvery = n => n >= 60 && n % 60 === 0 ? `${n / 60}시간` : `${n}분`;
 const plEverySel = (v, attrs) => `<select ${attrs}>${[...new Set([...PL_EVERY, v])].sort((a, b) => a - b).map(n => `<option value="${n}" ${n === v ? 'selected' : ''}>${plEvery(n)}마다</option>`).join('')}</select>`;
 // 확인하고 닫은 항목(피드 dismiss: yes) — 버전이 같을 때만 숨긴다(새 답이 오면 다시)
@@ -4787,7 +4818,7 @@ document.addEventListener('keydown', e => {
   const n = (el._d ||= JSON.parse(el.dataset.chart)).length, cur = el._i == null ? n - 1 : el._i, to = { ArrowLeft:cur - 1, ArrowRight:cur + 1, Home:0, End:n - 1 }[e.key];
   if (to != null){ e.preventDefault(); plChartAt(el, to); }
 });
-// 항목의 손익 색(tone: up 이익 빨강 · down 손해 파랑) — 제목 글자색과 왼쪽 막대. 뜻은 플러그인이 제목 부호·배지로도 적는다
+// 항목의 손익 색(tone: up 이익 빨강 · down 손해 파랑) — 왼쪽 막대만(글자는 기본색). 뜻은 플러그인이 제목 부호·배지로도 적는다
 // 이 항목에 둘 워크플로우 버튼 — 항목이 starts를 내면 목록의 start 중 그것만(예: 이미 산 코인에는 [지금 사기]를 두지 않는다)
 const plStartsOf = (f, it) => Array.isArray(it && it.starts) ? f.starts.filter(w => it.starts.includes(w)) : f.starts;
 const plTone = it => ['up', 'down'].includes(it && it.tone) ? `pl-tone-${it.tone}` : '';
@@ -4849,18 +4880,44 @@ async function plCardChanged(n, cardId){
     }
   } catch (e) { /* 이미 진행 중(409)이거나 서버에 닿지 않을 때 — 어긋난 것은 목록에 남아 있어 직접 맞출 수 있다 */ }
 }
-function plItemRow(it, hide){
+// 항목 아래 펼치는 줄(fold) — 접기 한 겹. 펼친 상태는 그 브라우저에 기억(목록을 15초마다 다시 그려도 그대로). 줄마다 손익 색은 왼쪽 막대만, 뜻은 글(부호)로도
+function plFold(it, key){
+  const f = it.fold; if (!f || !f.rows || !f.rows.length || !key) return '';
+  const tg = `fold:${key}:${it.id}`, open = LS.get(`pkm:v1:tg:${S.profile}:${tg}`, !!f.open);
+  return `<details class="more pl-lines" data-tg="${esc(tg)}"${f.open ? ' data-def="1"' : ''}${open ? ' open' : ''}><summary>${esc(f.label)}</summary><ul class="pl-lines-rows">${f.rows.map(r => `<li${plTone(r) ? ` class="${plTone(r)}"` : ''}><span class="pl-lines-t">${esc(r.text)}</span>${r.sub ? `<span class="pl-lines-s">${esc(r.sub)}</span>` : ''}</li>`).join('')}</ul></details>`;
+}
+// 항목의 숫자 칸(stats) — 라벨·값·보조 글, bar(-1~1)는 0 기준 좌우 막대(양수 오른쪽 up 색·음수 왼쪽 down 색). 막대는 그림일 뿐이라 숨기고, 뜻은 값 글(부호)로
+function plStats(it){
+  const a = it.stats; if (!a || !a.length) return '';
+  return `<dl class="pl-stats">${a.map(x => `<div class="pl-stat"><dt>${esc(x.label)}</dt><dd><span class="pl-stat-v">${esc(x.value)}</span>${x.sub ? `<span class="pl-stat-s">${esc(x.sub)}</span>` : ''}</dd>${x.bar != null ? `<span class="pl-stat-bar" aria-hidden="true"><i class="${x.bar >= 0 ? 'up' : 'down'}" style="width:${Math.round(Math.abs(x.bar) * 50)}%"></i></span>` : ''}</div>`).join('')}</dl>`;
+}
+function plItemRow(it, hide, key){
   const ex = it.detail && it.detail.length ? it.detail[it.detail.length - 1] : null;
   const excerpt = ex ? `${ex.who ? `${ex.who}${ex.kind ? ` · ${ex.kind}` : ''}: ` : ''}${ex.text || (ex.kind ? '' : '')}` : '';
   const inner = `<span class="body"><span class="title">${esc(it.title || '(제목 없음)')}</span>
-    <span class="meta">${(it.tags || []).map(t => plBadge(t, /변경|멈|오류/.test(t) ? 'bad' : 'wait')).join('')}${(it.meta || []).slice(0, 4).map(m => `<span>${esc(m)}</span>`).join('')}</span>
-    ${excerpt.trim() && ex.text ? `<span class="pl-excerpt">${esc(excerpt)}</span>` : ''}</span>`;
+    <span class="meta">${(it.tags || []).map(t => plBadge(t, /변경|멈|오류/.test(t) ? 'bad' : 'wait')).join('')}${(it.meta || []).slice(0, 6).map(m => `<span>${esc(m)}</span>`).join('')}</span>
+    ${plStats(it)}${excerpt.trim() && ex.text ? `<span class="pl-excerpt">${esc(excerpt)}</span>` : ''}</span>`;
   const x = hide ? `<button class="pl-x" type="button" data-pl="hide" data-id="${hide.id}" data-feed="${esc(hide.feed)}" data-item="${esc(it.id)}" data-version="${esc(it.version == null ? '' : it.version)}" aria-label="${esc(it.title || '이 항목')} 확인하고 닫기" title="확인하고 닫기">×</button>` : '';
-  const chart = plChart(it.chart);   // 줄 아래에 — 링크 안에 조작되는 것을 넣지 않는다
+  const chart = plFold(it, key) + plChart(it.chart);   // 줄 아래에 — 링크 안에 조작되는 것을 넣지 않는다. 펼치는 줄이 그래프보다 위(요약 가까이)
   const cls = [x ? 'pl-hide-row' : '', plTone(it)].filter(Boolean).join(' '), li = cls ? `<li class="${cls}">` : '<li>';
   return plUrl(it.url) ? `${li}<a class="row" href="${esc(plUrl(it.url))}" target="_blank" rel="noopener">${inner}<span class="chev" aria-hidden="true">↗</span><span class="sr-only">새 창</span></a>${x}${chart}</li>` : `${li}<div class="row">${inner}</div>${x}${chart}</li>`;
 }
 const plList = (rows, more = 20) => rows.length <= more ? `<ul class="list">${rows.join('')}</ul>` : `<ul class="list">${rows.slice(0, more).join('')}</ul><details class="more"><summary>${rows.length - more}개 더 보기</summary><ul class="list">${rows.slice(more).join('')}</ul></details>`;
+const plGroupId = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) | 0; return `plg-${(h >>> 0).toString(36)}`; };
+/* 목록의 group(fold|open) — 항목 group끼리 접는 묶음. 묶음 순서·묶음 안 순서는 받은 순서, group이 빈 항목은 묶음 없이 맨 위에.
+   rows는 [{ it, html }]. 묶음 안 항목의 가장 새 실행이 내 확인·멈춤이면 요약 줄에 글로 적는다. 찾는 말(q)이 있으면 맞는 줄이 있는 묶음만 펼쳐 보인다 */
+function plGrouped(id, f, rows, runs, q = '', ul = 'list'){
+  const last = new Map();
+  for (const r of runs) if (r.status !== 'canceled' && !last.has(r.item.id)) last.set(r.item.id, r);   // runs는 새것이 앞
+  const top = [], at = new Map();
+  for (const z of rows){ const g = z.it.group || ''; if (!g) top.push(z.html); else if (at.has(g)) at.get(g).push(z); else at.set(g, [z]); }
+  const finding = !!String(q).trim(), cnt = (zs, s) => zs.filter(z => { const r = last.get(z.it.id); return r && r.status === s && !PL.sent[r.id]; }).length;
+  return (top.length ? ul === 'list' ? plList(top) : `<ul class="${ul}">${top.join('')}</ul>` : '') + [...at].map(([g, zs]) => {
+    const tg = `plg:${id}:${f.name}:${g}`, hit = finding && zs.some(z => plFindHit(q, plFindText(z.it))), mine = cnt(zs, 'input'), stop = cnt(zs, 'stopped');
+    const open = finding ? hit : LS.get(`pkm:v1:tg:${S.profile}:${tg}`, f.group === 'open');
+    return `<details class="more pl-group" data-tg="${esc(tg)}"${f.group === 'open' ? ' data-def="1"' : ''}${finding ? ' data-finding="1"' : ''}${finding && !hit ? ' hidden' : ''}${open ? ' open' : ''}><summary id="${plGroupId(tg)}">${esc(g)} <span class="count">${zs.length}</span>${mine ? plBadge(`내 확인 ${mine}`, 'wait') : ''}${stop ? plBadge(`멈춤 ${stop}`, 'bad') : ''}</summary><ul class="${ul}">${zs.map(z => z.html).join('')}</ul></details>`;
+  }).join('');
+}
 function plFeedError(id, f){
   const e = String(f.error || ''), token = /토큰/.test(e), net = /닿지 않아요|VPN/.test(e), changed = /바뀌었어요|승인하지 않은/.test(e);
   const [tone, title, act] = token ? ['bad', plIsRunner() ? '토큰을 다시 넣어 주세요' : `${esc(plRunner() || '돌리는 컴퓨터')}에서 토큰을 다시 넣어 주세요`, plIsRunner() ? `<a class="btn btn-primary btn-sm" href="#/plugins/${id}/setup">토큰 넣기</a>` : '']
@@ -5040,6 +5097,10 @@ function plFindApply(input){
   PLF[input.dataset.key] = input.value;
   const sec = input.closest('section'), rows = [...sec.querySelectorAll('li[data-find]')];
   for (const li of rows) li.hidden = !plFindHit(input.value, li.dataset.find);
+  for (const d of sec.querySelectorAll('details.pl-group')){   // 찾는 동안은 맞는 줄이 있는 묶음만 펼쳐 보이고, 지우면 원래 펼침으로(찾는 동안 펼친 것은 저장하지 않는다)
+    if (input.value.trim()){ const hit = !!d.querySelector('li[data-find]:not([hidden])'); d.dataset.finding = '1'; d.hidden = !hit; d.open = hit; }
+    else if (d.dataset.finding){ d.hidden = false; d.open = LS.get(`pkm:v1:tg:${S.profile}:${d.dataset.tg}`, !!d.dataset.def); delete d.dataset.finding; }
+  }
   input.nextElementSibling.textContent = plFindCount(input.value, rows.map(li => li.dataset.find));
 }
 document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.act === 'pl-find') plFindApply(e.target); });
@@ -5185,7 +5246,7 @@ function plInlineFeed(id, x, f){
     </li>`;
   };
   const done_ = hidden ? `<p class="faint">처리한 ${hidden}개는 감췄어요. <button class="btn btn-text btn-sm" type="button" data-pl="feed-tab" data-id="${id}" data-tab="${esc(f.history)}">${esc(f.history)}에서 보기</button></p>` : '';
-  const list = (rows.length ? `<ul class="list pl-ilist">${rows.map(row).join('')}</ul>` : fs_.at || fs_.ok ? `<p class="faint">${esc(f.empty || '비어 있어요')}</p>` : '') + done_;
+  const list = (rows.length ? f.group ? plGrouped(id, f, rows.map(z => ({ it:z.it, html:row(z) })), runs, f.search ? PLF[`${id}:${f.name}`] || '' : '', 'list pl-ilist') : `<ul class="list pl-ilist">${rows.map(row).join('')}</ul>` : fs_.at || fs_.ok ? `<p class="faint">${esc(f.empty || '비어 있어요')}</p>` : '') + done_;
   const bulk = plBulk(id, f, runs, rows);
   return section(`${esc(f.name)}${rows.length ? ` <span class="count">${rows.filter(z => !z.gone).length}</span>` : ''}`, `${f.description ? `<p class="faint" style="margin:-4px 0 12px">${esc(f.description)}</p>` : ''}${err}${bulk}${f.search && rows.length ? plFindBox(id, f, rows.map(z => plFindText(z.it))) : ''}${list}`);
 }
@@ -5278,7 +5339,7 @@ function vPlugins(id){
     if (!f.start){
       const err = fs_.ok === false ? plFeedError(id, fs_) : '', vis = plVisible(x, f), hid = items.length - vis.length;
       const hide = f.dismiss === 'yes' ? { id, feed:f.name } : null;
-      const list = vis.length ? plList(vis.map(it => plItemRow(it, hide))) : fs_.at || fs_.ok ? `<p class="faint">${esc(f.empty || '비어 있어요')}${hid ? ` · 닫은 ${hid}개는 새 소식이 오면 다시 보여요` : ''}</p>` : '';
+      const list = vis.length ? f.group ? plGrouped(id, f, vis.map(it => ({ it, html:plItemRow(it, hide, `${id}:${f.name}`) })), []) : plList(vis.map(it => plItemRow(it, hide, `${id}:${f.name}`))) : fs_.at || fs_.ok ? `<p class="faint">${esc(f.empty || '비어 있어요')}${hid ? ` · 닫은 ${hid}개는 새 소식이 오면 다시 보여요` : ''}</p>` : '';
       const note = fs_.note && vis.length ? `<p class="faint" style="margin:-4px 0 12px">${esc(fs_.note)}</p>` : '';   // 스크립트가 낸 한 줄(예: 언제 기준인지)
       return section(`${esc(f.name)}${vis.length ? ` <span class="count">${vis.length}</span>` : ''}`, `${note}${err}${err && vis.length ? `<p class="faint" style="margin:8px 0">${plTime((fs_.items_at || fs_.at))}에 가져온 목록이에요</p>` : ''}${list}`);
     }
@@ -5335,6 +5396,45 @@ function prgMain(id, g, spot){
     <p class="rg-key"><span><i class="on" aria-hidden="true"></i>${esc(g.mark)}</span><span><i aria-hidden="true"></i>${esc(g.rest || '그 밖')}</span><span>오른쪽 위 s 수딧 · 왼쪽 아래 o 오프수트 · 대각선 페어</span></p>
     <p class="rg-text">${esc(spot.text)}</p>`;
 }
+let PRG_CUR = '';   // 지금 보는 레인지 표 이름
+// 핸드로 찾기 — 두 장(예: A9)을 적으면 오프수트·수딧(페어면 하나)이 이 플러그인의 모든 표에서 어디에 드는지
+const prgFindHands = q => { const R = PKMPlugin.RANKS, s = String(q || '').toUpperCase().replace(/10/g, 'T').replace(/[^AKQJT2-9]/g, '');
+  if (s.length !== 2) return null; const [a, b] = [...s].sort((x, y) => R.indexOf(x) - R.indexOf(y));
+  return a === b ? [[a + b, '페어']] : [[a + b + 'o', '오프수트'], [a + b + 's', '수딧']]; };
+const PRG_SETS = new Map(), prgHas = (text, h) => { if (!PRG_SETS.has(text)) PRG_SETS.set(text, new Set(PKMPlugin.parseHands(text).hands)); return PRG_SETS.get(text).has(h); };
+function prgFound(id, q){
+  if (!String(q || '').trim()) return `<p class="faint rg-find-hint">두 장을 적으면 오프수트·수딧이 표마다 어느 자리에 드는지 보여요.</p>`;
+  const hs = prgFindHands(q), list = ((PL.st && PL.st.plugins[id]) || {}).ranges || [];
+  if (!hs) return `<p class="faint rg-find-hint">A K Q J T 9~2 가운데 두 장을 적어 주세요. 예: A9, KT, 77</p>`;
+  const none = '<span class="faint">없음</span>', where = (g, h) => {
+    if (!g.then){ const ok = g.spots.filter(sp => prgHas(sp.text, h)).map(sp => esc(sp.name)); return ok.length ? `<span>${ok.join(' · ')}</span>` : none; }
+    const all = [...new Set(g.spots.map(sp => sp.a))].map(a => [a, g.spots.filter(sp => sp.a === a && prgHas(sp.text, h)).map(sp => esc(sp.b))]);
+    const as = all.length <= 3 ? all : all.filter(([, bs]) => bs.length);   // 고를 것이 적으면(상대 유형 등) 없는 줄도 "없음"으로 남긴다
+    const line = (a, bs) => !bs.length ? `<b>${esc(a)}</b> <span class="faint">없음</span>` : g.title && g.title.indexOf('{a}') < g.title.indexOf('{b}') ? esc(g.title).replace('{a}', `<b>${esc(a)}</b>`).replace('{b}', bs.join(' · ')) : `<b>${esc(a)}</b> ${bs.join(' · ')}`;
+    return as.length ? as.map(([a, bs]) => `<span>${line(a, bs)}</span>`).join('') : none; };
+  const byseat = list.filter(g => g.find), rest = list.filter(g => !g.find);
+  return `<div class="rg-found">${hs.map(([h, kind]) => `<section><h2>${h} <small>${kind}</small></h2>${prgSeats(byseat, h)}${rest.length ? `<dl>${rest.map(g => `<dt>${esc(g.name)}</dt><dd>${where(g, h)}</dd>`).join('')}</dl>` : ''}</section>`).join('')}</div>`;
+}
+/* find가 있는 표들을 자리 하나에 한 줄로 합친다 — 고를 것 이름(then이면 둘째)이 "CO"면 그 자리에서 할 수 있는지, "CO→BTN"이면 BTN 줄의 그 열에 CO(먼저 한 자리)를 적는다.
+   then이 있으면 첫째 것(예: 상대 유형)마다 표 하나 */
+function prgSeats(gs, h){
+  if (!gs.length) return '';
+  const groups = new Map();
+  for (const g of gs) for (const sp of g.spots){
+    const m = g.find_vs ? [null, sp.a, sp.b] : (g.then ? sp.b : sp.name).match(/^(.+?)\s*→\s*(.+)$/);   // find_vs: "UTG / BTN"은 UTG가 먼저 한 자리, BTN이 내 자리
+    const a = g.then && !g.find_vs ? sp.a : '', seat = m ? m[2] : (g.then ? sp.b : sp.name);
+    if (!groups.has(a)) groups.set(a, { seats: [], cols: new Map() });
+    const gr = groups.get(a); if (!gr.seats.includes(seat)) gr.seats.push(seat);
+    if (!gr.cols.has(g)) gr.cols.set(g, new Map());
+    const col = gr.cols.get(g), hit = prgHas(sp.text, h);
+    if (m){ const c = col.get(seat) || { hit: [], all: 0 }; c.all++; if (hit) c.hit.push(m[1]); col.set(seat, c); } else col.set(seat, hit);
+  }
+  const order = [...groups].sort(([, x], [, y]) => [...y.cols.keys()].some(g => g.name === PRG_CUR) - [...x.cols.keys()].some(g => g.name === PRG_CUR));   // 지금 보는 표가 든 것 먼저
+  const no = g => `<span class="faint">${esc(g.rest || '그 밖')}</span>`;
+  return order.map(([a, gr]) => `<table class="rg-seat"><caption>${esc(a || [...gr.cols.keys()].map(g => g.name).join(' · '))}</caption><thead><tr><th scope="col">자리</th>${[...gr.cols.keys()].map(g => `<th scope="col">${esc(g.find)}</th>`).join('')}</tr></thead>
+    <tbody>${gr.seats.map(seat => `<tr><th scope="row">${esc(seat)}</th>${[...gr.cols].map(([g, col]) => { const v = col.get(seat);
+      return `<td>${v === undefined ? '<span class="faint" aria-hidden="true">—</span><span class="sr-only">해당 없음</span>' : v === true ? `<b>${esc(g.mark)}</b>` : v === false || !v.hit.length ? no(g) : v.hit.length === v.all ? `<b>전체 ${esc(g.mark)}</b>` : esc(v.hit.join(' · '))}</td>`; }).join('')}</tr>`).join('')}</tbody></table>`).join('');
+}
 function vRange(id, name){
   if (plOK()) plLoad();
   const x = PL.st && PL.p === S.profile ? PL.st.plugins[id] : null, list = (x && x.ranges) || [];
@@ -5342,10 +5442,14 @@ function vRange(id, name){
   // 주소에 표 이름이 없으면 마지막에 본 표
   const g = list.find(r => r.name === name) || list.find(r => r.name === LS.get(prgKey(id, ''), '')) || list[0], saved = LS.get(prgKey(id, g.name), ''), spot = g.spots.find(sp => sp.name === saved) || g.spots[0];
   if (name === g.name) LS.set(prgKey(id, ''), g.name);
+  PRG_CUR = g.name;
   const more = list.length > 1 ? chipNav(list.map(r => [r.name, prgHref(id, r.name)]), g.name, '레인지 표') : '';
   return `<div class="page">
     <header class="page-head"><h1 tabindex="-1">${esc(plName(id))}</h1><div class="pl-head-acts">${chPluginBtn(id)}<a class="btn btn-ghost btn-sm" href="#/plugins/_manage">관리</a></div></header>
-    ${plTabs(`rg:${id}`)}${more}
+    ${plTabs(`rg:${id}`)}
+    <div class="rg-find"><label for="rg-q">핸드로 찾기</label><input id="rg-q" data-rgq="${esc(id)}" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="6" placeholder="예: A9" value="${esc(LS.get(prgKey(id, '#찾기'), ''))}">
+      <div id="rg-found" aria-live="polite">${prgFound(id, LS.get(prgKey(id, '#찾기'), ''))}</div></div>
+    ${more}
     <div id="rg-main">${prgMain(id, g, spot)}</div>
     ${g.description ? `<p class="muted rg-note">${list.length > 1 ? '' : `<b>${esc(g.name)}</b> · `}${esc(g.description)}</p>` : ''}
     ${g.note ? `<p class="faint rg-note">${esc(g.note)}</p>` : ''}
@@ -5374,6 +5478,8 @@ function vTable(id, name){
 }
 function hdMount(){ const slot = $('#hd-slot'); if (slot && HD_NOW && window.PKMHoldemUI) PKMHoldemUI.mount(slot, HD_NOW); }
 const chipNav = (items, cur, label) => `<nav class="chip-bar rg-tables" aria-label="${label}">${items.map(([n, href]) => `<a class="chip-btn" href="${href}" ${n === cur ? 'aria-current="page"' : ''}>${esc(n)}</a>`).join('')}</nav>`;
+document.addEventListener('input', e => { const t = e.target; if (!t.matches || !t.matches('input[data-rgq]')) return;
+  LS.set(prgKey(t.dataset.rgq, '#찾기'), t.value); $('#rg-found').innerHTML = prgFound(t.dataset.rgq, t.value); });
 document.addEventListener('change', e => { const t = e.target; if (!t.matches || !t.matches('input[data-rg]')) return;
   const id = t.dataset.rg, g = ((PL.st && PL.st.plugins[id] || {}).ranges || []).find(r => r.name === t.dataset.name); if (!g) return;
   let spot;
@@ -5846,6 +5952,8 @@ function plMultiFeed(id, x, f){
   const err = fs_.ok === false ? plFeedError(id, fs_) : '';
   const live = (it, w) => runs.some(r => r.item.id === it.id && r.workflow === w && !['done', 'canceled'].includes(r.status));
   const { items:shown, chips } = plSorted(id, f, items.filter(it => !plTrackHidden(id, f, it)));
+  const first = new Map(); for (const it of items) if (it.group && !first.has(it.group)) first.set(it.group, first.size);
+  const ord = f.group ? [...shown].sort((a, b) => (first.get(a.group) ?? -1) - (first.get(b.group) ?? -1)) : shown;   // 정렬 칩을 골라도 묶음 순서는 받은 순서, 묶음 안만 정렬
   const seenFile = new Set();   // 같은 파일이 여러 항목에 붙었으면 처음 한 번만 펼쳐 보인다
   const row = it => {
     // 이 브라우저에서 누르지 않은 실행(자동 시작·다른 기기)도 아직 안 끝났으면 그 줄에 진행을 보인다 — 내 확인이 필요하면 그 자리에서 [확인하기]
@@ -5869,7 +5977,7 @@ function plMultiFeed(id, x, f){
   return `${err}
     ${mineR.length ? section(`내 차례 <span class="count">${mineR.length}</span>`, plList(mineR.map(r => plRunRow(id, x, r)))) : ''}
     ${going.length ? section(`진행 중 <span class="count">${going.length}</span>`, plList(going.map(r => plRunRow(id, x, r)))) : ''}
-    ${section(`${esc(f.name)}${shown.length ? ` <span class="count">${shown.length}</span>` : ''}`, `${f.description ? `<p class="faint" style="margin:-4px 0 12px">${esc(f.description)}</p>` : ''}${fs_.note && shown.length ? `<p class="faint" style="margin:-4px 0 12px">${esc(fs_.note)}</p>` : ''}${chips}${shown.length ? plList(shown.map(row)) : items.length ? `<p class="faint">${esc(f.empty || '비어 있어요')}</p>` : fs_.at || fs_.ok ? `<p class="faint">${esc(f.empty || '비어 있어요')}</p><a class="btn btn-tonal btn-sm" href="#/plugins/${id}/setup">설정 열기</a>` : ''}`)}
+    ${section(`${esc(f.name)}${shown.length ? ` <span class="count">${shown.length}</span>` : ''}`, `${f.description ? `<p class="faint" style="margin:-4px 0 12px">${esc(f.description)}</p>` : ''}${fs_.note && shown.length ? `<p class="faint" style="margin:-4px 0 12px">${esc(fs_.note)}</p>` : ''}${chips}${shown.length ? f.group ? plGrouped(id, f, ord.map(it => ({ it, html:row(it) })), runs.filter(r => r.status !== 'done')) : plList(shown.map(row)) : items.length ? `<p class="faint">${esc(f.empty || '비어 있어요')}</p>` : fs_.at || fs_.ok ? `<p class="faint">${esc(f.empty || '비어 있어요')}</p><a class="btn btn-tonal btn-sm" href="#/plugins/${id}/setup">설정 열기</a>` : ''}`)}
     ${ended.length ? `<details class="more" data-key="pl-ended-${id}-${esc(f.name)}"><summary>끝난 작업 ${ended.length}</summary>${plList(ended.map(r => plRunRow(id, x, r)))}</details>` : ''}`;
 }
 async function plAct(id, a, okMsg){
@@ -6171,6 +6279,12 @@ document.addEventListener('submit', async e => {
   }
 });
 setInterval(() => { if (plOnPage()) plLoad(); }, PL_POLL_MS);
+// live 목록(보는 동안 몇 초마다 가져오는 목록)이 있는 플러그인 화면을 보고 있으면 5초마다 묻고, 서버에 보고 있다고 알린다(?live=<id>) — 바뀌지 않았으면 서버가 304만 준다
+function plLiveId(){
+  const m = /^#\/plugins\/([^/?]+)$/.exec(location.hash || ''); if (!m) return '';
+  const id = decodeURIComponent(m[1]); return (PL.st?.plugins?.[id]?.feeds || []).some(f => f.live) ? id : '';
+}
+setInterval(() => { if (!document.hidden && plLiveId()) plLoad(true); }, 5000);
 
 /* ---------------- 알림 ---------------- */
 // 플러그인 피드에 notify: yes를 적은 목록의 새 항목·내 차례·멈춤·끝남. 사이드바 맨 위(휴대폰은 위 막대) 종 버튼에 안 읽은 수, 누르면 목록
@@ -7966,7 +8080,7 @@ $('#cap-text').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.me
 document.querySelectorAll('dialog input, dialog textarea').forEach(i => i.addEventListener('input', () => { if (i.getAttribute('aria-invalid')){ i.removeAttribute('aria-invalid'); i.closest('form').querySelectorAll('.err').forEach(x => x.hidden = true); } }));
 
 // 프로젝트 묶음을 펼치고 접은 것 — 이 기기에 기억한다(toggle은 거품이 일지 않아 capture로)
-document.addEventListener('toggle', e => { const d = e.target; if (d.matches && d.matches('details[data-tg]')) LS.set(`pkm:v1:tg:${S.profile}:${d.dataset.tg}`, d.open); }, true);
+document.addEventListener('toggle', e => { const d = e.target; if (d.matches && d.matches('details[data-tg]') && !d.dataset.finding) LS.set(`pkm:v1:tg:${S.profile}:${d.dataset.tg}`, d.open); }, true);
 
 /* PC 드래그 — 마우스가 있는 넓은 화면에서만. 버튼과 같은 moveTask를 부른다 */
 const canDrag = () => matchMedia('(pointer:fine) and (min-width:600px)').matches;

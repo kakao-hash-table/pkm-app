@@ -204,3 +204,27 @@ test('봇 여섯이 3천 핸드 — 오류 없이 칩 총량을 지키고, 판�
   assert.equal(reasons, acts, '봇의 행동마다 "근거 → 행동" 한 줄');
   assert.ok(t.hud.every(s => s.hands === 3000));
 });
+
+/* ---------------- 화면: 말풍선 ---------------- */
+test('말풍선 — 이번 스트리트에 자리마다 마지막 근거, 방금 둔 자리, 카드가 깔리면 새로', () => {
+  const { says } = require('../web/js/pkm-holdem-ui.js').PKMHoldemUI;
+  const t = H.createTable({ strategy: S, types: ['regular', 'exploit', 'station', 'maniac', 'passive', 'regular'], seed: 5 });
+  let checked = 0;
+  for (let n = 0; n < 200; n++){
+    const h = H.startHand(t);
+    while (!h.done){
+      H.step(t);
+      const e = h.log[h.log.length - 1], sy = says(h.log, h.street);
+      if (e.seat >= 0 && e.street === h.street){ assert.equal(sy.latest, e.seat); assert.equal(sy.by[e.seat], e.reason); checked++; }
+      else assert.equal(sy.latest, -1, '카드가 깔리거나 끝나면 방금 둔 자리는 없다');
+      for (const [s, r] of Object.entries(sy.by)){
+        const mine = h.log.filter(x => x.seat === +s && x.street === h.street && !['sb', 'bb'].includes(x.type));
+        assert.equal(r, mine[mine.length - 1].reason, '자리마다 이번 스트리트의 마지막 근거');
+      }
+    }
+  }
+  assert.ok(checked > 500);
+  // 블라인드와 이유 없는 내 선택은 말풍선이 없다
+  const log = [{ street: 0, seat: 1, type: 'sb', reason: '' }, { street: 0, seat: 2, type: 'bb', reason: '' }, { street: 0, seat: 3, type: 'raise', reason: 'UTG 오픈 → 오픈 2.5bb' }, { street: 0, seat: 0, type: 'call', reason: '' }];
+  assert.deepEqual(says(log, 0), { by: { 3: 'UTG 오픈 → 오픈 2.5bb' }, latest: -1 });
+});

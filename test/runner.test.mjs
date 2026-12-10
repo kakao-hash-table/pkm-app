@@ -167,7 +167,7 @@ test('그만둔 작업은 처음부터 다시 하고, 같은 항목을 다른 �
 });
 
 test('주기는 이 컴퓨터에서 바꾸고, 자동 시작한 작업은 내 확인을 받게 한 단계 앞에서 멈췄다가 확인하면 그 단계를 한다', async () => {
-  await assert.rejects(runner.setLocal(P, ID, { every: { '할 일': 2 } }), /5~1440/);
+  await assert.rejects(runner.setLocal(P, ID, { every: { '할 일': 0 } }), /1~1440/);
   await assert.rejects(runner.setLocal(P, ID, { every: { '없는 목록': 30 } }), /없는 목록/);
   await runner.setLocal(P, ID, { every: { '할 일': 30 }, gates: { '처리|고르기': true, '처리|확인': true } });
   const s = (await runner.status(P)).plugins[ID];
@@ -207,6 +207,22 @@ test('카드의 명령·포트를 실행까지 전달하고, 선언하지 않은
   const st = (await runner.status(P)).plugins['input-demo'].state, r = st.runs[0];
   assert.equal(r.item.vars.path, '/server-only'); assert.equal(r.status, 'done');
   assert.deepEqual(r.steps[0].output.args, ['--path=/server-only', '--port=4567', '--command=npm run dev']);
+});
+
+test('묶어 접는 목록(group) — 항목 group을 40자로 상태에 남기고, 600개까지 받는다(없으면 200개)', async () => {
+  const plugins = await import('../server/plugins.js');
+  const root = path.join(T, 'group-demo'); fs.mkdirSync(path.join(root, 'scripts'), { recursive: true }); fs.mkdirSync(path.join(root, 'feeds'));
+  fs.writeFileSync(path.join(root, 'plugin.md'), '---\npkm_plugin: 1\nid: group-demo\nname: 묶음 시험\nversion: 1.0.0\npermissions:\n  bundled: [scripts/list.mjs]\n---\n');
+  fs.writeFileSync(path.join(root, 'feeds/items.md'), '## 미신청\n- run: scripts/list.mjs\n- every: 5\n- group: fold\n\n## 그냥\n- run: scripts/list.mjs\n- every: 5\n');
+  fs.writeFileSync(path.join(root, 'scripts/list.mjs'), `const g = ['리빙', '', '  ', '가'.repeat(50)];
+console.log(JSON.stringify({ items: Array.from({ length: 700 }, (_, i) => ({ id: 'c' + i, title: '체험단 ' + i, group: g[i % 4] })) }));`);
+  const ins = await plugins.inspect({ local: root }); assert.equal(ins.ok, true, ins.errors.join()); await plugins.install(path.join(DATA, P), ins.stage); await runner.approve(P, 'group-demo');
+  await runner.act(P, 'group-demo', { type: 'refresh', feed: '미신청' }); await runner.act(P, 'group-demo', { type: 'refresh', feed: '그냥' });
+  const feeds = (await runner.status(P)).plugins['group-demo'].state.feeds, items = feeds['미신청'].items;
+  assert.equal(items.length, 600); assert.equal(feeds['그냥'].items.length, 200);
+  assert.deepEqual(items.slice(0, 4).map(it => it.group), ['리빙', undefined, undefined, '가'.repeat(40) + '…']);
+  assert.equal('group' in items[1], false, '빈 group은 키를 남기지 않는다');
+  assert.equal(feeds['그냥'].items[0].group, '리빙', '선언이 없어도 항목 group은 남는다(화면이 묶지 않을 뿐)');
 });
 
 test('돌리는 컴퓨터가 다른 컴퓨터로 옮겨지면 이 컴퓨터는 멈추고, 누른 것은 받은편지함으로 보낸다', async () => {
