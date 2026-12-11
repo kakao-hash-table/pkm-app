@@ -178,7 +178,7 @@ const movedRow = (t, a) => {
   const parts = [clock(a.at), { tag: tb.replace(/^\S+\s+/, '') }];
   order.forEach((o, i) => { if (i) parts.push('→'); parts.push({ cards: o.cards || '??', ...(o === a.me ? { mark: true } : {}) }); });
   if (a.eq != null) parts.push(`${Math.round(a.eq * 100)}%`);
-  parts.push(`${a.net > 0 ? '+' : ''}${Math.round(a.net)}`);
+  parts.push(`${a.net > 0 ? '+' : ''}${Math.abs(a.net) < 1 ? a.net.toFixed(1) : Math.round(a.net)}`);   // 1bb 아래(사이드 팟 등)는 0 으로 보이지 않게
   return { text: `${clock(a.at)} ${tb} ${order.map(o => `${o === a.me ? '나' : o.name} ${cardsTxt(o.cards)} ${o.act}`).join(' → ')} · ${bbs(a.net)}${a.eq != null ? ` (내 승률 ${Math.round(a.eq * 100)}%)` : ''}`,
     parts, tone: a.net > 0 ? 'up' : a.net < 0 ? 'down' : undefined, to: t.name, feed: '테이블', fold: true };
 };
@@ -220,7 +220,7 @@ const allinFold = t => {   // 테이블 항목 아래 펼치는 줄 — 최근 5
     const parts = [clock(a.at)];
     order.forEach((o, i) => { if (i) parts.push('→'); parts.push({ tag: o.pos || '?', ...(o === a.me ? { mark: true } : {}) }, { cards: o.cards || '??', ...(o === a.me ? { mark: true } : {}) }); });
     if (a.eq != null) parts.push(`${Math.round(a.eq * 100)}%`);
-    parts.push(`${a.net > 0 ? '+' : ''}${Math.round(a.net)}`);
+    parts.push(`${a.net > 0 ? '+' : ''}${Math.abs(a.net) < 1 ? a.net.toFixed(1) : Math.round(a.net)}`);   // 1bb 아래(사이드 팟 등)는 0 으로 보이지 않게
     return { text: `${clock(a.at)} ${order.map(who).join(' → ')} · ${bbs(a.net)}${a.eq != null ? ` (내 승률 ${Math.round(a.eq * 100)}%)` : ''}`, parts, tone: a.net > 0 ? 'up' : a.net < 0 ? 'down' : undefined };
   });
   return rows.length ? { label: `최근 올인 ${rows.length}판`, rows } : null;
