@@ -294,15 +294,16 @@ function stream() {
   const connect = () => {
     if (!host || !dir) return fail('settings');
     if (!/^[\w.@-]+$/.test(host) || !/^[A-Za-z]:[\w\\/ .()-]+$/.test(dir)) return fail('settings-bad');
-    let buf = '', err = '';
+    let buf = '', err = '', got = false;
     ch = spawn('/usr/bin/ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '-o', 'ServerAliveInterval=10', '-o', 'ServerAliveCountMax=3', host,
       `cd /d "${dir}" && node\\node.exe --no-warnings scripts\\wpl-snapshot.mjs --watch`], { stdio: ['pipe', 'pipe', 'pipe'] });
     lastLine = Date.now();
     ch.stdout.setEncoding('utf8');
-    ch.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!l) continue; lastLine = Date.now();
+    ch.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!l) continue; lastLine = Date.now(); got = true;
       let s; try { s = JSON.parse(l); } catch { continue; } try { ingest(s); } catch {} } });
     ch.stderr.on('data', d => { err = (err + d).slice(-2000); });
-    ch.on('exit', code => { ch = null; retryAt = Date.now() + 5000; if (code) fail('ssh', err.trim().split('\n').pop()?.slice(0, 160)); });
+    // 잘 받다가 끊겼으면(게임 컴퓨터 쪽을 다시 켬 등) 조용히 다시 잇고, 이번 접속에서 한 줄도 못 받았을 때만 오류로 보임
+    ch.on('exit', code => { ch = null; retryAt = Date.now() + (got ? 1000 : 5000); if (code && !got) fail('ssh', err.trim().split('\n').pop()?.slice(0, 160)); });
   };
   const stop = () => { try { ch?.kill(); } catch {} try { if (lead && +fs.readFileSync(LOCK, 'utf8') === process.pid) fs.rmSync(LOCK, { force: true }); } catch {} process.exit(0); };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
