@@ -309,9 +309,9 @@ if (mode === 'tables') {
     const hu = ts.filter(t => t.headsUp).length, neg = ts.filter(t => t.ev?.ev < 0 && !t.headsUp && t.players > 1).length;
     return { id, ...(tab ? { tab } : {}), title: `테이블 ${ts.length}개 · 합 ${won(sum, true)}`, tone: sum > 0 ? 'up' : sum < 0 ? 'down' : undefined,
       tags: [...(hu ? [`1:1 ${hu}개 — 일어나기 권장`] : []), ...(neg ? [`기대 마이너스 ${neg}개`] : [])],
-      meta: [ts.length > 12 ? '12개까지 칸으로 — 나머지는 세부 화면에서 이전·다음' : '칸을 누르면 그 테이블 자세히'],
+      meta: [ts.length > 12 ? '12개까지 칸으로 · 나머지는 자세히에서 이전·다음' : '칸을 누르면 그 테이블 자세히'],
       stats: rs.slice(0, 12).map(([t, r]) => ({ label: shortT(t), value: r?.hands ? won(r.net, true) : '0',
-        sub: [tab === '전체' && new Set(ts.map(z => z.acct)).size > 1 ? nickOfT(t) : null, t.headsUp ? '1:1' : t.ev?.ev < 0 && t.players > 1 ? '기대−' : null, `${r?.hands || 0}판`, `${t.players}명`].filter(Boolean).join(' · '),
+        sub: [tab === '전체' && new Set(ts.map(z => z.acct)).size > 1 ? nickOfT(t) : null, t.headsUp ? '1:1' : t.ev?.ev < 0 && t.players > 1 ? '기대−' : null, `${r?.hands || 0}판`, t.headsUp || t.ev?.ev < 0 ? null : `${t.players}명`].filter(Boolean).join(' · '),   // 칸이 좁아 표시가 있으면 인원은 뺌
         ...(r?.hands ? { bar: +(r.net / big).toFixed(3) } : {}), to: t.name })) };
   };
   const shortT = t => { const n = t.name.replace(/^AoF\s+/, ''); return t.acct ? n.replace(/ · [^·]+$/, '') : n; };
@@ -342,7 +342,7 @@ if (mode === 'tables') {
     return item;
   });
   const sums = MULTI ? [summary('전체', order), ...s.accts.map(a => summary(tabName(a), order.filter(t => t.acct === a.label), a))] : [summary(null, order)];
-  return ({ items: [...sums, ...items], note: `${hms(s.at)} 기준 · ${STREAM ? '화면을 보는 동안 바뀌는 대로 보여요' : '화면을 열어 두면 바뀌는 대로, 닫아 두면 가져오는 주기마다 가져와요'}` });   // 1:1 테이블은 맨 위·태그로만 (휴대폰 알림은 2026-12-10 사용자 요청으로 뺌)
+  return ({ items: [...sums, ...items] });   // 언제 값인지는 목록 제목 아래 '실시간 · n초 전' 줄이 보여 줌   // 1:1 테이블은 맨 위·태그로만 (휴대폰 알림은 2026-12-10 사용자 요청으로 뺌)
 }
 if (mode === 'opps') {
   if (s.error) return ({ items: [problem(s)] });
@@ -363,9 +363,9 @@ if (mode === 'opps') {
   const tot = Object.values(D).reduce((a, o) => a + o.net, 0), big = Math.max(1, ...items.slice(0, 12).map(it => Math.abs(D[it.id].net)));
   // 목록에는 요약 칸만 — 금액이 큰 상대 12명, 칸을 누르면 그 상대 세부 화면(나머지는 세부 화면에서 이전·다음)
   const summary = items.length ? { id: '_요약', title: `오늘 상대 ${items.length}명 · 합 ${won(tot, true)}`, tone: tot > 0 ? 'up' : tot < 0 ? 'down' : undefined,
-    meta: [items.length > 12 ? `금액이 큰 12명 — 나머지 ${items.length - 12}명은 세부 화면에서 이전·다음` : '칸을 누르면 그 상대 자세히'],
-    stats: items.slice(0, 12).map(it => { const o = D[it.id]; return { label: it.id, value: won(o.net, true), sub: `${o.hands}판${where[it.id] ? ' · 같은 테이블' : ''}`, bar: +(o.net / big).toFixed(3), to: it.id }; }) } : null;
-  return ({ items: summary ? [summary, ...items] : items, note: day ? `오늘 ${clock(op[day].from)}부터 · 합 ${won(tot, true)} · 판마다 내 손익을 맞붙은 상대에게 나눠 붙였어요${op[day].lfrom ? ` · 운은 ${clock(op[day].lfrom)}부터 1:1 올인 쇼다운만 셈` : ''}` : '아직 쌓인 판이 없어요' });
+    meta: [items.length > 12 ? `금액 큰 12명 · 나머지 ${items.length - 12}명은 자세히에서 이전·다음` : '칸을 누르면 그 상대 자세히'],
+    stats: items.slice(0, 12).map(it => { const o = D[it.id]; return { label: it.id, value: won(o.net, true), sub: `${o.hands}판${where[it.id] ? ' · 동석' : ''}`, bar: +(o.net / big).toFixed(3), to: it.id }; }) } : null;
+  return ({ items: summary ? [summary, ...items] : items, note: day ? `오늘 ${clock(op[day].from)}부터 · 판마다 내 손익을 맞붙은 상대에게 나눠 셈` : '아직 쌓인 판이 없어요' });
 }
 return ({ items: [], note: `알 수 없는 모드: ${mode}` });
 }
