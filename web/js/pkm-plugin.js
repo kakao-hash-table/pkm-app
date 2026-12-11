@@ -162,7 +162,9 @@
   }
   function normFold(f){
     if (!f || typeof f !== 'object' || !Array.isArray(f.rows)) return null;
-    const rows = f.rows.slice(0, 10).map(r => r && typeof r === 'object' && String(r.text ?? '').trim() ? { text: String(r.text).trim().slice(0, 200), ...(normParts(r.parts) ? { parts: normParts(r.parts) } : {}), ...(String(r.sub ?? '').trim() ? { sub: String(r.sub).trim().slice(0, 200) } : {}), ...(['up', 'down'].includes(r.tone) ? { tone: r.tone } : {}) } : null).filter(Boolean);
+    // 줄의 to·feed·fold 는 숫자 칸(stats)과 같은 뜻 — 줄이 버튼이 되어 누르면 그 항목(의 펼치는 줄)으로
+    const go = r => { const to = String(r.to ?? '').trim().slice(0, 200), feed = to ? String(r.feed ?? '').trim().slice(0, 60) : ''; return to ? { to, ...(feed ? { feed } : {}), ...(r.fold === true ? { fold: true } : {}) } : {}; };
+    const rows = f.rows.slice(0, 10).map(r => r && typeof r === 'object' && String(r.text ?? '').trim() ? { text: String(r.text).trim().slice(0, 200), ...(normParts(r.parts) ? { parts: normParts(r.parts) } : {}), ...(String(r.sub ?? '').trim() ? { sub: String(r.sub).trim().slice(0, 200) } : {}), ...(['up', 'down'].includes(r.tone) ? { tone: r.tone } : {}), ...go(r) } : null).filter(Boolean);
     if (!rows.length) return null;
     return { label: String(f.label || '').trim().slice(0, 40) || `${rows.length}줄 더 보기`, ...(f.open === true ? { open: true } : {}), rows };
   }

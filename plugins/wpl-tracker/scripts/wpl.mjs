@@ -169,6 +169,19 @@ const WHY = {
 };
 const problem = s => { const [title, hint] = WHY[s.error] || ['값을 읽지 못했어요', String(s.error)]; return { id: 'error', title, meta: [hint, ...(s.detail ? [s.detail] : [])], tags: ['확인 필요'] }; };
 
+// 최근 올인 판 한 줄: 올인한 순서대로 '자리 닉 패 올인 → 자리 닉 패 콜', 나는 '나'. 패는 끝난 판에 공개된 것만 (안 보였으면 '패 안 보임')
+const SUIT = { s: '♠', h: '♥', d: '♦', c: '♣' };
+const cardsTxt = c => c ? c.split(' ').map(x => x[0] + (SUIT[x[1]] || x[1])).join('') : '패 안 보임';
+// 보유 항목의 최근 변동 한 줄 — 자리 없이 시각 · 테이블 · 내 패 → 상대 패 · 내 승률 · 결과(bb). 누르면 테이블 목록의 그 테이블 최근 올인으로
+const movedRow = (t, a) => {
+  const order = [a.me, ...a.opps].sort((x, y) => (x.act === '올인' ? 0 : 1) - (y.act === '올인' ? 0 : 1)), tb = t.name.replace(/^AoF\s+/, '');
+  const parts = [clock(a.at), { tag: tb.replace(/^\S+\s+/, '') }];
+  order.forEach((o, i) => { if (i) parts.push('→'); parts.push({ cards: o.cards || '??', ...(o === a.me ? { mark: true } : {}) }); });
+  if (a.eq != null) parts.push(`${Math.round(a.eq * 100)}%`);
+  parts.push(`${a.net > 0 ? '+' : ''}${Math.round(a.net)}`);
+  return { text: `${clock(a.at)} ${tb} ${order.map(o => `${o === a.me ? '나' : o.name} ${cardsTxt(o.cards)} ${o.act}`).join(' → ')} · ${bbs(a.net)}${a.eq != null ? ` (내 승률 ${Math.round(a.eq * 100)}%)` : ''}`,
+    parts, tone: a.net > 0 ? 'up' : a.net < 0 ? 'down' : undefined, to: t.name, feed: '테이블', fold: true };
+};
 // 목록 한 벌 — 한 번 가져올 때도, 흘려보내기(--stream)에서 새 값이 올 때마다도 같은 것을 낸다
 function render(mode, s) {
 if (mode === 'asset') {
@@ -183,28 +196,22 @@ if (mode === 'asset') {
   const STL = day ? op[day].steal || {} : {};
   const stAll = Object.values(STL).reduce((a, x) => ({ s: a.s + x.s, sN: a.sN + x.sN, t: a.t + x.t, tN: a.tN + x.tN }), { s: 0, sN: 0, t: 0, tN: 0 });
   const lvs = Object.entries(LV).filter(([, L]) => L.hands).sort(([, a], [, b]) => b.hands - a.hands).slice(0, 3), lsc = scaleOf(...lvs.map(([, L]) => L.bb - L.luck + rakeOf(L)), stAll.s + stAll.t);
-  // 보유가 바뀐 까닭 — 손익이 난 마지막 판이 가장 최근인 테이블 두 개(새것부터)
-  const moved = s.tables.map(t => { const h = (t.recent?.list || []).filter(x => x[0] && x[1]).pop(); return h && { id: t.name, name: t.name.replace(/^AoF\s+/, ''), at: h[0], net: h[1], bb: h[2], allins: !!t.allins?.length }; })
-    .filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 2);
-  // 칸을 누르면 테이블 목록의 그 테이블로 — 최근 올인 기록이 있으면 펼쳐서 거기로(pkm stats feed·fold)
-  const movedTiles = moved.map(m => ({ label: `최근 ${m.name}`, value: won(m.net, true), sub: `${m.bb ? `${bbs(m.net / m.bb)} · ` : ''}${String(m.at).slice(11, 19)}`, to: m.id, feed: '테이블', ...(m.allins ? { fold: true } : {}) }));
+  // 보유가 크게 바뀐 까닭 — 모든 테이블의 최근 올인 판(내 패 대 상대 패) 가운데 새것 두 판. 블라인드만 오간 판은 뺌
+  const moved = s.tables.flatMap(t => (t.allins || []).map(a => [t, a])).sort(([, x], [, y]) => String(y.at).localeCompare(String(x.at))).slice(0, 2);
   const item = {
     id: 'asset', title: `보유 ${won(total)}`, tone: delta > 0 ? 'up' : delta < 0 ? 'down' : undefined,
     stats: [
       { label: '오늘', value: start && today.length > 1 ? won(delta, true) : '처음 잼', ...(start ? { sub: `${won(start.total)}부터` } : {}) },
-      ...movedTiles,
       { label: '잔고', value: won(s.gold), sub: `칩 ${won(chips)}` },
       ...lvs.map(([name, L]) => tile(`${name} 실력`, L.bb - L.luck + rakeOf(L), `레이크 ${bbt(-rakeOf(L))} · 결과 ${bbt(L.bb)}`, lsc)),
       ...(stAll.sN || stAll.tN ? [tile('오늘 스틸', stAll.s + stAll.t, `뺏음${stAll.sN} 뺏김${stAll.tN}`, lsc)] : []),
     ],
     meta: [`테이블 ${s.tables.length}개 · 손익 합 ${won(sum, true)}`, `${hms(s.at)} 기준 · 실력 = 운·레이크 뺀 몫${op[day]?.sfrom ? ` · 스틸은 ${clock(op[day].sfrom)}부터` : ''}`],
   };
+  if (moved.length) item.fold = { label: '최근 변동', open: true, rows: moved.map(([t, a]) => movedRow(t, a)) };
   if (today.length >= 2) item.chart = { label: '오늘 보유 코인', unit: '억', zero: false, points: thin(today).map(p => ({ t: p.t, v: +(p.total / 1e8).toFixed(4) })) };
   return ({ items: [item] });
 }
-// 최근 올인 판 한 줄: 올인한 순서대로 '자리 닉 패 올인 → 자리 닉 패 콜', 나는 '나'. 패는 끝난 판에 공개된 것만 (안 보였으면 '패 안 보임')
-const SUIT = { s: '♠', h: '♥', d: '♦', c: '♣' };
-const cardsTxt = c => c ? c.split(' ').map(x => x[0] + (SUIT[x[1]] || x[1])).join('') : '패 안 보임';
 const allinFold = t => {   // 테이블 항목 아래 펼치는 줄 — 최근 5판, 한 판 한 줄(시각·자리·카드 칩·내 승률·결과), 처음엔 접어 둠
   const rows = (t.allins || []).slice(0, 5).map(a => {
     const who = o => `${o.pos || '?'} ${o === a.me ? '나' : o.name} ${cardsTxt(o.cards)} ${o.act}`;
