@@ -66,6 +66,7 @@ function combine() {
     at: use.map(p => p.good.at).sort().pop(),
     gold: sum.length ? sum.reduce((a, p) => a + p.good.gold, 0) : null,
     tables: use.flatMap(p => (p.good.tables || []).map(t => ({ ...t, name: `${t.name} · ${p.h.label}`, acct: p.h.label, ...(p.good.gold > 0 ? {} : { money: { ...t.money, chips: 0 } }) }))),
+    seats: Object.fromEntries(use.filter(p => p.good.seat).map(p => [p.h.label, p.good.seat])),   // 자리 관리 정보(계정마다) — '자리' 목록
     accts: parts.map(p => ({ label: p.h.label, nick: p.nick || null, gold: p.good?.gold > 0 ? p.good.gold : null, chips: p.good ? chipsOf(p.good) : 0, tables: p.good?.tables?.length || 0,
       at: p.good?.at || null, off: !use.includes(p), inSum: sum.includes(p), err: p.err && !(p.good && Date.parse(p.good.at) > Date.parse(p.err.at)) ? p.err.error : null })),
   };
@@ -367,10 +368,69 @@ if (mode === 'opps') {
     stats: items.slice(0, 12).map(it => { const o = D[it.id]; return { label: it.id, value: won(o.net, true), sub: `${o.hands}판${where[it.id] ? ' · 동석' : ''}`, bar: +(o.net / big).toFixed(3), to: it.id }; }) } : null;
   return ({ items: summary ? [summary, ...items] : items, note: day ? `오늘 ${clock(op[day].from)}부터 · 판마다 내 손익을 맞붙은 상대에게 나눠 셈` : '아직 쌓인 판이 없어요' });
 }
+if (mode === 'seats') return seatsView(s);
 return ({ items: [], note: `알 수 없는 모드: ${mode}` });
 }
 
-if (!STREAM) snapshot().then(s => print(render(mode, s)));
+/* 자리 — 자리 관리 매크로(MacroStudio 자리관리-<채널>.json)와 판단 서버(aof/scripts/table-pick.mjs·table-leave.mjs)의 상태와 버튼.
+   앉은 테이블: [나가기 요청] → 판단 서버가 빅블 전 판까지 치고 나갈 때를 잡아 매크로가 ✕ 위로 커서(클릭은 직접). 요청한 뒤엔 [요청 취소]
+   보기만 하는 테이블: 자리 추천(앉기/안 앉음과 이유). 계정마다 맨 위 설정 줄: 최대 테이블 수 [최대 테이블] */
+const b64 = x => Buffer.from(String(x), 'utf8').toString('base64');
+function seatsView(s) {
+  if (s.error) return { items: [problem(s)] };
+  const per = MULTI ? HOSTS.map(h => ({ h, seat: s.seats?.[h.label], acct: (s.accts || []).find(a => a.label === h.label) })) : [{ h: HOSTS[0], seat: s.seat, acct: null }];
+  const items = [];
+  for (const { h, seat, acct } of per) {
+    const tab = MULTI ? tabName(acct || { label: h.label }) : null, own = t => !MULTI || t.acct === h.label, base = t => MULTI ? t.name.replace(/ · [^·]+$/, '') : t.name;
+    const mine = (s.tables || []).filter(own);
+    const cfg = seat?.cfg || {}, leave = seat?.leave || {}, adv = seat?.advice || {};
+    items.push({ id: `_설정:${h.label}`, ...(tab ? { tab } : {}), title: `최대 ${cfg.max ? cfg.max + '테이블' : '테이블 제한 없음'} · 지금 ${mine.length}개`,
+      tags: [...(seat?.need ? [`${seat.need}개 더 열 수 있음`] : []), ...(cfg.auto === false ? ['기대 마이너스 자동 퇴장 꺼짐'] : [])],
+      meta: [!seat ? '이 게임 컴퓨터의 스크립트가 옛 버전이에요' : seat.server ? `기대값 ${cfg.minEv ?? 0}bb/100 아래면 빅블 전 판까지 치고 나가기 요청` : '판단 서버가 꺼져 있어요 — 플레이 매크로를 켜면 자리 추천·퇴장 타이밍을 잡아요'],
+      starts: seat ? ['최대 테이블'] : [], vars: { host: h.host, max: String(cfg.max || 0) } });
+    for (const t of mine) {
+      const n = base(t), L = leave[n], ev = t.ev?.ev;
+      const state = L ? (L.ready ? '지금 나가도 됨 — 게임에서 ✕' : `나가기 기다림 · ${L.state || '판단 서버 확인 전'}`) : null;
+      items.push({ id: t.name, ...(tab ? { tab } : {}), title: `${n.replace(/^AoF\s+/, '')} · ${t.players}명${ev != null ? ` · 기대 ${ev >= 0 ? '+' : ''}${ev.toFixed(1)}` : ''}`,
+        tone: L ? 'down' : undefined, tags: [...(state ? [state] : []), ...(t.headsUp ? ['1:1'] : [])],
+        meta: L ? [`요청: ${L.why}`] : [ev != null && ev < (cfg.minEv ?? 0) && seat?.server && cfg.auto !== false ? '기대 마이너스 — 자동 퇴장 요청이 곧 들어가요' : '나가려면 [나가기 요청] — 빅블 전 판까지 치고 나가요'],
+        starts: L ? ['요청 취소'] : ['나가기 요청'], vars: { host: h.host, table: b64(n) } });
+    }
+    for (const [n, a] of Object.entries(adv)) items.push({ id: `${n}${MULTI ? ' · ' + h.label : ''} (보는 중)`, ...(tab ? { tab } : {}),
+      title: `${n.replace(/^AoF\s+/, '')} · 보는 중`, tags: [a.sit === true ? `앉기 추천${a.rank ? ' ' + a.rank + '순위' : ''}` : a.sit === false ? '안 앉음 — ✕ 로 닫기' : '판단 중'],
+      meta: [a.why || ''], starts: [] });
+  }
+  return { items };
+}
+// 버튼 단계: 나가기 요청·취소 (게임 컴퓨터의 aof/scripts/table-leave.mjs), 최대 테이블 수 (table-pick.mjs)
+function vmRun(host, cmd) {
+  return new Promise(res => {
+    if (!/^[\w.@-]+$/.test(host) || !/^[A-Za-z]:[\w\\/ .()-]+$/.test(String(args.dir || ''))) return res({ error: '연결 정보가 이상해요' });
+    const ch = spawn('/usr/bin/ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', host, `cd /d "${String(args.dir)}" && node\\node.exe --no-warnings ${cmd}`], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', err = '';
+    ch.stdout.on('data', d => out += d); ch.stderr.on('data', d => err += d);
+    ch.on('exit', code => res(code ? { error: (err.trim().split('\n').pop() || '게임 컴퓨터에서 실패했어요').slice(0, 160) } : { out: out.trim() }));
+  });
+}
+async function action() {
+  const host = String(args.host || '');
+  if (mode === 'leave') {
+    const t = String(args.table || ''); if (!/^[A-Za-z0-9+/=]+$/.test(t)) return { error: '테이블 이름이 없어요' };
+    const name = Buffer.from(t, 'base64').toString('utf8').replace(/^AoF\s+/, '');
+    const r = await vmRun(host, `scripts\\table-leave.mjs ${args['--cancel'] ? '--cancel ' : ''}b64:${t}`);
+    return r.error ? { error: r.error } : { summary: args['--cancel'] ? `${name} 나가기 요청 취소` : `${name} 나가기 요청 — 빅블 전 판까지 치고 나가요` };
+  }
+  if (mode === 'seatmax') {
+    if (args.answer == null) return { ask: { question: '최대 몇 테이블까지 앉을까요?', hint: '0 이면 제한 없음. 모자라면 자리 관리 매크로가 랜덤입장을 다시 안내해요', free: true, free_type: 'number', inline: true, value: String(args.max || '') } };
+    const n = parseInt(String(args.answer).replace(/[^0-9]/g, ''), 10) || 0;
+    const r = await vmRun(host, `scripts\\table-pick.mjs --max ${n || 'off'}`);
+    return r.error ? { error: r.error } : { summary: n ? `최대 ${n}테이블` : '테이블 수 제한 없음' };
+  }
+  return null;
+}
+
+if (mode === 'leave' || mode === 'seatmax') action().then(print);
+else if (!STREAM) snapshot().then(s => print(render(mode, s)));
 else stream();
 
 /* 흘려보내기(pkm stream: yes) — 화면을 보는 동안 pkm 이 목록마다 이 스크립트를 --stream 으로 한 번 띄워 둔다.
