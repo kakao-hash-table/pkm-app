@@ -50,9 +50,11 @@ const snapCmd = watch => `cd /d "${String(args.dir)}" && node\\node.exe --no-war
 function hostPut(h, s) {   // 한 대에서 받은 값(또는 오류)을 그 컴퓨터 캐시에 — 오류면 마지막으로 읽은 값은 남김
   fs.mkdirSync(CACHE, { recursive: true });
   let c = {}; try { c = JSON.parse(fs.readFileSync(hostFile(h), 'utf8')); } catch {}
-  if (s.error) c.err = { error: s.error, detail: s.detail || null, at: s.at || new Date().toISOString() }; else { c.good = s; c.err = null; }
+  if (s.error) c.err = { error: s.error, detail: s.detail || null, at: s.at || new Date().toISOString() }; else { c.good = s; c.err = null; c.nick = nickOf(s) || c.nick; }
   fs.writeFileSync(hostFile(h), JSON.stringify(c));
 }
+// 이 계정의 게임 닉네임 — 스냅샷 테이블의 me(내 자리 이름), 옛 스냅샷이면 최근 올인 판의 내 이름. 못 읽으면 마지막으로 읽은 것을 캐시에 둔다
+const nickOf = s => (s.tables || []).map(t => t.me || (t.allins || []).find(a => a.me?.name)?.me.name).find(Boolean) || null;
 function combine() {
   const parts = HOSTS.map(h => { let c = {}; try { c = JSON.parse(fs.readFileSync(hostFile(h), 'utf8')); } catch {} return { h, ...c }; });
   if (!MULTI) { const p = parts[0]; return p.err && !(p.good && Date.parse(p.good.at) > Date.parse(p.err.at)) ? { at: p.err.at, gold: null, tables: [], ...p.err } : p.good || { at: new Date().toISOString(), gold: null, tables: [], error: 'ssh' }; }
@@ -64,7 +66,7 @@ function combine() {
     at: use.map(p => p.good.at).sort().pop(),
     gold: sum.length ? sum.reduce((a, p) => a + p.good.gold, 0) : null,
     tables: use.flatMap(p => (p.good.tables || []).map(t => ({ ...t, name: `${t.name} · ${p.h.label}`, acct: p.h.label, ...(p.good.gold > 0 ? {} : { money: { ...t.money, chips: 0 } }) }))),
-    accts: parts.map(p => ({ label: p.h.label, gold: p.good?.gold > 0 ? p.good.gold : null, chips: p.good ? chipsOf(p.good) : 0, tables: p.good?.tables?.length || 0,
+    accts: parts.map(p => ({ label: p.h.label, nick: p.nick || null, gold: p.good?.gold > 0 ? p.good.gold : null, chips: p.good ? chipsOf(p.good) : 0, tables: p.good?.tables?.length || 0,
       at: p.good?.at || null, off: !use.includes(p), inSum: sum.includes(p), err: p.err && !(p.good && Date.parse(p.good.at) > Date.parse(p.err.at)) ? p.err.error : null })),
   };
 }
@@ -95,7 +97,8 @@ function ingest(s) {
   if (s.gold > 0) {
     let h = []; try { h = JSON.parse(fs.readFileSync(HIST, 'utf8')); } catch {}
     const last = h[h.length - 1];
-    if (!last || Date.parse(s.at) - Date.parse(last.t) >= 60000 || (last.k || '') !== acctKey(s)) h.push({ t: s.at, gold: Math.round(s.gold), total: totalOf(s), ...(acctKey(s) ? { k: acctKey(s) } : {}) });
+    const per = (s.accts || []).filter(a => a.inSum).map(a => [a.label, Math.round(a.gold + a.chips)]);   // 계정별 보유(계정 탭의 오늘·그래프)
+    if (!last || Date.parse(s.at) - Date.parse(last.t) >= 60000 || (last.k || '') !== acctKey(s)) h.push({ t: s.at, gold: Math.round(s.gold), total: totalOf(s), ...(acctKey(s) ? { k: acctKey(s) } : {}), ...(per.length ? { a: Object.fromEntries(per) } : {}) });
     const keep = Date.now() - 4 * 864e5; h = h.filter(p => Date.parse(p.t) >= keep);
     fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(HIST, JSON.stringify(h));
   }
@@ -210,6 +213,7 @@ const WHY = {
   'wpl-off': ['WPL 이 꺼져 있어요', 'WPL 을 켜면 다음 가져오기 때 보여요'],
   'not-ready': ['WPL 화면을 읽을 준비가 아직 안 됐어요', 'WPL 을 켠 직후면 잠시 뒤 다시 가져와요'],
 };
+const tabName = a => a.nick || a.label;   // 계정 탭 이름 = 게임 닉네임(못 읽었으면 설정의 본계·부계)
 const problem = s => { const [title, hint] = WHY[s.error] || ['값을 읽지 못했어요', String(s.error)]; return { id: 'error', title, meta: [hint, ...(s.detail ? [s.detail] : [])], tags: ['확인 필요'] }; };
 
 // 최근 올인 판 한 줄: 올인한 순서대로 '자리 닉 패 올인 → 자리 닉 패 콜', 나는 '나'. 패는 끝난 판에 공개된 것만 (안 보였으면 '패 안 보임')
@@ -232,7 +236,7 @@ if (mode === 'asset') {
   if (s.gold == null) return ({ items: [{ id: 'asset', title: '보유 코인을 아직 못 읽었어요', meta: ['로비나 테이블에서 잔고가 한 번 갱신되면 보여요', `${hm(s.at)} 기준`] }] });
   let h = []; try { h = JSON.parse(fs.readFileSync(HIST, 'utf8')); } catch {}
   const today = h.filter(p => p.total != null && dayOf(p.t) === dayOf(s.at) && (p.k || '') === acctKey(s)), start = today[0], total = totalOf(s), chips = chipsOf(s);
-  const accts = (s.accts || []).map(a => ({ label: a.label, value: a.gold != null ? won(a.gold + a.chips) : '?',
+  const accts = (s.accts || []).map(a => ({ label: tabName(a), value: a.gold != null ? won(a.gold + a.chips) : '?',
     sub: a.off ? (a.at ? `연결 끊김 · 합에서 뺌` : '연결 안 됨') : a.gold == null ? `잔고 못 읽음 · 합에서 뺌` : a.err ? `연결 끊김 · ${hm(a.at)} 값` : `테이블 ${a.tables}개` }));
   const ses = s.tables.map(t => session(t.name)).filter(Boolean), sum = ses.reduce((a, r) => a + r.net, 0);
   const delta = start ? total - start.total : 0;
@@ -256,7 +260,26 @@ if (mode === 'asset') {
   };
   if (moved.length) item.fold = { label: '최근 변동', open: true, rows: moved.map(([t, a]) => movedRow(t, a)) };
   if (today.length >= 2) item.chart = { label: '오늘 보유 코인', unit: '억', zero: false, points: thin(today).map(p => ({ t: p.t, v: +(p.total / 1e8).toFixed(4) })) };
-  return ({ items: [item] });
+  if (!MULTI) return ({ items: [item] });
+  return ({ items: [{ ...item, tab: '전체' }, ...s.accts.map(a => acctAsset(s, h, a))] });   // 계정 탭: 전체 + 닉네임마다
+}
+// 계정 탭의 보유 항목 — 그 계정만의 보유·오늘·잔고·테이블 손익 합·최근 변동·그래프
+function acctAsset(s, h, a) {
+  const tab = tabName(a), mine = s.tables.filter(t => t.acct === a.label), id = `asset:${a.label}`;
+  if (a.gold == null) return { id, tab, title: a.off ? '게임 컴퓨터에 연결하지 못했어요' : '보유 코인을 아직 못 읽었어요', meta: [a.off ? (a.at ? `${hm(a.at)}부터 끊겨 있어요 — VM 이 켜져 있는지 확인해 주세요` : 'VM 이 켜져 있는지 확인해 주세요') : '로비나 테이블에서 잔고가 한 번 갱신되면 보여요'] };
+  const total = a.gold + a.chips, pts = h.filter(p => p.a && p.a[a.label] != null && dayOf(p.t) === dayOf(s.at)), start = pts[0], delta = start ? total - start.a[a.label] : 0;
+  const sum = mine.map(t => session(t.name)).filter(Boolean).reduce((x, r) => x + r.net, 0);
+  const item = { id, tab, title: `보유 ${won(total)}`, tone: delta > 0 ? 'up' : delta < 0 ? 'down' : undefined,
+    stats: [
+      { label: '오늘', value: start && pts.length > 1 ? won(delta, true) : '처음 잼', ...(start ? { sub: `${won(start.a[a.label])}부터` } : {}) },
+      { label: '잔고', value: won(a.gold), sub: `칩 ${won(a.chips)}` },
+      { label: '테이블 손익', value: won(sum, true), sub: `테이블 ${mine.length}개`, ...(mine.length ? { to: `_요약:${tab}`, feed: '테이블' } : {}) },
+    ],
+    meta: [`${a.err ? `연결 끊김 · ${hm(a.at)} 값` : `${hms(a.at || s.at)} 기준`}`] };
+  const moved = mine.flatMap(t => (t.allins || []).map(x => [t, x])).sort(([, x], [, y]) => String(y.at).localeCompare(String(x.at))).slice(0, 2);
+  if (moved.length) item.fold = { label: '최근 변동', open: true, rows: moved.map(([t, x]) => movedRow(t, x)) };
+  if (pts.length >= 2) item.chart = { label: '오늘 보유 코인', unit: '억', zero: false, points: thin(pts).map(p => ({ t: p.t, v: +(p.a[a.label] / 1e8).toFixed(4) })) };
+  return item;
 }
 const allinFold = t => {   // 테이블 항목 아래 펼치는 줄 — 최근 5판, 한 판 한 줄(시각·자리·카드 칩·내 승률·결과), 처음엔 접어 둠
   const rows = (t.allins || []).slice(0, 5).map(a => {
@@ -277,12 +300,21 @@ if (mode === 'tables') {
   const rank = t => t.headsUp ? 0 : t.players <= 1 ? 2 : 1;
   const num = t => +((/\[(\d+)\]/.exec(t.name) || [])[1] || 999);
   const order = [...s.tables].sort((a, b) => rank(a) - rank(b) || num(a) - num(b));
-  // 맨 위 요약: 테이블마다 이번 세션 손익 한 칸(아래 테이블과 같은 순서) — 칸을 누르면 그 테이블 항목으로 스크롤(pkm stats 의 to)
-  const summary = () => {
-    const rs = order.map(t => [t, session(t.name)]), sum = rs.reduce((a, [, r]) => a + (r?.net || 0), 0), big = Math.max(1, ...rs.map(([, r]) => Math.abs(r?.net || 0)));
-    return { id: '_요약', title: `테이블 ${order.length}개 · 합 ${won(sum, true)}`, tone: sum > 0 ? 'up' : sum < 0 ? 'down' : undefined, meta: ['칸을 누르면 그 테이블로 가요'],
-      stats: rs.slice(0, 12).map(([t, r]) => ({ label: t.name.replace(/^AoF\s+/, ''), value: r?.hands ? won(r.net, true) : '0', sub: `${t.headsUp ? '1:1 · ' : ''}${r?.hands || 0}판 · ${t.players}명`, ...(r?.hands ? { bar: +(r.net / big).toFixed(3) } : {}), to: t.name })) };
+  // 목록에는 요약 칸만(계정 탭마다 하나) — 테이블마다 이번 세션 손익 한 칸, 칸을 누르면 그 테이블 세부 화면(drill). 한 화면에 다 보이게
+  const nickOfT = t => tabName((s.accts || []).find(a => a.label === t.acct) || { label: t.acct });
+  const summary = (tab, ts, a) => {
+    const id = tab ? `_요약:${tab}` : '_요약';
+    if (!ts.length) return { id, ...(tab ? { tab } : {}), title: '앉은 테이블이 없어요', meta: [a?.off ? '게임 컴퓨터에 연결하지 못했어요' : '테이블에 앉으면 여기에 칸이 생겨요'] };
+    const rs = ts.map(t => [t, session(t.name)]), sum = rs.reduce((x, [, r]) => x + (r?.net || 0), 0), big = Math.max(1, ...rs.map(([, r]) => Math.abs(r?.net || 0)));
+    const hu = ts.filter(t => t.headsUp).length, neg = ts.filter(t => t.ev?.ev < 0 && !t.headsUp && t.players > 1).length;
+    return { id, ...(tab ? { tab } : {}), title: `테이블 ${ts.length}개 · 합 ${won(sum, true)}`, tone: sum > 0 ? 'up' : sum < 0 ? 'down' : undefined,
+      tags: [...(hu ? [`1:1 ${hu}개 — 일어나기 권장`] : []), ...(neg ? [`기대 마이너스 ${neg}개`] : [])],
+      meta: [ts.length > 12 ? '12개까지 칸으로 — 나머지는 세부 화면에서 이전·다음' : '칸을 누르면 그 테이블 자세히'],
+      stats: rs.slice(0, 12).map(([t, r]) => ({ label: shortT(t), value: r?.hands ? won(r.net, true) : '0',
+        sub: [tab === '전체' && new Set(ts.map(z => z.acct)).size > 1 ? nickOfT(t) : null, t.headsUp ? '1:1' : t.ev?.ev < 0 && t.players > 1 ? '기대−' : null, `${r?.hands || 0}판`, `${t.players}명`].filter(Boolean).join(' · '),
+        ...(r?.hands ? { bar: +(r.net / big).toFixed(3) } : {}), to: t.name })) };
   };
+  const shortT = t => { const n = t.name.replace(/^AoF\s+/, ''); return t.acct ? n.replace(/ · [^·]+$/, '') : n; };
   const items = order.map(t => {
     const r = session(t.name), wl = r?.hands ? r.net : null;
     const bal = (t.opps || []).filter(o => o.style === '균형형').length;   // 균형형 = 솔버 범위대로 치는 상대 — 1:1 이면 둘 다 레이크만큼 잃음
@@ -304,12 +336,13 @@ if (mode === 'tables') {
       stl != null ? tile('스틸', stl, `뺏음${r.st.sN} 뺏김${r.st.tN}`, sc) : null,
     ].filter(Boolean);
     const meta = [`${r?.hands ? `${clock(r.from)}부터` : '아직 끝난 판이 없어요'}${evNo != null ? ' · 기대는 100판당' : ''}`], people = peopleOf(t, r?.vs, OPD);
-    const item = { id: t.name, title: `${t.name.replace(/^AoF\s+/, '')} · ${t.players}명 · ${wl != null ? won(wl, true) : '-'}`, tone: wl > 0 ? 'up' : wl < 0 ? 'down' : undefined, tags, meta, stats, ...(people.length ? { people } : {}) };
-    const fold = allinFold(t); if (fold) item.fold = fold;
+    const item = { id: t.name, drill: true, title: `${shortT(t)}${t.acct ? ` · ${nickOfT(t)}` : ''} · ${t.players}명 · ${wl != null ? won(wl, true) : '-'}`, tone: wl > 0 ? 'up' : wl < 0 ? 'down' : undefined, tags, meta, stats, ...(people.length ? { people } : {}) };
+    const fold = allinFold(t); if (fold) item.fold = { ...fold, open: true };   // 세부 화면이라 펼쳐 둠
     if (r && r.series.length >= 2) item.chart = { label: `${r.hands}판 누적`, unit: 'bb', signed: true, points: thin(r.series) };
     return item;
   });
-  return ({ items: order.length >= 2 ? [summary(), ...items] : items, note: `${hms(s.at)} 기준 · ${STREAM ? '화면을 보는 동안 바뀌는 대로 보여요' : '화면을 열어 두면 바뀌는 대로, 닫아 두면 가져오는 주기마다 가져와요'}` });   // 1:1 테이블은 맨 위·태그로만 (휴대폰 알림은 2026-12-10 사용자 요청으로 뺌)
+  const sums = MULTI ? [summary('전체', order), ...s.accts.map(a => summary(tabName(a), order.filter(t => t.acct === a.label), a))] : [summary(null, order)];
+  return ({ items: [...sums, ...items], note: `${hms(s.at)} 기준 · ${STREAM ? '화면을 보는 동안 바뀌는 대로 보여요' : '화면을 열어 두면 바뀌는 대로, 닫아 두면 가져오는 주기마다 가져와요'}` });   // 1:1 테이블은 맨 위·태그로만 (휴대폰 알림은 2026-12-10 사용자 요청으로 뺌)
 }
 if (mode === 'opps') {
   if (s.error) return ({ items: [problem(s)] });
@@ -318,7 +351,8 @@ if (mode === 'opps') {
   const where = {}; for (const t of s.tables || []) for (const o of t.opps || t.opponents.map(name => ({ name }))) (where[o.name] ||= { tables: [], o }).tables.push(t.name.replace(/^AoF\s+\S+\s*/, ''));
   const items = Object.entries(D).filter(([name, o]) => o.net !== 0 || where[name]).sort(([, a], [, b]) => Math.abs(b.net) - Math.abs(a.net)).slice(0, 40).map(([name, o]) => {
     const now = where[name];
-    return { id: name, title: `${name} · ${won(o.net, true)}`, tone: o.net > 0 ? 'up' : o.net < 0 ? 'down' : undefined,
+    const read = now ? personDetail(now.o, null).lines : [];   // 지금 같은 테이블이면 어떻게 읽히는지·익스 내역
+    return { id: name, drill: true, title: `${name} · ${won(o.net, true)}`, ...(read.length ? { fold: { label: '읽기 · 익스', open: true, rows: read.map(text => ({ text })) } } : {}), tone: o.net > 0 ? 'up' : o.net < 0 ? 'down' : undefined,
       tags: [...(now?.o.exploit ? ['익스 대상'] : []), ...(now?.o.style ? [now.o.style] : [])],
       stats: (() => { const lk = o.luck || 0, rk = rakeOf(o), sk = o.bb - lk + rk, stl = o.sOkN || o.sByN ? (o.sOk || 0) + (o.sBy || 0) : null, sc = scaleOf(o.bb, lk, rk, sk, stl);
         return [tile('결과', o.bb, `${o.hands}판`, sc), ...(o.sd ? [tile('운', lk, `올인 ${o.sd}판`, sc), tile('레이크', -rk, '둘이 올인한 판', sc)] : []), tile('레이크 전 실력', sk, o.hands >= 30 ? `/100판 ${bbs(sk / o.hands * 100)}` : null, sc),
@@ -326,8 +360,12 @@ if (mode === 'opps') {
       meta: [
         now ? `지금 같은 테이블: ${now.tables.join(', ')}` : '지금 같은 테이블에 없음'] };
   });
-  const tot = Object.values(D).reduce((a, o) => a + o.net, 0);
-  return ({ items, note: day ? `오늘 ${clock(op[day].from)}부터 · 합 ${won(tot, true)} · 판마다 내 손익을 맞붙은 상대에게 나눠 붙였어요${op[day].lfrom ? ` · 운은 ${clock(op[day].lfrom)}부터 1:1 올인 쇼다운만 셈` : ''}` : '아직 쌓인 판이 없어요' });
+  const tot = Object.values(D).reduce((a, o) => a + o.net, 0), big = Math.max(1, ...items.slice(0, 12).map(it => Math.abs(D[it.id].net)));
+  // 목록에는 요약 칸만 — 금액이 큰 상대 12명, 칸을 누르면 그 상대 세부 화면(나머지는 세부 화면에서 이전·다음)
+  const summary = items.length ? { id: '_요약', title: `오늘 상대 ${items.length}명 · 합 ${won(tot, true)}`, tone: tot > 0 ? 'up' : tot < 0 ? 'down' : undefined,
+    meta: [items.length > 12 ? `금액이 큰 12명 — 나머지 ${items.length - 12}명은 세부 화면에서 이전·다음` : '칸을 누르면 그 상대 자세히'],
+    stats: items.slice(0, 12).map(it => { const o = D[it.id]; return { label: it.id, value: won(o.net, true), sub: `${o.hands}판${where[it.id] ? ' · 같은 테이블' : ''}`, bar: +(o.net / big).toFixed(3), to: it.id }; }) } : null;
+  return ({ items: summary ? [summary, ...items] : items, note: day ? `오늘 ${clock(op[day].from)}부터 · 합 ${won(tot, true)} · 판마다 내 손익을 맞붙은 상대에게 나눠 붙였어요${op[day].lfrom ? ` · 운은 ${clock(op[day].lfrom)}부터 1:1 올인 쇼다운만 셈` : ''}` : '아직 쌓인 판이 없어요' });
 }
 return ({ items: [], note: `알 수 없는 모드: ${mode}` });
 }

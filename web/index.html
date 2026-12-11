@@ -1048,6 +1048,10 @@ dialog .cw-addr,dialog .cw-type{padding:0;flex-direction:row;gap:6px}
 .pl-tabs [role="tab"][aria-selected="true"]{color:var(--text);border-bottom-color:var(--text)}
 .pl-tabs [role="tab"]:focus-visible{outline:2px solid var(--primary);outline-offset:-2px}
 .pl-tabs .num{font-weight:500;font-size:.8125rem;color:var(--text-3)}
+.pl-itabs{margin-bottom:8px}
+.pl-inav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 8px}.pl-inav .btn{max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+a.pl-stat{cursor:pointer;text-decoration:none}a.pl-stat:hover{background:var(--fill-strong)}a.pl-stat:focus-visible{outline:2px solid var(--primary);outline-offset:2px}a.pl-lines-go{color:inherit;text-decoration:none}
+.pl-ipage .list>li>.row{padding-top:0}
 .pl-tab-dot{width:8px;height:8px;border-radius:50%;background:var(--s-review)}
 .ch-empty{color:var(--text-2);font-size:.9375rem;margin:auto 8px;text-align:center}
 .ch-sums{display:flex;flex-direction:column;gap:6px}
@@ -4844,7 +4848,7 @@ const plEvery = n => n >= 60 && n % 60 === 0 ? `${n / 60}시간` : `${n}분`;
 const plEverySel = (v, attrs) => `<select ${attrs}>${[...new Set([...PL_EVERY, v])].sort((a, b) => a - b).map(n => `<option value="${n}" ${n === v ? 'selected' : ''}>${plEvery(n)}마다</option>`).join('')}</select>`;
 // 확인하고 닫은 항목(피드 dismiss: yes) — 버전이 같을 때만 숨긴다(새 답이 오면 다시)
 const plHidden = (x, f, it) => { const h = (x.state.hidden || {})[f.name] || {}; return it.id in h && h[it.id] === (it.version == null ? '*' : String(it.version)); };
-const plVisible = (x, f) => (((x.state.feeds[f.name] || {}).items) || []).filter(it => !plHidden(x, f, it));
+const plVisible = (x, f) => (((x.state.feeds[f.name] || {}).items) || []).filter(it => !it.drill && !plHidden(x, f, it));   // drill 항목은 세부 화면으로만
 const plUpd = id => { const u = PL.updates && PL.updates[id]; return u && !u.check && u.files && u.files.length ? u : null; };
 const plUpdBtn = (id, label, cls = 'btn-primary') => `<button class="btn ${cls} btn-sm" type="button" data-pl="update" data-id="${id}" ${PL.busy === `update:${id}` ? 'aria-disabled="true"' : ''}>${PL.busy === `update:${id}` ? '가져오는 중…' : label}</button>`;
 function plUpdBanner(id){
@@ -4991,17 +4995,29 @@ function plLines(it, key){
   const tg = `fold:${key}:${it.id}`, open = LS.get(`pkm:v1:tg:${S.profile}:${tg}`, !!f.open);
   const inner = r => `${r.parts ? `<span class="pl-lines-p" aria-hidden="true">${r.parts.map(plPart).join('')}</span><span class="sr-only">${esc(r.text)}</span>` : `<span class="pl-lines-t">${esc(r.text)}</span>`}${r.sub ? `<span class="pl-lines-s">${esc(r.sub)}</span>` : ''}`;
   // to 가 있는 줄은 버튼 — 누르면 그 항목으로(plJump, 숫자 칸과 같음). 오른쪽 › 로 누를 수 있음을 보인다
-  const row = r => r.to ? `<button type="button" class="pl-lines-go" data-pl="jump" data-to="${plItemDom(r.feed ? `${key.slice(0, key.indexOf(':'))}:${r.feed}` : key, r.to)}"${r.fold ? ' data-fold="1"' : ''} aria-label="${esc(`${r.text} — ${r.fold ? '펼쳐서 ' : ''}여기로 이동`)}"><span class="pl-lines-gi">${inner(r)}</span><span class="pl-lines-ar" aria-hidden="true">›</span></button>` : inner(r);
+  const row = r => r.to && plDrillHref(key, r.feed, r.to) ? `<a class="pl-lines-go" href="${esc(plDrillHref(key, r.feed, r.to))}" aria-label="${esc(`${r.text} — 자세히 보기`)}"><span class="pl-lines-gi">${inner(r)}</span><span class="pl-lines-ar" aria-hidden="true">›</span></a>`
+    : r.to ? `<button type="button" class="pl-lines-go" data-pl="jump" data-to="${plItemDom(r.feed ? `${key.slice(0, key.indexOf(':'))}:${r.feed}` : key, r.to)}"${r.fold ? ' data-fold="1"' : ''} aria-label="${esc(`${r.text} — ${r.fold ? '펼쳐서 ' : ''}여기로 이동`)}"><span class="pl-lines-gi">${inner(r)}</span><span class="pl-lines-ar" aria-hidden="true">›</span></button>` : inner(r);
   return `<details class="more pl-lines" data-tg="${esc(tg)}"${f.open ? ' data-def="1"' : ''}${open ? ' open' : ''}><summary>${esc(f.label)}</summary><ul class="pl-lines-rows">${f.rows.map(r => `<li${plTone(r) ? ` class="${plTone(r)}"` : ''}${r.to ? ' data-go="1"' : ''}>${row(r)}</li>`).join('')}</ul></details>`;
 }
 // 항목의 숫자 칸(stats) — 라벨·값·보조 글, bar(-1~1)는 0 기준 좌우 막대(양수 오른쪽 up 색·음수 왼쪽 down 색). 막대는 그림일 뿐이라 숨기고, 뜻은 값 글(부호)로
 // to(같은 목록의 항목 id)가 있는 칸은 버튼 — 누르면 그 항목으로 스크롤(plJump). 칸 오른쪽 위 ↓ 로 누를 수 있음을 보인다
 const plItemDom = (key, iid) => plGroupId(`it:${key}:${iid}`).replace('plg-', 'pli-');
+// 항목 탭 — 플러그인의 목록 항목에 붙은 tab 을 처음 나온 순서대로
+const plItemTabs = x => [...new Set(x.feeds.flatMap(f => (((x.state.feeds[f.name] || {}).items) || []).map(it => it.tab).filter(Boolean)))];
+// to 가 drill 항목(목록엔 없고 세부 화면만 있는 것)을 가리키면 그 세부 화면 주소, 아니면 '' (같은 화면 스크롤)
+function plDrillHref(key, feed, to){
+  const i = String(key || '').indexOf(':'); if (i < 0) return '';
+  const id = key.slice(0, i), fn = feed || key.slice(i + 1), x = PL.st && PL.st.plugins[id];
+  const it = x && (((x.state.feeds[fn] || {}).items) || []).find(z => z.id === to);
+  return it && it.drill ? `#/plugins/${encodeURIComponent(id)}/item/${encodeURIComponent(fn)}/${encodeURIComponent(to)}` : '';
+}
 function plStats(it, key){
   const a = it.stats; if (!a || !a.length) return '';
   const bar = x => x.bar != null ? `<span class="pl-stat-bar" aria-hidden="true"><i class="${x.bar >= 0 ? 'up' : 'down'}" style="width:${Math.round(Math.abs(x.bar) * 50)}%"></i></span>` : '';
-  if (key && a.some(x => x.to)) return `<ul class="pl-stats pl-stats-go">${a.map(x => x.to
-    ? `<li><button type="button" class="pl-stat" data-pl="jump" data-to="${plItemDom(x.feed ? `${key.slice(0, key.indexOf(':'))}:${x.feed}` : key, x.to)}"${x.fold ? ' data-fold="1"' : ''} aria-label="${esc(`${x.label} ${x.value}${x.sub ? ` · ${x.sub}` : ''} — ${x.fold ? '펼쳐서 ' : ''}여기로 이동`)}"><span class="pl-stat-l">${esc(x.label)}</span><span class="pl-stat-v">${esc(x.value)}</span>${x.sub ? `<span class="pl-stat-s">${esc(x.sub)}</span>` : ''}<span class="pl-stat-go" aria-hidden="true">↓</span>${bar(x)}</button></li>`
+  const tile = x => `<span class="pl-stat-l">${esc(x.label)}</span><span class="pl-stat-v">${esc(x.value)}</span>${x.sub ? `<span class="pl-stat-s">${esc(x.sub)}</span>` : ''}`;
+  if (key && a.some(x => x.to)) return `<ul class="pl-stats pl-stats-go">${a.map(x => x.to && plDrillHref(key, x.feed, x.to)
+    ? `<li><a class="pl-stat" href="${esc(plDrillHref(key, x.feed, x.to))}" aria-label="${esc(`${x.label} ${x.value}${x.sub ? ` · ${x.sub}` : ''} — 자세히 보기`)}">${tile(x)}<span class="pl-stat-go" aria-hidden="true">›</span>${bar(x)}</a></li>`
+    : x.to ? `<li><button type="button" class="pl-stat" data-pl="jump" data-to="${plItemDom(x.feed ? `${key.slice(0, key.indexOf(':'))}:${x.feed}` : key, x.to)}"${x.fold ? ' data-fold="1"' : ''} aria-label="${esc(`${x.label} ${x.value}${x.sub ? ` · ${x.sub}` : ''} — ${x.fold ? '펼쳐서 ' : ''}여기로 이동`)}"><span class="pl-stat-l">${esc(x.label)}</span><span class="pl-stat-v">${esc(x.value)}</span>${x.sub ? `<span class="pl-stat-s">${esc(x.sub)}</span>` : ''}<span class="pl-stat-go" aria-hidden="true">↓</span>${bar(x)}</button></li>`
     : `<li><div class="pl-stat"><span class="pl-stat-l">${esc(x.label)}</span><span class="pl-stat-v">${esc(x.value)}</span>${x.sub ? `<span class="pl-stat-s">${esc(x.sub)}</span>` : ''}${bar(x)}</div></li>`).join('')}</ul>`;
   return `<dl class="pl-stats">${a.map(x => `<div class="pl-stat"><dt>${esc(x.label)}</dt><dd><span class="pl-stat-v">${esc(x.value)}</span>${x.sub ? `<span class="pl-stat-s">${esc(x.sub)}</span>` : ''}</dd>${bar(x)}</div>`).join('')}</dl>`;
 }
@@ -5027,10 +5043,10 @@ function plPeople(it, key){
   const panels = a.map((x, i) => x.detail ? `<div class="pl-pdetail" id="${pid}-${i}" role="region" aria-label="${esc(x.name)} 자세히"${i === open ? '' : ' hidden'}><p class="pl-pdh">${esc(x.name)}</p>${x.detail.stats ? plStats({ stats:x.detail.stats }) : ''}${(x.detail.lines || []).map(l => `<p class="pl-pdl">${esc(l)}</p>`).join('')}</div>` : '').join('');
   return `<div class="pl-pwrap">${row}${panels}</div>`;
 }
-function plItemRow(it, hide, key){
+function plItemRow(it, hide, key, noTitle){
   const ex = it.detail && it.detail.length ? it.detail[it.detail.length - 1] : null;
   const excerpt = ex ? `${ex.who ? `${ex.who}${ex.kind ? ` · ${ex.kind}` : ''}: ` : ''}${ex.text || (ex.kind ? '' : '')}` : '';
-  const inner = `<span class="body"><span class="title">${esc(it.title || '(제목 없음)')}</span>
+  const inner = `<span class="body">${noTitle ? '' : `<span class="title">${esc(it.title || '(제목 없음)')}</span>`}
     <span class="meta">${(it.tags || []).map(t => plBadge(t, /변경|멈|오류/.test(t) ? 'bad' : 'wait')).join('')}${(it.meta || []).slice(0, 6).map(m => `<span>${esc(m)}</span>`).join('')}</span>
     ${plPeople(it, key)}${plStats(it, plUrl(it.url) ? null : key)}${excerpt.trim() && ex.text ? `<span class="pl-excerpt">${esc(excerpt)}</span>` : ''}</span>`;
   const x = hide ? `<button class="pl-x" type="button" data-pl="hide" data-id="${hide.id}" data-feed="${esc(hide.feed)}" data-item="${esc(it.id)}" data-version="${esc(it.version == null ? '' : it.version)}" aria-label="${esc(it.title || '이 항목')} 확인하고 닫기" title="확인하고 닫기">×</button>` : '';
@@ -5467,17 +5483,20 @@ function vPlugins(id){
   const tabKey = `pkm:v1:pl-ftab:${S.profile}:${id}`, tabNow = tabbed && tabNames.includes(LS.get(tabKey, '')) ? LS.get(tabKey, '') : '';
   const tabMine = t => (x.state.runs || []).some(r => plMine(r) && tabOf(feeds.find(f => f.name === r.feed) || {}) === t);
   const tabCount = t => feeds.filter(f => tabOf(f) === t && f.count !== 'no').reduce((n, f) => n + plVisible(x, f).length, 0);
+  // 항목의 tab(예: 계정) — 목록마다 항목에 tab 이 있으면 플러그인 화면 위에 항목 탭 줄. 고른 탭의 항목과 tab 없는 항목만 보인다. 고른 탭은 이 브라우저에 기억
+  const itabs = plItemTabs(x), itKey = `pkm:v1:pl-itab:${S.profile}:${id}`, itNow = itabs.includes(LS.get(itKey, '')) ? LS.get(itKey, '') : itabs[0] || '';
+  const itBar = itabs.length < 2 ? '' : `<div class="seg pl-tabs pl-itabs" role="tablist" aria-label="${esc(plName(id))} 나눠 보기">${itabs.map((t, i) => `<button type="button" role="tab" id="pl-itab-${i}" data-pl="item-tab" data-id="${id}" data-tab="${esc(t)}" aria-selected="${t === itNow}" aria-controls="pl-itab-panel" tabindex="${t === itNow ? 0 : -1}">${esc(t)}</button>`).join('')}</div>`;
   const tabBar = !tabbed ? '' : `<div class="seg pl-tabs" role="tablist" aria-label="목록 나눠 보기">${tabNames.map(t => `<button type="button" role="tab" id="pl-ftab-${tabNames.indexOf(t)}" data-pl="feed-tab" data-id="${id}" data-tab="${esc(t)}" aria-selected="${t === tabNow}" aria-controls="pl-ftab-panel" tabindex="${t === tabNow ? 0 : -1}">${esc(t || '할 일')}${tabCount(t) ? ` <span class="num">${tabCount(t)}</span>` : ''}${t !== tabNow && tabMine(t) ? '<span class="pl-tab-dot" aria-hidden="true"></span><span class="sr-only"> 내 확인이 필요해요</span>' : ''}</button>`).join('')}</div>`;
   const body = (tabNow ? '' : extra) + (tabNow && histNames.includes(tabNow) ? plHistory(id, x, feeds.filter(f => histOf(f) === tabNow)) : '') + feeds.filter(f => !tabbed || tabOf(f) === tabNow).map(f => {
     const fs_ = x.state.feeds[f.name] || {}, items = fs_.items || [];
     if (f.view === 'inline') return plInlineFeed(id, x, f);
     if (f.view === 'cards') return plCardsFeed(id, x, f);
     if (!f.start){
-      const err = fs_.ok === false ? plFeedError(id, fs_) : '', vis = plVisible(x, f), hid = items.length - vis.length;
+      const err = fs_.ok === false ? plFeedError(id, fs_) : '', vis = plVisible(x, f).filter(it => !it.tab || it.tab === itNow), hid = items.filter(it => !it.drill && (!it.tab || it.tab === itNow)).length - vis.length, drills = items.some(it => it.drill);
       const hide = f.dismiss === 'yes' ? { id, feed:f.name } : null;
       const list = vis.length ? f.group ? plGrouped(id, f, vis.map(it => ({ it, html:plItemRow(it, hide, `${id}:${f.name}`) })), []) : plList(vis.map(it => plItemRow(it, hide, `${id}:${f.name}`))) : fs_.at || fs_.ok ? `<p class="faint">${esc(f.empty || '비어 있어요')}${hid ? ` · 닫은 ${hid}개는 새 소식이 오면 다시 보여요` : ''}</p>` : '';
       const note = fs_.note && vis.length ? `<p class="faint" style="margin:-4px 0 12px">${esc(fs_.note)}</p>` : '';   // 스크립트가 낸 한 줄(예: 언제 기준인지)
-      return section(`${esc(f.name)}${vis.length ? ` <span class="count">${vis.length}</span>` : ''}`, `${plFresh(f, fs_)}${note}${err}${err && vis.length ? `<p class="faint" style="margin:8px 0">${plTime((fs_.items_at || fs_.at))}에 가져온 목록이에요</p>` : ''}${list}`);
+      return section(`${esc(f.name)}${vis.length && !drills ? ` <span class="count">${vis.length}</span>` : ''}`, `${plFresh(f, fs_)}${note}${err}${err && vis.length ? `<p class="faint" style="margin:8px 0">${plTime((fs_.items_at || fs_.at))}에 가져온 목록이에요</p>` : ''}${list}`);
     }
     if ((f.starts || []).length > 1 || f.start_mode !== 'auto') return plMultiFeed(id, x, f);   // 늘 남는 목록(프로젝트·에이전트) — 들어온 티켓을 하나씩 처리하는 자동 시작 목록만 '시작 전' 꼴
     const runs = (x.state.runs || []).filter(r => r.feed === f.name), active = new Set(runs.filter(r => !['done', 'canceled'].includes(r.status)).map(r => r.item.id));
@@ -5503,8 +5522,22 @@ function vPlugins(id){
     ${tabs}
     <div class="pl-fresh" ${feeds.length ? '' : 'hidden'}>${fresh ? `<span class="num">${fresh}</span>` : ''}${plIsRunner() ? `<button class="btn btn-ghost btn-sm" type="button" data-pl="refresh" data-id="${id}" ${busy ? 'aria-disabled="true"' : ''}>${busy ? '가져오는 중' : '지금 가져오기'}</button>` : ''}<a class="btn btn-text btn-sm" href="#/plugins/${id}/setup">설정</a></div>
     ${stale ? `<p class="faint">${esc(plRunner())}에서 한동안 소식이 없어요. 컴퓨터가 잠들었거나 pkm 서버가 꺼졌을 수 있어요.</p>` : ''}
-    ${plUpdBanner(id)}${gate}${autoLine}${tabBar}${tabbed ? `<div role="tabpanel" id="pl-ftab-panel" aria-labelledby="pl-ftab-${tabNames.indexOf(tabNow)}">${body}</div>` : body}${tabNow ? '' : plLoginBox(id)}
+    ${plUpdBanner(id)}${gate}${autoLine}${itBar}${tabBar}${(b => itBar ? `<div role="tabpanel" id="pl-itab-panel" aria-labelledby="pl-itab-${itabs.indexOf(itNow)}">${b}</div>` : b)(tabbed ? `<div role="tabpanel" id="pl-ftab-panel" aria-labelledby="pl-ftab-${tabNames.indexOf(tabNow)}">${body}</div>` : body)}${tabNow ? '' : plLoginBox(id)}
   </div>`;
+}
+/* 항목 세부 화면(item.drill) — 목록의 요약 칸(stats.to)·펼치는 줄(fold.rows.to)에서 들어온다. 같은 목록의 세부 항목끼리 이전·다음으로 오가고,
+   보는 동안 실시간 목록은 계속 새로 그린다. 항목이 목록에서 빠지면(테이블을 떠남) 그 말과 돌아가는 길을 둔다 */
+function vPluginItem(id, feed, iid){
+  if (!plOK() || !PL.st || !PL.st.plugins[id]) return vPlugins(id);
+  const x = PL.st.plugins[id], f = x.feeds.find(z => z.name === feed), fs_ = x.state.feeds[feed] || {};
+  const back = `<a class="back" href="#/plugins/${encodeURIComponent(id)}"><span aria-hidden="true">‹</span> ${esc(plName(id))}</a>`;
+  const sibs = (fs_.items || []).filter(it => it.drill), i = sibs.findIndex(it => it.id === iid), it = sibs[i];
+  if (!f || !it) return `<div class="page">${back}<h1 tabindex="-1">${esc(iid || '')}</h1><p class="muted" style="margin-top:8px">${f ? '지금 목록에서 빠졌어요. 다시 나타나면 여기서 이어서 보여요.' : '이 목록을 찾지 못했어요.'}</p><a class="btn btn-tonal" style="margin-top:16px" href="#/plugins/${encodeURIComponent(id)}">${esc(plName(id))}로 돌아가기</a></div>`;
+  const href = z => `#/plugins/${encodeURIComponent(id)}/item/${encodeURIComponent(feed)}/${encodeURIComponent(z.id)}`;
+  const nav = sibs.length < 2 ? '' : `<nav class="pl-inav" aria-label="${esc(feed)} 다른 항목">${i > 0 ? `<a class="btn btn-ghost btn-sm" href="${href(sibs[i - 1])}"><span aria-hidden="true">‹</span> ${esc(sibs[i - 1].title.split(' · ')[0])}</a>` : '<span></span>'}<span class="faint num">${i + 1} / ${sibs.length}</span>${i < sibs.length - 1 ? `<a class="btn btn-ghost btn-sm" href="${href(sibs[i + 1])}">${esc(sibs[i + 1].title.split(' · ')[0])} <span aria-hidden="true">›</span></a>` : '<span></span>'}</nav>`;
+  return `<div class="page pl-ipage">${back}
+    <header class="page-head"><div><p class="eyebrow">${esc(feed)}</p><h1 tabindex="-1">${esc(it.title)}</h1></div></header>
+    ${plFresh(f, fs_)}${nav}<ul class="list">${plItemRow(it, null, `${id}:${feed}`, true)}</ul></div>`;
 }
 /* 플러그인 메뉴의 탭 — 목록 플러그인 + 목록 없이 자기 화면이 있는 것(체크인 · 레인지 표) */
 function plTabs(cur){
@@ -6258,6 +6291,7 @@ document.addEventListener('click', async e => {
       wrap.querySelectorAll('button.pl-person').forEach(x => { const open = on && x === b; x.setAttribute('aria-expanded', String(open)); const pnl = document.getElementById(x.getAttribute('aria-controls')); if (pnl) pnl.hidden = !open; });
       break;
     }
+    case 'item-tab': { LS.set(`pkm:v1:pl-itab:${S.profile}:${id}`, b.dataset.tab); render(); focusEl($(`.pl-itabs [role="tab"][aria-selected="true"]`)); break; }
     case 'feed-tab': { LS.set(`pkm:v1:pl-ftab:${S.profile}:${id}`, b.dataset.tab); render(); focusEl($(`.pl-tabs [role="tab"][aria-selected="true"]`)); break; }
     case 'login': pwLogin(id, b.dataset.url, b.dataset.name); break;
     case 'web-check': pwState(id, true); break;
@@ -6425,7 +6459,7 @@ setInterval(() => { if (plOnPage()) plLoad(); }, PL_POLL_MS);
 // live 목록(보는 동안 몇 초마다 가져오는 목록)이 있는 플러그인 화면을 보고 있으면 5초마다 묻고, 서버에 보고 있다고 알린다(?live=<id>) — 바뀌지 않았으면 서버가 304만 준다.
 // 흘려보내기 목록(stream)이 있으면 바뀌는 대로 보이게 1.5초마다(상태만 — 플러그인 목록은 다시 묻지 않는다)
 function plLiveId(){
-  const m = /^#\/plugins\/([^/?]+)$/.exec(location.hash || ''); if (!m) return '';
+  const m = /^#\/plugins\/([^/?]+)(?:\/item\/[^?]+)?$/.exec(location.hash || ''); if (!m) return '';   // 세부 화면(item)도 보는 동안 실시간
   const id = decodeURIComponent(m[1]); return (PL.st?.plugins?.[id]?.feeds || []).some(f => f.live) ? id : '';
 }
 let plLiveAt = 0;
@@ -6532,7 +6566,7 @@ function route(p){
       return vAction(b);
     }
     case 'plugins': if (p[1] === '_manage') return vPluginManage(); if (p[1] === '_add') return vPluginAdd();
-      if (p[2] === 'setup') return vPluginSetup(p[1]); if (p[2] === 'run') return vPluginRun(p[1], p[3]); if (p[2] === 'edit') return vPluginEditor(p[1], p[3]); if (p[2] === 'checkin') return vCheckin(p[1], p[3], p[4], p[5]); if (p[2] === 'range') return vRange(p[1], p[3]); if (p[2] === 'table') return vTable(p[1], p[3]); return vPlugins(p[1]);
+      if (p[2] === 'setup') return vPluginSetup(p[1]); if (p[2] === 'run') return vPluginRun(p[1], p[3]); if (p[2] === 'edit') return vPluginEditor(p[1], p[3]); if (p[2] === 'checkin') return vCheckin(p[1], p[3], p[4], p[5]); if (p[2] === 'range') return vRange(p[1], p[3]); if (p[2] === 'table') return vTable(p[1], p[3]); if (p[2] === 'item') return vPluginItem(p[1], p[3], p[4]); return vPlugins(p[1]);
     default: return vNotFound();
   }
 }

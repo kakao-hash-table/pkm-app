@@ -301,6 +301,8 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
       ...(P.normStats(it.stats) ? { stats: P.normStats(it.stats) } : {}),   // 버튼 없는 목록에서 제목 아래 숫자 칸(라벨·값·작은 막대)
       ...(P.normPeople(it.people) ? { people: P.normPeople(it.people) } : {}),   // 버튼 없는 목록에서 동그란 프로필 줄(예: 같은 테이블 상대)
       ...(['up', 'down'].includes(it.tone) ? { tone: it.tone } : {}),   // 손익 색 — up 빨강(이익)·down 파랑(손해)
+      ...(String(it.tab ?? '').trim() ? { tab: clip(String(it.tab).trim(), 20) } : {}),   // 항목 탭(예: 계정) — 플러그인 화면 위 탭 줄에서 고른 탭의 항목만
+      ...(it.drill === true ? { drill: true } : {}),   // 목록에는 안 보이고, 숫자 칸·펼치는 줄의 to 로 들어가는 세부 화면
       ...(Array.isArray(it.starts) ? { starts: it.starts.slice(0, 10).map(x => clip(x, 60)) } : {}),   // 이 항목에 둘 워크플로우 버튼(목록 start 중에서)   // 손익 색 — up 빨강(이익)·down 파랑(손해)
       vars: Object.fromEntries(Object.entries(it.vars && typeof it.vars === 'object' ? it.vars : {}).slice(0, 20).map(([k, v]) => [clip(k, 40), clip(v, k === 'project' ? 30000 : 6000)])),
       // 정렬 칩이 읽는 값 — 숫자나 ISO 날짜 글자. 모르는 값(null·빈 글)은 화면이 늘 맨 뒤로 둔다
