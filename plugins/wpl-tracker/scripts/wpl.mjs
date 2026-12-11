@@ -183,6 +183,10 @@ if (mode === 'asset') {
   const STL = day ? op[day].steal || {} : {};
   const stAll = Object.values(STL).reduce((a, x) => ({ s: a.s + x.s, sN: a.sN + x.sN, t: a.t + x.t, tN: a.tN + x.tN }), { s: 0, sN: 0, t: 0, tN: 0 });
   const lvs = Object.entries(LV).filter(([, L]) => L.hands).sort(([, a], [, b]) => b.hands - a.hands).slice(0, 3), lsc = scaleOf(...lvs.map(([, L]) => L.bb - L.luck + rakeOf(L)), stAll.s + stAll.t);
+  // 보유가 바뀐 까닭 — 손익이 난 마지막 판이 가장 최근인 테이블 두 개(새것부터)
+  const moved = s.tables.map(t => { const h = (t.recent?.list || []).filter(x => x[0] && x[1]).pop(); return h && { name: t.name.replace(/^AoF\s+/, ''), at: h[0], net: h[1], bb: h[2] }; })
+    .filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 2);
+  const movedLine = moved.length ? `최근 변동 · ${moved.map(m => `${m.name} ${won(m.net, true)}${m.bb ? `(${bbs(m.net / m.bb)})` : ''} ${String(m.at).slice(11, 19)}`).join(' · ')}` : null;
   const item = {
     id: 'asset', title: `보유 ${won(total)}`, tone: delta > 0 ? 'up' : delta < 0 ? 'down' : undefined,
     stats: [
@@ -191,7 +195,7 @@ if (mode === 'asset') {
       ...lvs.map(([name, L]) => tile(`${name} 실력`, L.bb - L.luck + rakeOf(L), `레이크 ${bbt(-rakeOf(L))} · 결과 ${bbt(L.bb)}`, lsc)),
       ...(stAll.sN || stAll.tN ? [tile('오늘 스틸', stAll.s + stAll.t, `뺏음${stAll.sN} 뺏김${stAll.tN}`, lsc)] : []),
     ],
-    meta: [`테이블 ${s.tables.length}개 · 손익 합 ${won(sum, true)}`, `${hms(s.at)} 기준 · 실력 = 운·레이크 뺀 몫${op[day]?.sfrom ? ` · 스틸은 ${clock(op[day].sfrom)}부터` : ''}`],
+    meta: [...(movedLine ? [movedLine] : []), `테이블 ${s.tables.length}개 · 손익 합 ${won(sum, true)}`, `${hms(s.at)} 기준 · 실력 = 운·레이크 뺀 몫${op[day]?.sfrom ? ` · 스틸은 ${clock(op[day].sfrom)}부터` : ''}`],
   };
   if (today.length >= 2) item.chart = { label: '오늘 보유 코인', unit: '억', zero: false, points: thin(today).map(p => ({ t: p.t, v: +(p.total / 1e8).toFixed(4) })) };
   return ({ items: [item] });
