@@ -1035,9 +1035,9 @@ ${squeeze(result, 12000)}`;
      STREAM_POLL 마다 받아 바로 목록에 반영한다 — 몇 초마다 스크립트를 새로 띄우지 않는다. 화면을 닫으면(LIVE_SEEN_MS) 끝내고 every 로 돌아간다.
      AI 서버가 stream 을 모르는 옛 버전이면 live 주기로 가져온다 */
   const streams = new Map();   // '프로필|플러그인|목록' → { p, id, feed, job, seen, dead, unsupported }
-  const STREAM_POLL = Number(process.env.PKM_STREAM_POLL || 1000), STREAM_RETRY_MS = 10000;
+  const STREAM_POLL = Number(process.env.PKM_STREAM_POLL || 1000), STREAM_RETRY_MS = 10000, STREAM_RECHECK_MS = 5 * 60000;
   const streamKey = (p, id, name) => `${p}|${id}|${name}`;
-  const streaming = (p, id, name) => { const s = streams.get(streamKey(p, id, name)); return !!s && !s.dead && !s.unsupported; };
+  const streaming = (p, id, name) => { const s = streams.get(streamKey(p, id, name)); return !!s && !s.dead && !s.unsupported; };   // dead·unsupported 면 live 주기로
   let streamBusy = false;
   async function streamTick(){
     if (streamBusy) return;
@@ -1057,15 +1057,15 @@ ${squeeze(result, 12000)}`;
       }
       for (const [k, { p, x, feed }] of want){
         let s = streams.get(k);
-        if (s && s.unsupported) continue;
-        if (s && s.dead && Date.now() - s.dead < STREAM_RETRY_MS) continue;
+        if (s && s.unsupported && Date.now() - s.dead < STREAM_RECHECK_MS) continue;   // 옛 AI 서버 — 업데이트됐을 수 있으니 가끔 다시 본다
+        if (s && !s.unsupported && s.dead && Date.now() - s.dead < STREAM_RETRY_MS) continue;
         const lock = `${p}|${x.id}`;
         try {
-          if (!s || s.dead){
+          if (!s || s.dead || s.unsupported){
             const pc = plugConf(conf, p, x.id), args = feedArgs(x, pc, feed);
             const body = { plugin: { id: x.id, root: x.path }, args: [...args.slice(1), '--stream'], tag: `plugin:${x.id}:stream`, plugin_script: args[0], stream: true };
             const job = (await ai(conf.ai, '/v1/jobs', { method: 'POST', body: JSON.stringify(body) })).job;
-            s = { p, id: x.id, feed: feed.name, job: job.id, seen: '', dead: 0, unsupported: !job.stream };
+            s = { p, id: x.id, feed: feed.name, job: job.id, seen: '', dead: job.stream ? 0 : Date.now(), unsupported: !job.stream };
             streams.set(k, s);
             if (s.unsupported){ ai(conf.ai, `/v1/jobs/${job.id}`, { method: 'DELETE' }).catch(() => {}); continue; }
           }
