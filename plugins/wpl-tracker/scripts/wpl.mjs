@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // WPL 트래커 — 게임 컴퓨터(VM)의 aof/scripts/wpl-snapshot.mjs 를 ssh 로 불러 보유 코인과 테이블별 손익을 목록으로 낸다.
-//   node scripts/wpl.mjs asset|tables|opps --host=<ssh 이름> --dir=<aof 폴더> [--stream]
+//   node scripts/wpl.mjs asset|tables|opps --host=<ssh 이름>[,<이름=ssh 이름>…] --dir=<aof 폴더> [--stream]
 //   --stream: pkm 흘려보내기(stream: yes) — 끝나지 않고 바뀔 때마다 목록 한 줄. 셋 중 하나만 게임 컴퓨터에 연결을 열어 둔다(.cache/stream.lock)
 // 기록: <프로필>/_플러그인/.data/wpl-tracker/history.json (보유 코인 시각별, 4일치 — 그래프용) · 받은 한 장은 .cache/snap.json 에 10초 둔다(같은 때 가져오는 목록 셋이 함께 쓴다)
 //       opponents.json — 날짜별 상대별 손익 (판마다 내 손익을 맞붙은 상대에게 나눠 붙인 것, 7일치)
 //       sessions.json — 테이블별로 끝난 판 결과를 쌓아 세션 손익을 센다. 게임의 winloss(칩 − 누적 바이인)는 AoF 에서 자동 충전이 바이인으로 쌓여 손익이 아니다.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const args = Object.fromEntries(process.argv.slice(3).map(a => { const m = /^--([\w-]+)=(.*)$/s.exec(a); return m ? [m[1], m[2]] : [a, true]; }));
@@ -17,6 +17,8 @@ const profile = args.profile ? path.resolve(args.profile) : path.resolve(here, '
 const DATA = path.join(profile, '_플러그인', '.data', 'wpl-tracker'), CACHE = path.join(DATA, '.cache'), HIST = path.join(DATA, 'history.json'), SNAP = path.join(CACHE, 'snap.json'), SESS = path.join(DATA, 'sessions.json'), OPP = path.join(DATA, 'opponents.json');
 const chipsOf = s => (s.tables || []).reduce((a, t) => a + (t.money?.chips || 0), 0);   // 테이블에 앉아 있는 칩 (바이인으로 잔고에서 빠져 있는 돈)
 const totalOf = s => Math.round(s.gold + chipsOf(s));
+// 보유 기록 한 점이 어느 계정들의 합인지 — 합친 계정이 바뀌면(한 대가 꺼짐 등) '오늘' 비교·그래프를 그 묶음끼리만
+const acctKey = s => (s.accts || []).filter(a => a.inSum).map(a => a.label).join('+');
 // 다 쓴 뒤에 끝냄 — process.stdout.write 뒤 바로 exit 하면 파이프에선 64KB 에서 잘림(프로필 상세가 붙어 넘침, 2026-12-10)
 const print = o => { const b = Buffer.from(JSON.stringify(o) + '\n'); let off = 0; while (off < b.length) { try { off += fs.writeSync(1, b, off); } catch (e) { if (e.code !== 'EAGAIN') throw e; } } process.exit(0); };
 
@@ -32,19 +34,60 @@ const hm = iso => new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', m
 const hms = iso => new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 const dayOf = iso => new Date(iso).toLocaleDateString('sv-SE');   // 이 컴퓨터 시간대의 YYYY-MM-DD
 
-function snapshot() {
-  try { const s = JSON.parse(fs.readFileSync(SNAP, 'utf8')); if (Date.now() - Date.parse(s.at) < 10000) return keep(s); } catch {}
-  const host = String(args.host || ''), dir = String(args.dir || '');
-  if (!host || !dir) return { error: 'settings' };
-  if (!/^[\w.@-]+$/.test(host) || !/^[A-Za-z]:[\w\\/ .()-]+$/.test(dir)) return { error: 'settings-bad' };
-  let text;
-  try {
-    text = execFileSync('/usr/bin/ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', host, `cd /d "${dir}" && node\\node.exe --no-warnings scripts\\wpl-snapshot.mjs`],
-      { encoding: 'utf8', timeout: 90000, stdio: ['ignore', 'pipe', 'pipe'] });
-  } catch (e) { return { error: e.code === 'ETIMEDOUT' ? 'timeout' : 'ssh', detail: String(e.stderr || e.message).trim().split('\n').pop().slice(0, 160) }; }
-  const line = text.trim().split('\n').pop();
-  let s; try { s = JSON.parse(line); } catch { return { error: 'parse', detail: line.slice(0, 160) }; }
-  return ingest(s);
+// 게임 컴퓨터 여러 대(계정 여러 개): --host=본계=pc1,부계=pc2 — 이름 없이 pc1,pc2 이면 ssh 이름을 그대로 씀.
+//   한 대씩 읽은 값은 .cache/snap.<ssh 이름>.json 에 두고, 모아서 한 장으로 만든다: 보유 = 합, 테이블·상대에는 ' · 계정' 을 붙임.
+//   연결이 끊긴 컴퓨터는 마지막으로 읽은 값을 10분까지 씀
+const HOSTS = String(args.host || '').split(',').map(x => x.trim()).filter(Boolean).map(x => { const m = /^(.+?)=(.+)$/.exec(x); return m ? { label: m[1].trim(), host: m[2].trim() } : { label: x, host: x }; });
+const MULTI = HOSTS.length > 1, STALE_MS = 10 * 60000;
+const hostFile = h => path.join(CACHE, `snap.${h.host}.json`);
+const settingsError = () => {
+  const dir = String(args.dir || '');
+  if (!HOSTS.length || !dir) return 'settings';
+  if (HOSTS.some(h => !/^[\w.@-]+$/.test(h.host)) || !/^[A-Za-z]:[\w\\/ .()-]+$/.test(dir)) return 'settings-bad';
+  return null;
+};
+const snapCmd = watch => `cd /d "${String(args.dir)}" && node\\node.exe --no-warnings scripts\\wpl-snapshot.mjs${watch ? ' --watch' : ''}`;
+function hostPut(h, s) {   // 한 대에서 받은 값(또는 오류)을 그 컴퓨터 캐시에 — 오류면 마지막으로 읽은 값은 남김
+  fs.mkdirSync(CACHE, { recursive: true });
+  let c = {}; try { c = JSON.parse(fs.readFileSync(hostFile(h), 'utf8')); } catch {}
+  if (s.error) c.err = { error: s.error, detail: s.detail || null, at: s.at || new Date().toISOString() }; else { c.good = s; c.err = null; }
+  fs.writeFileSync(hostFile(h), JSON.stringify(c));
+}
+function combine() {
+  const parts = HOSTS.map(h => { let c = {}; try { c = JSON.parse(fs.readFileSync(hostFile(h), 'utf8')); } catch {} return { h, ...c }; });
+  if (!MULTI) { const p = parts[0]; return p.err && !(p.good && Date.parse(p.good.at) > Date.parse(p.err.at)) ? { at: p.err.at, gold: null, tables: [], ...p.err } : p.good || { at: new Date().toISOString(), gold: null, tables: [], error: 'ssh' }; }
+  const now = Date.now(), use = parts.filter(p => p.good && now - Date.parse(p.good.at) < STALE_MS);
+  if (!use.length) { const e = parts.find(p => p.err)?.err || { error: 'ssh' }; return { at: new Date().toISOString(), gold: null, tables: [], ...e }; }
+  // 보유 합 = 잔고를 읽은 계정만 (아직 못 읽은 계정의 칩도 빼서 합이 반쪽짜리로 섞이지 않게)
+  const sum = use.filter(p => p.good.gold > 0);
+  return {
+    at: use.map(p => p.good.at).sort().pop(),
+    gold: sum.length ? sum.reduce((a, p) => a + p.good.gold, 0) : null,
+    tables: use.flatMap(p => (p.good.tables || []).map(t => ({ ...t, name: `${t.name} · ${p.h.label}`, acct: p.h.label, ...(p.good.gold > 0 ? {} : { money: { ...t.money, chips: 0 } }) }))),
+    accts: parts.map(p => ({ label: p.h.label, gold: p.good?.gold > 0 ? p.good.gold : null, chips: p.good ? chipsOf(p.good) : 0, tables: p.good?.tables?.length || 0,
+      at: p.good?.at || null, off: !use.includes(p), inSum: sum.includes(p), err: p.err && !(p.good && Date.parse(p.good.at) > Date.parse(p.err.at)) ? p.err.error : null })),
+  };
+}
+function fetchHost(h) {
+  return new Promise(res => {
+    const ch = spawn('/usr/bin/ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', h.host, snapCmd(false)], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', err = '';
+    const kill = setTimeout(() => { ch.kill(); res({ error: 'timeout' }); }, 90000);
+    ch.stdout.on('data', d => out += d); ch.stderr.on('data', d => err = (err + d).slice(-2000));
+    ch.on('exit', code => {
+      clearTimeout(kill);
+      if (code) return res({ error: 'ssh', detail: err.trim().split('\n').pop()?.slice(0, 160) });
+      const line = out.trim().split('\n').pop() || '';
+      try { res(JSON.parse(line)); } catch { res({ error: 'parse', detail: line.slice(0, 160) }); }
+    });
+  });
+}
+async function snapshot() {
+  try { const s = JSON.parse(fs.readFileSync(SNAP, 'utf8')); if (Date.now() - Date.parse(s.at) < 10000 && !s.error) return keep(s); } catch {}
+  const bad = settingsError(); if (bad) return { error: bad };
+  const got = await Promise.all(HOSTS.map(fetchHost));
+  HOSTS.forEach((h, i) => hostPut(h, got[i]));
+  return ingest(combine());
 }
 // 게임 컴퓨터에서 받은 한 장 → 캐시·보유 코인 기록·판 결과 쌓기
 function ingest(s) {
@@ -52,7 +95,7 @@ function ingest(s) {
   if (s.gold > 0) {
     let h = []; try { h = JSON.parse(fs.readFileSync(HIST, 'utf8')); } catch {}
     const last = h[h.length - 1];
-    if (!last || Date.parse(s.at) - Date.parse(last.t) >= 60000) h.push({ t: s.at, gold: Math.round(s.gold), total: totalOf(s) });
+    if (!last || Date.parse(s.at) - Date.parse(last.t) >= 60000 || (last.k || '') !== acctKey(s)) h.push({ t: s.at, gold: Math.round(s.gold), total: totalOf(s), ...(acctKey(s) ? { k: acctKey(s) } : {}) });
     const keep = Date.now() - 4 * 864e5; h = h.filter(p => Date.parse(p.t) >= keep);
     fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(HIST, JSON.stringify(h));
   }
@@ -188,7 +231,9 @@ if (mode === 'asset') {
   if (s.error) return ({ items: [problem(s)] });
   if (s.gold == null) return ({ items: [{ id: 'asset', title: '보유 코인을 아직 못 읽었어요', meta: ['로비나 테이블에서 잔고가 한 번 갱신되면 보여요', `${hm(s.at)} 기준`] }] });
   let h = []; try { h = JSON.parse(fs.readFileSync(HIST, 'utf8')); } catch {}
-  const today = h.filter(p => p.total != null && dayOf(p.t) === dayOf(s.at)), start = today[0], total = totalOf(s), chips = chipsOf(s);
+  const today = h.filter(p => p.total != null && dayOf(p.t) === dayOf(s.at) && (p.k || '') === acctKey(s)), start = today[0], total = totalOf(s), chips = chipsOf(s);
+  const accts = (s.accts || []).map(a => ({ label: a.label, value: a.gold != null ? won(a.gold + a.chips) : '?',
+    sub: a.off ? (a.at ? `연결 끊김 · 합에서 뺌` : '연결 안 됨') : a.gold == null ? `잔고 못 읽음 · 합에서 뺌` : a.err ? `연결 끊김 · ${hm(a.at)} 값` : `테이블 ${a.tables}개` }));
   const ses = s.tables.map(t => session(t.name)).filter(Boolean), sum = ses.reduce((a, r) => a + r.net, 0);
   const delta = start ? total - start.total : 0;
   let op = {}; try { op = JSON.parse(fs.readFileSync(OPP, 'utf8')); } catch {}
@@ -203,6 +248,7 @@ if (mode === 'asset') {
     stats: [
       { label: '오늘', value: start && today.length > 1 ? won(delta, true) : '처음 잼', ...(start ? { sub: `${won(start.total)}부터` } : {}) },
       { label: '잔고', value: won(s.gold), sub: `칩 ${won(chips)}` },
+      ...accts,
       ...lvs.map(([name, L]) => tile(`${name} 실력`, L.bb - L.luck + rakeOf(L), `레이크 ${bbt(-rakeOf(L))} · 결과 ${bbt(L.bb)}`, lsc)),
       ...(stAll.sN || stAll.tN ? [tile('오늘 스틸', stAll.s + stAll.t, `뺏음${stAll.sN} 뺏김${stAll.tN}`, lsc)] : []),
     ],
@@ -286,16 +332,17 @@ if (mode === 'opps') {
 return ({ items: [], note: `알 수 없는 모드: ${mode}` });
 }
 
-if (!STREAM) print(render(mode, snapshot()));
+if (!STREAM) snapshot().then(s => print(render(mode, s)));
 else stream();
 
 /* 흘려보내기(pkm stream: yes) — 화면을 보는 동안 pkm 이 목록마다 이 스크립트를 --stream 으로 한 번 띄워 둔다.
    목록 셋 가운데 하나만(잠금 파일을 잡은 것) 게임 컴퓨터에 ssh 로 wpl-snapshot.mjs --watch 를 띄워 두고 받은 값을 캐시에 쓰고,
    모두 캐시가 바뀌면 자기 목록을 한 줄로 낸다 — 게임 컴퓨터에서 읽는 프로그램은 하나, 몇 초마다 새로 접속하지 않는다 */
 function stream() {
-  const LOCK = path.join(CACHE, 'stream.lock'), host = String(args.host || ''), dir = String(args.dir || '');
+  const LOCK = path.join(CACHE, 'stream.lock');
   fs.mkdirSync(CACHE, { recursive: true });
-  let ch = null, lead = false, lastLine = 0, retryAt = 0, said = '', seenSnap = 0;
+  let lead = false, said = '', seenSnap = 0;
+  const conns = HOSTS.map(h => ({ h, ch: null, lastLine: 0, retryAt: 0 }));
   const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
   const takeLock = () => {
     try { fs.writeFileSync(LOCK, String(process.pid), { flag: 'wx' }); return true; } catch {}
@@ -303,22 +350,21 @@ function stream() {
       if (pid !== process.pid && (!alive(pid) || age > 15000)) { fs.rmSync(LOCK, { force: true }); fs.writeFileSync(LOCK, String(process.pid), { flag: 'wx' }); return true; } } catch {}
     return false;
   };
-  const fail = (error, detail) => { try { ingest({ at: new Date().toISOString(), gold: null, tables: [], error, ...(detail ? { detail } : {}) }); } catch {} };
-  const connect = () => {
-    if (!host || !dir) return fail('settings');
-    if (!/^[\w.@-]+$/.test(host) || !/^[A-Za-z]:[\w\\/ .()-]+$/.test(dir)) return fail('settings-bad');
+  const put = (h, s) => { try { hostPut(h, s); ingest(combine()); } catch {} };
+  const fail = (h, error, detail) => put(h, { at: new Date().toISOString(), error, ...(detail ? { detail } : {}) });
+  const connect = c => {
+    const bad = settingsError(); if (bad) { c.retryAt = Date.now() + 30000; return fail(c.h, bad); }
     let buf = '', err = '', got = false;
-    ch = spawn('/usr/bin/ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '-o', 'ServerAliveInterval=10', '-o', 'ServerAliveCountMax=3', host,
-      `cd /d "${dir}" && node\\node.exe --no-warnings scripts\\wpl-snapshot.mjs --watch`], { stdio: ['pipe', 'pipe', 'pipe'] });
-    lastLine = Date.now();
+    const ch = c.ch = spawn('/usr/bin/ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '-o', 'ServerAliveInterval=10', '-o', 'ServerAliveCountMax=3', c.h.host, snapCmd(true)], { stdio: ['pipe', 'pipe', 'pipe'] });
+    c.lastLine = Date.now();
     ch.stdout.setEncoding('utf8');
-    ch.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!l) continue; lastLine = Date.now(); got = true;
-      let s; try { s = JSON.parse(l); } catch { continue; } try { ingest(s); } catch {} } });
+    ch.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!l) continue; c.lastLine = Date.now(); got = true;
+      let s; try { s = JSON.parse(l); } catch { continue; } put(c.h, s); } });
     ch.stderr.on('data', d => { err = (err + d).slice(-2000); });
     // 잘 받다가 끊겼으면(게임 컴퓨터 쪽을 다시 켬 등) 조용히 다시 잇고, 이번 접속에서 한 줄도 못 받았을 때만 오류로 보임
-    ch.on('exit', code => { ch = null; retryAt = Date.now() + (got ? 1000 : 5000); if (code && !got) fail('ssh', err.trim().split('\n').pop()?.slice(0, 160)); });
+    ch.on('exit', code => { c.ch = null; c.retryAt = Date.now() + (got ? 1000 : 5000); if (code && !got) fail(c.h, 'ssh', err.trim().split('\n').pop()?.slice(0, 160)); });
   };
-  const stop = () => { try { ch?.kill(); } catch {} try { if (lead && +fs.readFileSync(LOCK, 'utf8') === process.pid) fs.rmSync(LOCK, { force: true }); } catch {} process.exit(0); };
+  const stop = () => { for (const c of conns) try { c.ch?.kill(); } catch {} try { if (lead && +fs.readFileSync(LOCK, 'utf8') === process.pid) fs.rmSync(LOCK, { force: true }); } catch {} process.exit(0); };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
   const emit = () => {
     let st; try { st = fs.statSync(SNAP); } catch { return; }
@@ -332,8 +378,11 @@ function stream() {
     if (!lead) lead = takeLock();
     if (lead) {
       try { fs.utimesSync(LOCK, new Date(), new Date()); } catch {}
-      if (ch && Date.now() - lastLine > 45000) { try { ch.kill(); } catch {} }   // 15초마다 오던 줄이 끊겼다 — 다시 접속
-      if (!ch && Date.now() >= retryAt) connect();
+      for (const c of conns) {
+        if (c.ch && Date.now() - c.lastLine > 45000) { try { c.ch.kill(); } catch {} }   // 15초마다 오던 줄이 끊겼다 — 다시 접속
+        if (!c.ch && Date.now() >= c.retryAt) connect(c);
+      }
+      if (!conns.length) { const bad = settingsError(); if (bad && !said) { try { ingest({ at: new Date().toISOString(), gold: null, tables: [], error: bad }); } catch {} } }
     }
     emit();
   };
