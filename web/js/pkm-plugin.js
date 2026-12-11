@@ -168,7 +168,8 @@
   }
   /* 목록 항목의 숫자 칸(stats) — [{ label, value, sub, bar, to }] 12개까지. 줄글 대신 한눈에 보는 칸(예: 결과·운·운 빼면·스틸).
      label 14자·value 16자·sub 30자. bar는 -1~1(0 기준 좌우 막대, 양수 오른쪽·음수 왼쪽) — 칸끼리 크기를 견주는 그림이라 뜻은 value 글로도 적는다.
-     to: 같은 목록의 다른 항목 id(200자) — 있으면 칸이 버튼이 되어 누르면 그 항목으로 스크롤(예: 맨 위 요약 칸 → 그 테이블) */
+     to: 같은 목록의 다른 항목 id(200자) — 있으면 칸이 버튼이 되어 누르면 그 항목으로 스크롤(예: 맨 위 요약 칸 → 그 테이블).
+     feed: to 가 같은 플러그인의 다른 목록 항목이면 그 목록 이름(60자). fold: true 면 그 항목의 펼치는 줄(fold)을 열고 거기로 */
   function normStats(a){
     if (!Array.isArray(a)) return null;
     const out = a.slice(0, 12).map(x => {
@@ -176,7 +177,8 @@
       const label = String(x.label ?? '').trim().slice(0, 14), value = String(x.value ?? '').trim().slice(0, 16);
       if (!label || !value) return null;
       const b = x.bar == null || x.bar === '' ? NaN : Number(x.bar), to = String(x.to ?? '').trim().slice(0, 200);
-      return { label, value, ...(String(x.sub ?? '').trim() ? { sub: String(x.sub).trim().slice(0, 30) } : {}), ...(Number.isFinite(b) ? { bar: Math.max(-1, Math.min(1, b)) } : {}), ...(to ? { to } : {}) };
+      const feed = to ? String(x.feed ?? '').trim().slice(0, 60) : '';
+      return { label, value, ...(String(x.sub ?? '').trim() ? { sub: String(x.sub).trim().slice(0, 30) } : {}), ...(Number.isFinite(b) ? { bar: Math.max(-1, Math.min(1, b)) } : {}), ...(to ? { to } : {}), ...(feed ? { feed } : {}), ...(to && x.fold === true ? { fold: true } : {}) };
     }).filter(Boolean);
     return out.length ? out : null;
   }

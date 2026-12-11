@@ -4996,15 +4996,17 @@ function plStats(it, key){
   const a = it.stats; if (!a || !a.length) return '';
   const bar = x => x.bar != null ? `<span class="pl-stat-bar" aria-hidden="true"><i class="${x.bar >= 0 ? 'up' : 'down'}" style="width:${Math.round(Math.abs(x.bar) * 50)}%"></i></span>` : '';
   if (key && a.some(x => x.to)) return `<ul class="pl-stats pl-stats-go">${a.map(x => x.to
-    ? `<li><button type="button" class="pl-stat" data-pl="jump" data-to="${plItemDom(key, x.to)}" aria-label="${esc(`${x.label} ${x.value}${x.sub ? ` · ${x.sub}` : ''} — 여기로 이동`)}"><span class="pl-stat-l">${esc(x.label)}</span><span class="pl-stat-v">${esc(x.value)}</span>${x.sub ? `<span class="pl-stat-s">${esc(x.sub)}</span>` : ''}<span class="pl-stat-go" aria-hidden="true">↓</span>${bar(x)}</button></li>`
+    ? `<li><button type="button" class="pl-stat" data-pl="jump" data-to="${plItemDom(x.feed ? `${key.slice(0, key.indexOf(':'))}:${x.feed}` : key, x.to)}"${x.fold ? ' data-fold="1"' : ''} aria-label="${esc(`${x.label} ${x.value}${x.sub ? ` · ${x.sub}` : ''} — ${x.fold ? '펼쳐서 ' : ''}여기로 이동`)}"><span class="pl-stat-l">${esc(x.label)}</span><span class="pl-stat-v">${esc(x.value)}</span>${x.sub ? `<span class="pl-stat-s">${esc(x.sub)}</span>` : ''}<span class="pl-stat-go" aria-hidden="true">↓</span>${bar(x)}</button></li>`
     : `<li><div class="pl-stat"><span class="pl-stat-l">${esc(x.label)}</span><span class="pl-stat-v">${esc(x.value)}</span>${x.sub ? `<span class="pl-stat-s">${esc(x.sub)}</span>` : ''}${bar(x)}</div></li>`).join('')}</ul>`;
   return `<dl class="pl-stats">${a.map(x => `<div class="pl-stat"><dt>${esc(x.label)}</dt><dd><span class="pl-stat-v">${esc(x.value)}</span>${x.sub ? `<span class="pl-stat-s">${esc(x.sub)}</span>` : ''}</dd>${bar(x)}</div>`).join('')}</dl>`;
 }
-function plJump(domId){
+function plJump(domId, fold){
   const el = document.getElementById(domId);
   if (!el){ toast('그 항목이 목록에서 빠졌어요'); return; }
   for (let d = el.closest('details:not([open])'); d; d = d.parentElement && d.parentElement.closest('details:not([open])')) d.open = true;   // '더 보기'에 접혀 있으면 펼침
-  el.scrollIntoView({ block:'start', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  const lines = fold && el.querySelector('details.pl-lines');   // fold: 그 항목의 펼치는 줄(예: 최근 올인)을 열고 거기로
+  if (lines) lines.open = true;
+  (lines || el).scrollIntoView({ block:lines ? 'center' : 'start', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   el.focus({ preventScroll:true });
   el.classList.remove('pl-flash'); void el.offsetWidth; el.classList.add('pl-flash');
 }
@@ -6244,7 +6246,7 @@ document.addEventListener('click', async e => {
     case 'confirm': plAct(id, { type:'confirm', run, step }, b.dataset.msg || '끝난 것으로 옮겼어요'); break;
     case 'hand': b.disabled = true; plAct(id, { type:'answer', run, step, value:b.dataset.value }, b.dataset.value === 'done' ? 'AI가 이어서 해요' : 'AI에게 못 했다고 알렸어요'); break;   // 브라우저에서 넘겨받은 일
     case 'give-skip': b.disabled = true; plAct(id, { type:'answer', run, step, skip:true }, '건너뛰고 이어서 해요'); break;
-    case 'jump': plJump(b.dataset.to); break;   // 숫자 칸의 to — 같은 목록의 그 항목으로
+    case 'jump': plJump(b.dataset.to, b.dataset.fold === '1'); break;   // 숫자 칸의 to — 그 항목으로(feed 면 다른 목록, fold 면 펼치는 줄까지)
     case 'person': {   // 사람 줄 — 한 번에 한 명만 펼침. 다시 그리지 않고 그 자리에서 바꿈(펼친 사람은 PLPEOPLE에 이름으로 기억)
       const wrap = b.closest('.pl-pwrap'), pk = b.dataset.pk, on = b.getAttribute('aria-expanded') !== 'true';
       PLPEOPLE[pk] = on ? b.dataset.name : null;
