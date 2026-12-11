@@ -1149,6 +1149,10 @@ body.has-chat-fab main{padding-bottom:120px}
 .pl-wait,.badge.pl-wait{background:var(--s-wait-bg);color:var(--s-wait)}
 .badge.pl-review{background:var(--s-review-bg);color:var(--s-review)}
 .badge.pl-done{background:var(--s-done-bg);color:var(--s-done)}
+.pl-fresh{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-4px 0 8px;font-size:.8125rem;color:var(--text-3);font-variant-numeric:tabular-nums}
+.pl-live-dot{width:7px;height:7px;border-radius:50%;background:currentColor;animation:pl-live 1.6s ease-in-out infinite}
+@keyframes pl-live{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.pl-live-dot{animation:none}}
 .badge.pl-bad{background:var(--danger-bg);color:var(--danger)}
 .pl-chart{padding:0 20px 16px}
 .pl-chart:focus-visible{outline:2px solid var(--primary);outline-offset:-2px;border-radius:var(--r-sm)}
@@ -4586,6 +4590,16 @@ const PL = { p:null, st:null, list:null, machine:{}, scripts:{}, bundled:null, a
 const plOK = () => !!STORE && STORE.kind === 'server';
 const papi = (sub, body, method) => STORE.json(`/api/profile/${encodeURIComponent(S.profile)}${sub}`,
   body !== undefined || method ? { method:method || 'POST', headers:{ 'content-type':'application/json' }, body:body !== undefined ? JSON.stringify(body) : undefined } : undefined);
+// 보는 동안 가져오는 목록(live·stream) 제목 아래 한 줄 — 실시간인지와 마지막으로 가져온 시각('n초 전'은 1초마다 고침)
+const plAgo = iso => { const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000)); return s < 60 ? `${s}초 전` : s < 3600 ? `${Math.floor(s / 60)}분 전` : plTime(iso); };
+function plFresh(f, fs_){
+  if (!f.live || !fs_.at) return '';
+  const at = fs_.at, old = Date.now() - Date.parse(at) > 30000;
+  const badge = f.streaming && !old ? '<span class="badge pl-done"><span class="pl-live-dot" aria-hidden="true"></span>실시간</span>'
+    : f.streaming ? '<span class="badge pl-review">새 값 기다리는 중</span>' : `<span class="badge pl-wait">${f.live}초마다</span>`;
+  return `<p class="pl-fresh">${badge}<span><time datetime="${esc(at)}">${new Date(at).toTimeString().slice(0, 8)}</time>에 가져옴 · <span data-pl-ago="${esc(at)}">${plAgo(at)}</span></span></p>`;
+}
+setInterval(() => { if (!document.hidden) document.querySelectorAll('[data-pl-ago]').forEach(e => { e.textContent = plAgo(e.dataset.plAgo); }); }, 1000);
 const plTime = iso => { if (!iso) return ''; const d = new Date(iso), hhmm = d.toTimeString().slice(0, 5); return ymd(d) === TODAY ? hhmm : `${d.getMonth() + 1}월 ${d.getDate()}일 ${hhmm}`; };
 const plMin = iso => Math.max(1, Math.round((Date.now() - Date.parse(iso)) / 60000));
 const plName = id => { const x = (PL.list || []).find(x => x.id === id); return x && x.manifest ? x.manifest.name : id; };
@@ -5456,7 +5470,7 @@ function vPlugins(id){
       const hide = f.dismiss === 'yes' ? { id, feed:f.name } : null;
       const list = vis.length ? f.group ? plGrouped(id, f, vis.map(it => ({ it, html:plItemRow(it, hide, `${id}:${f.name}`) })), []) : plList(vis.map(it => plItemRow(it, hide, `${id}:${f.name}`))) : fs_.at || fs_.ok ? `<p class="faint">${esc(f.empty || '비어 있어요')}${hid ? ` · 닫은 ${hid}개는 새 소식이 오면 다시 보여요` : ''}</p>` : '';
       const note = fs_.note && vis.length ? `<p class="faint" style="margin:-4px 0 12px">${esc(fs_.note)}</p>` : '';   // 스크립트가 낸 한 줄(예: 언제 기준인지)
-      return section(`${esc(f.name)}${vis.length ? ` <span class="count">${vis.length}</span>` : ''}`, `${note}${err}${err && vis.length ? `<p class="faint" style="margin:8px 0">${plTime((fs_.items_at || fs_.at))}에 가져온 목록이에요</p>` : ''}${list}`);
+      return section(`${esc(f.name)}${vis.length ? ` <span class="count">${vis.length}</span>` : ''}`, `${plFresh(f, fs_)}${note}${err}${err && vis.length ? `<p class="faint" style="margin:8px 0">${plTime((fs_.items_at || fs_.at))}에 가져온 목록이에요</p>` : ''}${list}`);
     }
     if ((f.starts || []).length > 1 || f.start_mode !== 'auto') return plMultiFeed(id, x, f);   // 늘 남는 목록(프로젝트·에이전트) — 들어온 티켓을 하나씩 처리하는 자동 시작 목록만 '시작 전' 꼴
     const runs = (x.state.runs || []).filter(r => r.feed === f.name), active = new Set(runs.filter(r => !['done', 'canceled'].includes(r.status)).map(r => r.item.id));
