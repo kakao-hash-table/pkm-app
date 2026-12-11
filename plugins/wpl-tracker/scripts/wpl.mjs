@@ -1,16 +1,17 @@
 #!/usr/bin/env node
 // WPL 트래커 — 게임 컴퓨터(VM)의 aof/scripts/wpl-snapshot.mjs 를 ssh 로 불러 보유 코인과 테이블별 손익을 목록으로 낸다.
-//   node scripts/wpl.mjs asset|tables --host=<ssh 이름> --dir=<aof 폴더>
+//   node scripts/wpl.mjs asset|tables|opps --host=<ssh 이름> --dir=<aof 폴더> [--stream]
+//   --stream: pkm 흘려보내기(stream: yes) — 끝나지 않고 바뀔 때마다 목록 한 줄. 셋 중 하나만 게임 컴퓨터에 연결을 열어 둔다(.cache/stream.lock)
 // 기록: <프로필>/_플러그인/.data/wpl-tracker/history.json (보유 코인 시각별, 4일치 — 그래프용) · 받은 한 장은 .cache/snap.json 에 10초 둔다(같은 때 가져오는 목록 셋이 함께 쓴다)
 //       opponents.json — 날짜별 상대별 손익 (판마다 내 손익을 맞붙은 상대에게 나눠 붙인 것, 7일치)
 //       sessions.json — 테이블별로 끝난 판 결과를 쌓아 세션 손익을 센다. 게임의 winloss(칩 − 누적 바이인)는 AoF 에서 자동 충전이 바이인으로 쌓여 손익이 아니다.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const args = Object.fromEntries(process.argv.slice(3).map(a => { const m = /^--([\w-]+)=(.*)$/s.exec(a); return m ? [m[1], m[2]] : [a, true]; }));
-const mode = process.argv[2];
+const mode = process.argv[2], STREAM = !!args['--stream'];
 const here = path.dirname(fileURLToPath(import.meta.url));
 const profile = args.profile ? path.resolve(args.profile) : path.resolve(here, '..', '..', '..');   // <프로필>/_플러그인/wpl-tracker/scripts
 const DATA = path.join(profile, '_플러그인', '.data', 'wpl-tracker'), CACHE = path.join(DATA, '.cache'), HIST = path.join(DATA, 'history.json'), SNAP = path.join(CACHE, 'snap.json'), SESS = path.join(DATA, 'sessions.json'), OPP = path.join(DATA, 'opponents.json');
@@ -43,6 +44,10 @@ function snapshot() {
   } catch (e) { return { error: e.code === 'ETIMEDOUT' ? 'timeout' : 'ssh', detail: String(e.stderr || e.message).trim().split('\n').pop().slice(0, 160) }; }
   const line = text.trim().split('\n').pop();
   let s; try { s = JSON.parse(line); } catch { return { error: 'parse', detail: line.slice(0, 160) }; }
+  return ingest(s);
+}
+// 게임 컴퓨터에서 받은 한 장 → 캐시·보유 코인 기록·판 결과 쌓기
+function ingest(s) {
   fs.mkdirSync(CACHE, { recursive: true }); fs.writeFileSync(SNAP, JSON.stringify(s));
   if (s.gold > 0) {
     let h = []; try { h = JSON.parse(fs.readFileSync(HIST, 'utf8')); } catch {}
@@ -164,10 +169,11 @@ const WHY = {
 };
 const problem = s => { const [title, hint] = WHY[s.error] || ['값을 읽지 못했어요', String(s.error)]; return { id: 'error', title, meta: [hint, ...(s.detail ? [s.detail] : [])], tags: ['확인 필요'] }; };
 
-const s = snapshot();
+// 목록 한 벌 — 한 번 가져올 때도, 흘려보내기(--stream)에서 새 값이 올 때마다도 같은 것을 낸다
+function render(mode, s) {
 if (mode === 'asset') {
-  if (s.error) print({ items: [problem(s)] });
-  if (s.gold == null) print({ items: [{ id: 'asset', title: '보유 코인을 아직 못 읽었어요', meta: ['로비나 테이블에서 잔고가 한 번 갱신되면 보여요', `${hm(s.at)} 기준`] }] });
+  if (s.error) return ({ items: [problem(s)] });
+  if (s.gold == null) return ({ items: [{ id: 'asset', title: '보유 코인을 아직 못 읽었어요', meta: ['로비나 테이블에서 잔고가 한 번 갱신되면 보여요', `${hm(s.at)} 기준`] }] });
   let h = []; try { h = JSON.parse(fs.readFileSync(HIST, 'utf8')); } catch {}
   const today = h.filter(p => p.total != null && dayOf(p.t) === dayOf(s.at)), start = today[0], total = totalOf(s), chips = chipsOf(s);
   const ses = s.tables.map(t => session(t.name)).filter(Boolean), sum = ses.reduce((a, r) => a + r.net, 0);
@@ -188,7 +194,7 @@ if (mode === 'asset') {
     meta: [`테이블 ${s.tables.length}개 · 손익 합 ${won(sum, true)}`, `${hms(s.at)} 기준 · 실력 = 운·레이크 뺀 몫${op[day]?.sfrom ? ` · 스틸은 ${clock(op[day].sfrom)}부터` : ''}`],
   };
   if (today.length >= 2) item.chart = { label: '오늘 보유 코인', unit: '억', zero: false, points: thin(today).map(p => ({ t: p.t, v: +(p.total / 1e8).toFixed(4) })) };
-  print({ items: [item] });
+  return ({ items: [item] });
 }
 // 최근 올인 판 한 줄: 올인한 순서대로 '자리 닉 패 올인 → 자리 닉 패 콜', 나는 '나'. 패는 끝난 판에 공개된 것만 (안 보였으면 '패 안 보임')
 const SUIT = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -208,7 +214,7 @@ const allinFold = t => {   // 테이블 항목 아래 펼치는 줄 — 최근 5
 };
 if (mode === 'tables') {
   let OPD = {}; try { const op = JSON.parse(fs.readFileSync(OPP, 'utf8')), day = Object.keys(op).sort().pop(); OPD = day ? op[day].opp : {}; } catch {}   // 오늘 상대별 전적(프로필 상세)
-  if (s.error) print({ items: [problem(s)] });
+  if (s.error) return ({ items: [problem(s)] });
   const rank = t => t.headsUp ? 0 : t.players <= 1 ? 2 : 1;
   const num = t => +((/\[(\d+)\]/.exec(t.name) || [])[1] || 999);
   const order = [...s.tables].sort((a, b) => rank(a) - rank(b) || num(a) - num(b));
@@ -244,10 +250,10 @@ if (mode === 'tables') {
     if (r && r.series.length >= 2) item.chart = { label: `${r.hands}판 누적`, unit: 'bb', signed: true, points: thin(r.series) };
     return item;
   });
-  print({ items: order.length >= 2 ? [summary(), ...items] : items, note: `${hms(s.at)} 기준 · 화면을 열어 두면 15초마다, 닫아 두면 가져오는 주기마다 가져와요` });   // 1:1 테이블은 맨 위·태그로만 (휴대폰 알림은 2026-12-10 사용자 요청으로 뺌)
+  return ({ items: order.length >= 2 ? [summary(), ...items] : items, note: `${hms(s.at)} 기준 · ${STREAM ? '화면을 보는 동안 바뀌는 대로 보여요' : '화면을 열어 두면 바뀌는 대로, 닫아 두면 가져오는 주기마다 가져와요'}` });   // 1:1 테이블은 맨 위·태그로만 (휴대폰 알림은 2026-12-10 사용자 요청으로 뺌)
 }
 if (mode === 'opps') {
-  if (s.error) print({ items: [problem(s)] });
+  if (s.error) return ({ items: [problem(s)] });
   let op = {}; try { op = JSON.parse(fs.readFileSync(OPP, 'utf8')); } catch {}
   const day = Object.keys(op).sort().pop(), D = day ? op[day].opp : {};
   const where = {}; for (const t of s.tables || []) for (const o of t.opps || t.opponents.map(name => ({ name }))) (where[o.name] ||= { tables: [], o }).tables.push(t.name.replace(/^AoF\s+\S+\s*/, ''));
@@ -262,6 +268,60 @@ if (mode === 'opps') {
         now ? `지금 같은 테이블: ${now.tables.join(', ')}` : '지금 같은 테이블에 없음'] };
   });
   const tot = Object.values(D).reduce((a, o) => a + o.net, 0);
-  print({ items, note: day ? `오늘 ${clock(op[day].from)}부터 · 합 ${won(tot, true)} · 판마다 내 손익을 맞붙은 상대에게 나눠 붙였어요${op[day].lfrom ? ` · 운은 ${clock(op[day].lfrom)}부터 1:1 올인 쇼다운만 셈` : ''}` : '아직 쌓인 판이 없어요' });
+  return ({ items, note: day ? `오늘 ${clock(op[day].from)}부터 · 합 ${won(tot, true)} · 판마다 내 손익을 맞붙은 상대에게 나눠 붙였어요${op[day].lfrom ? ` · 운은 ${clock(op[day].lfrom)}부터 1:1 올인 쇼다운만 셈` : ''}` : '아직 쌓인 판이 없어요' });
 }
-print({ items: [], note: `알 수 없는 모드: ${mode}` });
+return ({ items: [], note: `알 수 없는 모드: ${mode}` });
+}
+
+if (!STREAM) print(render(mode, snapshot()));
+else stream();
+
+/* 흘려보내기(pkm stream: yes) — 화면을 보는 동안 pkm 이 목록마다 이 스크립트를 --stream 으로 한 번 띄워 둔다.
+   목록 셋 가운데 하나만(잠금 파일을 잡은 것) 게임 컴퓨터에 ssh 로 wpl-snapshot.mjs --watch 를 띄워 두고 받은 값을 캐시에 쓰고,
+   모두 캐시가 바뀌면 자기 목록을 한 줄로 낸다 — 게임 컴퓨터에서 읽는 프로그램은 하나, 몇 초마다 새로 접속하지 않는다 */
+function stream() {
+  const LOCK = path.join(CACHE, 'stream.lock'), host = String(args.host || ''), dir = String(args.dir || '');
+  fs.mkdirSync(CACHE, { recursive: true });
+  let ch = null, lead = false, lastLine = 0, retryAt = 0, said = '', seenSnap = 0;
+  const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+  const takeLock = () => {
+    try { fs.writeFileSync(LOCK, String(process.pid), { flag: 'wx' }); return true; } catch {}
+    try { const pid = +fs.readFileSync(LOCK, 'utf8'), age = Date.now() - fs.statSync(LOCK).mtimeMs;
+      if (pid !== process.pid && (!alive(pid) || age > 15000)) { fs.rmSync(LOCK, { force: true }); fs.writeFileSync(LOCK, String(process.pid), { flag: 'wx' }); return true; } } catch {}
+    return false;
+  };
+  const fail = (error, detail) => { try { ingest({ at: new Date().toISOString(), gold: null, tables: [], error, ...(detail ? { detail } : {}) }); } catch {} };
+  const connect = () => {
+    if (!host || !dir) return fail('settings');
+    if (!/^[\w.@-]+$/.test(host) || !/^[A-Za-z]:[\w\\/ .()-]+$/.test(dir)) return fail('settings-bad');
+    let buf = '', err = '';
+    ch = spawn('/usr/bin/ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '-o', 'ServerAliveInterval=10', '-o', 'ServerAliveCountMax=3', host,
+      `cd /d "${dir}" && node\\node.exe --no-warnings scripts\\wpl-snapshot.mjs --watch`], { stdio: ['pipe', 'pipe', 'pipe'] });
+    lastLine = Date.now();
+    ch.stdout.setEncoding('utf8');
+    ch.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!l) continue; lastLine = Date.now();
+      let s; try { s = JSON.parse(l); } catch { continue; } try { ingest(s); } catch {} } });
+    ch.stderr.on('data', d => { err = (err + d).slice(-2000); });
+    ch.on('exit', code => { ch = null; retryAt = Date.now() + 5000; if (code) fail('ssh', err.trim().split('\n').pop()?.slice(0, 160)); });
+  };
+  const stop = () => { try { ch?.kill(); } catch {} try { if (lead && +fs.readFileSync(LOCK, 'utf8') === process.pid) fs.rmSync(LOCK, { force: true }); } catch {} process.exit(0); };
+  process.on('SIGTERM', stop); process.on('SIGINT', stop);
+  const emit = () => {
+    let st; try { st = fs.statSync(SNAP); } catch { return; }
+    if (st.mtimeMs === seenSnap) return;
+    seenSnap = st.mtimeMs;
+    let s; try { s = JSON.parse(fs.readFileSync(SNAP, 'utf8')); } catch { seenSnap = 0; return; }
+    const line = JSON.stringify(render(mode, s));
+    if (line !== said) { said = line; try { fs.writeSync(1, line + '\n'); } catch { stop(); } }
+  };
+  const beat = () => {
+    if (!lead) lead = takeLock();
+    if (lead) {
+      try { fs.utimesSync(LOCK, new Date(), new Date()); } catch {}
+      if (ch && Date.now() - lastLine > 45000) { try { ch.kill(); } catch {} }   // 15초마다 오던 줄이 끊겼다 — 다시 접속
+      if (!ch && Date.now() >= retryAt) connect();
+    }
+    emit();
+  };
+  beat(); setInterval(beat, 500);
+}

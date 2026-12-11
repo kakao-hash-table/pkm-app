@@ -56,7 +56,7 @@ const profConf = (c, p) => (c.profiles[p] ||= { on: false, plugins: {} });
 const plugConf = (c, p, id) => (profConf(c, p).plugins[id] ||= { settings: {}, auto: false, auto_since: null });
 const everyOf = (pc, feed) => (pc.every && pc.every[feed.name]) || feed.every;   // 이 컴퓨터에서 바꾼 주기가 먼저
 // live: 그 플러그인 화면을 누군가 보고 있는 동안(마지막으로 읽은 지 LIVE_SEEN_MS 안)에만 every 대신 live초마다 가져온다. 화면을 닫으면 every로 돌아간다
-const LIVE_SEEN_MS = 45000;
+const LIVE_SEEN_MS = Number(process.env.PKM_LIVE_SEEN_MS || 45000);
 const liveOf = d => { const n = d.live == null ? 0 : Number(String(d.live).replace(/초$/, '')); return Number.isInteger(n) && n >= 10 && n <= 300 ? n : 0; };
 const gateKey = (workflow, step) => `${workflow}|${step}`;
 export const EVERY_MIN = 1, EVERY_MAX = 1440;
@@ -220,7 +220,7 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
     const docs = async dir => Object.values(Object.fromEntries((await fs.promises.readdir(path.join(x.path, dir)).catch(() => [])).filter(f => f.endsWith('.md')).map(f => [f, fs.readFileSync(path.join(x.path, dir, f), 'utf8')])));
     const workflows = Object.values(wf).flatMap(t => P.parseWorkflows(t));
     const feeds = Object.values(files).flatMap(t => P.parseFeeds(t)).map(d => { const starts = P.startsOf(d.start);
-      return { ...d, every: Number(String(d.every || 60).replace(/분$/, '')) || 60, live: liveOf(d), days: d.days || 'daily', start: starts[0] || null, starts, start_mode: starts.length ? d.start_mode || 'button' : null }; });
+      return { ...d, every: Number(String(d.every || 60).replace(/분$/, '')) || 60, live: liveOf(d), stream: d.stream === 'yes' && !!liveOf(d), days: d.days || 'daily', start: starts[0] || null, starts, start_mode: starts.length ? d.start_mode || 'button' : null }; });
     // 검색·편집기·퀵링크는 검사기가 정리한 꼴 그대로 쓴다(설치할 때 이미 검사했다)
     const v = P.validate([{ path: 'plugin.md', size: 0, text: fs.readFileSync(path.join(x.path, 'plugin.md'), 'utf8') },
       ...(await docs('searches')).map((t, i) => ({ path: `searches/${i}.md`, size: t.length, text: t })), ...(await docs('editors')).map((t, i) => ({ path: `editors/${i}.md`, size: t.length, text: t })),
@@ -330,20 +330,34 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
     return clip(tail || j.error || j.message || '실패했어요', 500);
   };
 
+  function feedArgs(x, conf, feed){
+    const missing = [], settings = settingsFor(x, conf), args = tokens(feed.run).map(a => fill(a, { item: { id: '', title: '', vars: {} }, steps: [] }, settings, missing));
+    if (missing.length) throw fail(400, `설정이 비어 있어요: ${missing.join(' ')}`);
+    return args;
+  }
   async function refreshFeed(p, x, conf, feed, st, conn){
     const f = st.feeds[feed.name] ||= { items: [], first: {} };
     f.running = true; f.started = now(); writeState(p, x.id, st);
-    let fresh = [];
+    let out = null, err = null;
     try {
-      const missing = [], settings = settingsFor(x, conf), args = tokens(feed.run).map(a => fill(a, { item: { id: '', title: '', vars: {} }, steps: [] }, settings, missing));
-      if (missing.length) throw fail(400, `설정이 비어 있어요: ${missing.join(' ')}`);
+      const args = feedArgs(x, conf, feed);
       let job = await scriptJob(conn, x, args[0], args.slice(1));
-      for (let i = 0; i < 60 && !['done', 'error', 'canceled'].includes(job.status); i++){
-        await new Promise(r => setTimeout(r, 2000));
+      // 처음엔 자주 묻는다 — 몇 초 걸리는 목록이 다음 2초를 기다리지 않게
+      for (let i = 0, t0 = Date.now(); Date.now() - t0 < 120000 && !['done', 'error', 'canceled'].includes(job.status); i++){
+        await new Promise(r => setTimeout(r, i < 10 ? 300 : 2000));
         job = (await ai(conn, `/v1/jobs/${job.id}`)).job;
       }
       if (job.status !== 'done') throw fail(502, job.status === 'error' ? jobError(job) : '가져오기가 2분 안에 끝나지 않았어요');
-      const out = parseOut(job.result.stdout);
+      out = parseOut(job.result.stdout);
+    } catch (e) { err = e; }
+    await applyFeed(p, x, conf, feed, st, conn, out, err);
+  }
+  // 스크립트 결과(한 번 돌린 것이든 흘려보내기의 한 줄이든)를 목록에 반영한다 — 알림·자동 시작·빠진 항목 처리까지
+  async function applyFeed(p, x, conf, feed, st, conn, out, err){
+    const f = st.feeds[feed.name] ||= { items: [], first: {} };
+    let fresh = [];
+    try {
+      if (err) throw err;
       if (!out || !Array.isArray(out.items)) throw fail(502, '스크립트 결과에 items 목록이 없어요');
       tell(p, x, out);
       const items = out.items.map(normItem).filter(Boolean).slice(0, feed.group ? 600 : 200);   // 묶어 접는 목록(group)은 더 많이 받는다
@@ -996,6 +1010,7 @@ ${squeeze(result, 12000)}`;
           for (const feed of x.feeds){
             const f = st.feeds[feed.name];
             const watched = feed.live && Date.now() - (viewed.get(key) || 0) < LIVE_SEEN_MS;
+            if (watched && feed.stream && streaming(p, x.id, feed.name)) continue;   // 흘려보내기가 받고 있다
             const interval = watched ? feed.live * 1000 : feed.controls === 'project' ? Math.min(everyOf(pc, feed) * 60000, 30000) : everyOf(pc, feed) * 60000;
             const force = again === 'all' || (again && f && !f.ok);
             if (!force && (!inWindow(feed) || (f && f.at && Date.now() - Date.parse(f.at) < interval))) continue;
@@ -1015,8 +1030,71 @@ ${squeeze(result, 12000)}`;
       }
     }
   }
-  let timer = null;
-  function start(){ if (!timer){ timer = setInterval(() => track(tick()).catch(e => console.error(`플러그인 실행기: ${e.message}`)), TICK); timer.unref(); } }
+  /* ---------- 흘려보내기 목록(stream: yes) ----------
+     화면을 보는 동안 스크립트를 --stream 으로 한 번 띄워 두고(pkm-ai-server 의 stream 작업), 스크립트가 바뀔 때마다 내는 JSON 한 줄을
+     STREAM_POLL 마다 받아 바로 목록에 반영한다 — 몇 초마다 스크립트를 새로 띄우지 않는다. 화면을 닫으면(LIVE_SEEN_MS) 끝내고 every 로 돌아간다.
+     AI 서버가 stream 을 모르는 옛 버전이면 live 주기로 가져온다 */
+  const streams = new Map();   // '프로필|플러그인|목록' → { p, id, feed, job, seen, dead, unsupported }
+  const STREAM_POLL = Number(process.env.PKM_STREAM_POLL || 1000), STREAM_RETRY_MS = 10000;
+  const streamKey = (p, id, name) => `${p}|${id}|${name}`;
+  const streaming = (p, id, name) => { const s = streams.get(streamKey(p, id, name)); return !!s && !s.dead && !s.unsupported; };
+  let streamBusy = false;
+  async function streamTick(){
+    if (streamBusy) return;
+    streamBusy = true;
+    try {
+      const conf = readConf(), want = new Map();
+      for (const [key, t] of viewed){
+        if (Date.now() - t >= LIVE_SEEN_MS || !conf.ai) continue;
+        const i = key.lastIndexOf('|'), p = key.slice(0, i), id = key.slice(i + 1);
+        if (!mine(p)) continue;
+        let x; try { x = await pluginOf(p, id); } catch { continue; }
+        for (const feed of x.feeds.filter(f => f.stream)) want.set(streamKey(p, id, feed.name), { p, x, feed });
+      }
+      for (const [k, s] of streams) if (!want.has(k)){   // 아무도 안 보면 끝낸다
+        streams.delete(k);
+        if (s.job && !s.dead) ai(conf.ai, `/v1/jobs/${s.job}`, { method: 'DELETE' }).catch(() => {});
+      }
+      for (const [k, { p, x, feed }] of want){
+        let s = streams.get(k);
+        if (s && s.unsupported) continue;
+        if (s && s.dead && Date.now() - s.dead < STREAM_RETRY_MS) continue;
+        const lock = `${p}|${x.id}`;
+        try {
+          if (!s || s.dead){
+            const pc = plugConf(conf, p, x.id), args = feedArgs(x, pc, feed);
+            const body = { plugin: { id: x.id, root: x.path }, args: [...args.slice(1), '--stream'], tag: `plugin:${x.id}:stream`, plugin_script: args[0], stream: true };
+            const job = (await ai(conf.ai, '/v1/jobs', { method: 'POST', body: JSON.stringify(body) })).job;
+            s = { p, id: x.id, feed: feed.name, job: job.id, seen: '', dead: 0, unsupported: !job.stream };
+            streams.set(k, s);
+            if (s.unsupported){ ai(conf.ai, `/v1/jobs/${job.id}`, { method: 'DELETE' }).catch(() => {}); continue; }
+          }
+          const j = (await ai(conf.ai, `/v1/jobs/${s.job}`)).job;
+          const ended = ['done', 'error', 'canceled'].includes(j.status);
+          const fresh = j.last && j.last.out && `${j.last.n}|${j.last.at}` !== s.seen;
+          if (!fresh && !ended) continue;
+          if (busy.has(lock)) continue;   // 그 플러그인의 다른 차례가 상태를 쓰는 중 — 다음에
+          busy.add(lock);
+          try {
+            const st = readState(p, x.id), pc = plugConf(readConf(), p, x.id);
+            if (fresh){ s.seen = `${j.last.n}|${j.last.at}`; let out = null; try { out = JSON.parse(j.last.out); } catch {} await applyFeed(p, x, pc, feed, st, conf.ai, out, null); }
+            if (ended){
+              s.dead = Date.now();
+              if (j.status !== 'canceled') await applyFeed(p, x, pc, feed, st, conf.ai, null, fail(502, j.status === 'error' ? `실시간 연결이 끊겼어요: ${jobError(j)}` : '실시간 연결이 끝났어요'));
+            }
+          } finally { busy.delete(lock); }
+        } catch (e) {
+          if (s) s.dead = Date.now(); else streams.set(k, { p, id: x.id, feed: feed.name, job: null, seen: '', dead: Date.now() });
+          console.error(`흘려보내기 ${k}: ${e.message}`);
+        }
+      }
+    } finally { streamBusy = false; }
+  }
+  let timer = null, streamTimer = null;
+  function start(){
+    if (!timer){ timer = setInterval(() => track(tick()).catch(e => console.error(`플러그인 실행기: ${e.message}`)), TICK); timer.unref(); }
+    if (!streamTimer){ streamTimer = setInterval(() => streamTick().catch(e => console.error(`흘려보내기: ${e.message}`)), STREAM_POLL); streamTimer.unref(); }
+  }
 
   /* ---------- API에서 부르는 것 ---------- */
   function here(p){
@@ -1242,5 +1320,5 @@ ${squeeze(result, 12000)}`;
     throw fail(404, '없는 주소예요');
   }
 
-  return { tick, start, status, setRunner, setLocal, act, approve, machine, setSecret, here, search, notes, readNotes, browser };
+  return { tick, start, status, setRunner, setLocal, act, approve, machine, setSecret, here, search, notes, readNotes, browser, streamTick };
 }

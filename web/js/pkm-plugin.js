@@ -339,6 +339,7 @@
         if (!(every >= 1 && every <= 1440)) err(`${where}: every는 1~1440분이에요`);
         const live = d.live == null ? null : Number(String(d.live).replace(/초$/, ''));
         if (live != null && !(Number.isInteger(live) && live >= 10 && live <= 300)) err(`${where}: live는 10~300초예요`);
+        if (d.stream != null && (d.stream !== 'yes' || !live)) err(`${where}: stream은 yes만, live와 함께 써요(흘려보내기를 못 쓸 때 live 주기로 가져와요)`);
         if (d.days && !['weekdays', 'daily'].includes(d.days)) err(`${where}: days는 weekdays 또는 daily`);
         if (d.hours && !HOURS_RE.test(d.hours)) err(`${where}: hours는 09:00-18:00 형식이에요`);
         if (d.start_mode && !['auto', 'button'].includes(d.start_mode)) err(`${where}: start_mode는 auto 또는 button`);
@@ -371,7 +372,7 @@
         if (d.group && !['fold', 'open'].includes(d.group)) err(`${where}: group은 fold 또는 open`);
         if (d.group && (d.view === 'cards' || d.controls)) err(`${where}: group은 view: cards·controls와 함께 쓰지 않아요`);
         if (feeds.some(x => x.name === d.name)) err(`${where}: 피드 이름이 겹쳐요`);
-        feeds.push({ name: d.name, file: f.path, description: d.description, run: String(d.run || ''), every: every || 60, ...(live ? { live } : {}), days: d.days || 'daily', hours: d.hours || null,
+        feeds.push({ name: d.name, file: f.path, description: d.description, run: String(d.run || ''), every: every || 60, ...(live ? { live } : {}), ...(d.stream === 'yes' && live ? { stream: true } : {}), days: d.days || 'daily', hours: d.hours || null,
           ...(d.tab ? { tab: String(d.tab).trim().slice(0, 20) } : {}), ...(d.group ? { group: d.group } : {}), start: starts[0] || null, starts, start_mode: starts.length ? d.start_mode || 'button' : null, ...(d.auto_scope === 'all' ? { auto_scope: 'all' } : {}), ...(d.history && d.view === 'inline' ? { history: String(d.history).trim().slice(0, 20) } : {}), empty: d.empty || '', count: d.count || null, notify: ['yes', 'push'].includes(d.notify), ...(d.notify === 'push' ? { push: true } : {}) });
       }
     }

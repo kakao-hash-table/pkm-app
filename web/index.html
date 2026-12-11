@@ -4670,7 +4670,7 @@ async function plLoad(force){
   if (!force && PL.at && Date.now() - PL.at < 10000) return;
   PL.loading = true;
   try {
-    const [got, list] = await Promise.all([plStateGet(), papi('/plugins')]);   // got: 바뀌지 않았으면 null(서버가 304)
+    const [got, list] = await Promise.all([plStateGet(), force === 'live' && PL.list ? { plugins:PL.list, updates:PL.updates } : papi('/plugins')]);   // got: 바뀌지 않았으면 null(서버가 304)
     const before = JSON.stringify(PL.updates || {});
     Object.assign(PL, { st:got ? got.st : PL.st, etag:got ? got.etag : PL.etag, list:list.plugins, updates:list.updates || {}, at:Date.now(), error:null });
     for (const [rid, a] of Object.entries(PL.sent)) if (Date.now() - a > 15 * 60000) delete PL.sent[rid];
@@ -6401,12 +6401,19 @@ document.addEventListener('submit', async e => {
   }
 });
 setInterval(() => { if (plOnPage()) plLoad(); }, PL_POLL_MS);
-// live 목록(보는 동안 몇 초마다 가져오는 목록)이 있는 플러그인 화면을 보고 있으면 5초마다 묻고, 서버에 보고 있다고 알린다(?live=<id>) — 바뀌지 않았으면 서버가 304만 준다
+// live 목록(보는 동안 몇 초마다 가져오는 목록)이 있는 플러그인 화면을 보고 있으면 5초마다 묻고, 서버에 보고 있다고 알린다(?live=<id>) — 바뀌지 않았으면 서버가 304만 준다.
+// 흘려보내기 목록(stream)이 있으면 바뀌는 대로 보이게 1.5초마다(상태만 — 플러그인 목록은 다시 묻지 않는다)
 function plLiveId(){
   const m = /^#\/plugins\/([^/?]+)$/.exec(location.hash || ''); if (!m) return '';
   const id = decodeURIComponent(m[1]); return (PL.st?.plugins?.[id]?.feeds || []).some(f => f.live) ? id : '';
 }
-setInterval(() => { if (!document.hidden && plLiveId()) plLoad(true); }, 5000);
+let plLiveAt = 0;
+setInterval(() => {
+  const id = !document.hidden && plLiveId(); if (!id) return;
+  const fast = (PL.st?.plugins?.[id]?.feeds || []).some(f => f.stream);
+  if (Date.now() - plLiveAt < (fast ? 1500 : 5000)) return;
+  plLiveAt = Date.now(); plLoad(fast ? 'live' : true);
+}, 500);
 
 /* ---------------- 알림 ---------------- */
 // 플러그인 피드에 notify: yes를 적은 목록의 새 항목·내 차례·멈춤·끝남. 사이드바 맨 위(휴대폰은 위 막대) 종 버튼에 안 읽은 수, 누르면 목록
