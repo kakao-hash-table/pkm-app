@@ -177,6 +177,7 @@ function diffFiles(installed, files){
 const recOf = async dir => { try { return JSON.parse(await fs.readFile(path.join(dir, INSTALL), 'utf8')); } catch { return {}; } };
 
 // 설치한 플러그인마다 새 버전이 있는지 — { id: { kind, from, to, files:[…] } | { kind:'git', check:true } }. 같으면 넣지 않는다
+const older = (a, b) => { const x = String(a || '0').split('.').map(Number), y = String(b || '0').split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; };   // a 가 b 보다 옛 버전
 export async function updates(profileDir, appDir = APP_PLUGINS){
   const base = path.join(profileDir, P.DIR), out = {};
   if (!fss.existsSync(base)) return out;
@@ -189,6 +190,8 @@ export async function updates(profileDir, appDir = APP_PLUGINS){
       const files = await readAll(src.local), files_ = diffFiles(rec.files || {}, files);
       if (!files_.length) continue;
       const mf = P.validate(files).manifest;
+      // 이 앱에 든 것이 설치본보다 옛 버전이면 업데이트가 아니다 — 동기화된 다른 컴퓨터가 새 버전을 설치했고 이 컴퓨터의 앱이 아직 못 받은 것(되돌리면 서로 덮어쓰며 충돌 사본이 생긴다, 2026-12-11)
+      if (src.kind === 'bundled' && mf && older(mf.version, rec.version)) continue;
       out[e.name] = { kind: src.kind, from: rec.version || null, to: mf ? mf.version : null, files: files_ };
     } catch {}
   }

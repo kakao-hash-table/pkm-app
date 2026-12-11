@@ -50,3 +50,11 @@ test('예전 기록(앱 플러그인 폴더의 로컬 경로)도 앱 내장으�
   assert.deepEqual(await plugins.updates(PROFILE, APP), {});
   await assert.rejects(plugins.inspectUpdate(PROFILE, 'deploy-loop', APP), /기록이 없거나 그 폴더가 사라졌어요/);
 });
+
+test('다른 컴퓨터가 새 버전을 설치해 동기화됐으면, 이 앱에 든 옛 버전은 업데이트로 보지 않는다(되돌리지 않음)', async () => {
+  const f = path.join(PROFILE, '_플러그인', 'deploy-loop', '.pkm-install.json'), rec = recOf();
+  fs.writeFileSync(f, JSON.stringify({ ...rec, source: { type: 'bundled', id: 'deploy-loop' }, version: '9.0.0', files: { ...rec.files, 'plugin.md': 'x'.repeat(64) } }));
+  assert.equal((await plugins.updates(PROFILE, APP))['deploy-loop'], undefined);
+  fs.writeFileSync(f, JSON.stringify({ ...rec, source: { type: 'bundled', id: 'deploy-loop' }, version: '0.0.1', files: { ...rec.files, 'plugin.md': 'x'.repeat(64) } }));
+  assert.equal((await plugins.updates(PROFILE, APP))['deploy-loop'].kind, 'bundled', '앱 쪽이 새 버전이면 그대로 알린다');
+});
