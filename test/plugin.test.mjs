@@ -331,11 +331,13 @@ test('목록 항목의 사람 줄(people) — 이름이 있는 것만 20명까�
     [{ name: '하늘별', initial: '하', muted: true, detail: { stats: [{ label: '결과', value: '+3bb' }], lines: ['SB 올인 52% (방 47%)'] } }, { name: '달빛', initial: '달' }]);
 });
 
-test('목록 항목의 숫자 칸(stats) — 라벨·값이 있는 것만 6개까지, bar는 -1~1로 자른다', () => {
+test('목록 항목의 숫자 칸(stats) — 라벨·값이 있는 것만 12개까지, bar는 -1~1로 자르고 to(같은 목록 항목)는 다듬어 둔다', () => {
   assert.equal(P.normStats(null), null); assert.equal(P.normStats([{ label: '운' }, { value: '+1' }, 3]), null);
   assert.deepEqual(P.normStats([{ label: '운 빼면', value: '+14.2bb', sub: '100판당 +11', bar: 0.4, x: 1 }, { label: '운', value: '-46bb', bar: -3 }, { label: '기대', value: '-3.7', bar: '' }]),
     [{ label: '운 빼면', value: '+14.2bb', sub: '100판당 +11', bar: 0.4 }, { label: '운', value: '-46bb', bar: -1 }, { label: '기대', value: '-3.7' }]);
-  assert.equal(P.normStats(Array.from({ length: 9 }, (_, i) => ({ label: 'a' + i, value: String(i) }))).length, 6);
+  assert.equal(P.normStats(Array.from({ length: 15 }, (_, i) => ({ label: 'a' + i, value: String(i) }))).length, 12);
+  assert.deepEqual(P.normStats([{ label: '초보 [13]', value: '+250만', to: ' AoF 초보 [13] ' }, { label: '중수 [2]', value: '-1억', to: '' }]),
+    [{ label: '초보 [13]', value: '+250만', to: 'AoF 초보 [13]' }, { label: '중수 [2]', value: '-1억' }]);
 });
 
 test('펼치는 줄 조각(parts) — 글·자리 알약·카드 칩, 꼴이 틀린 카드는 버림', () => {

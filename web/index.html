@@ -1189,6 +1189,13 @@ button.pl-person{cursor:pointer}button.pl-person:focus-visible{outline:2px solid
 .pl-stat-bar{position:absolute;left:9px;right:9px;bottom:4px;height:3px;background:var(--fill-strong);border-radius:2px}.pl-stat-bar::after{content:'';position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--line-strong)}
 .pl-stat-bar i{position:absolute;top:0;bottom:0;border-radius:2px}.pl-stat-bar i.up{left:50%;background:var(--up)}.pl-stat-bar i.down{right:50%;background:var(--down)}
 @media (min-width:720px){.pl-stats{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.pl-stats-go{list-style:none}.pl-stats-go>li{min-width:0;display:flex}.pl-stats-go .pl-stat{flex:1;display:flex;flex-direction:column;text-align:left;border:0;margin:0;font:inherit;color:inherit}
+.pl-stat-l{font-size:.75rem;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:12px}
+button.pl-stat{cursor:pointer}button.pl-stat:hover{background:var(--fill-strong)}button.pl-stat:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.pl-stat-go{position:absolute;top:5px;right:7px;font-size:.75rem;color:var(--text-3)}
+.list>li[id^="pli-"]{scroll-margin-top:72px}.list>li[id^="pli-"]:focus{outline:none}
+.pl-flash>.row{animation:pl-flash 1.6s ease-out}@keyframes pl-flash{0%,35%{background:var(--fill-strong)}100%{background:transparent}}
+@media (prefers-reduced-motion:reduce){.pl-flash>.row{animation:none;background:var(--fill)}}
 .pl-lines{margin:0 16px 8px}.pl-lines>summary{font-size:.875rem}.pl-lines-rows{list-style:none;margin:0;padding:0}.pl-lines-rows>li{padding:6px 0 6px 10px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
 .pl-lines-p{display:flex;align-items:center;gap:4px;flex-wrap:nowrap;white-space:nowrap;overflow-x:auto;scrollbar-width:none;font-size:.8125rem;font-variant-numeric:tabular-nums}.pl-lines-p::-webkit-scrollbar{display:none}.pl-pt{color:var(--text-2)}
 .pkc-pos{padding:0 5px;border-radius:5px;background:var(--fill-strong);font-size:.75rem;font-weight:700;color:var(--text-2);line-height:1.6}.pkc-pos.pkc-me{background:var(--primary-weak);color:var(--on-primary-weak)}
@@ -4969,9 +4976,23 @@ function plLines(it, key){
   return `<details class="more pl-lines" data-tg="${esc(tg)}"${f.open ? ' data-def="1"' : ''}${open ? ' open' : ''}><summary>${esc(f.label)}</summary><ul class="pl-lines-rows">${f.rows.map(r => `<li${plTone(r) ? ` class="${plTone(r)}"` : ''}>${r.parts ? `<span class="pl-lines-p" aria-hidden="true">${r.parts.map(plPart).join('')}</span><span class="sr-only">${esc(r.text)}</span>` : `<span class="pl-lines-t">${esc(r.text)}</span>`}${r.sub ? `<span class="pl-lines-s">${esc(r.sub)}</span>` : ''}</li>`).join('')}</ul></details>`;
 }
 // 항목의 숫자 칸(stats) — 라벨·값·보조 글, bar(-1~1)는 0 기준 좌우 막대(양수 오른쪽 up 색·음수 왼쪽 down 색). 막대는 그림일 뿐이라 숨기고, 뜻은 값 글(부호)로
-function plStats(it){
+// to(같은 목록의 항목 id)가 있는 칸은 버튼 — 누르면 그 항목으로 스크롤(plJump). 칸 오른쪽 위 ↓ 로 누를 수 있음을 보인다
+const plItemDom = (key, iid) => plGroupId(`it:${key}:${iid}`).replace('plg-', 'pli-');
+function plStats(it, key){
   const a = it.stats; if (!a || !a.length) return '';
-  return `<dl class="pl-stats">${a.map(x => `<div class="pl-stat"><dt>${esc(x.label)}</dt><dd><span class="pl-stat-v">${esc(x.value)}</span>${x.sub ? `<span class="pl-stat-s">${esc(x.sub)}</span>` : ''}</dd>${x.bar != null ? `<span class="pl-stat-bar" aria-hidden="true"><i class="${x.bar >= 0 ? 'up' : 'down'}" style="width:${Math.round(Math.abs(x.bar) * 50)}%"></i></span>` : ''}</div>`).join('')}</dl>`;
+  const bar = x => x.bar != null ? `<span class="pl-stat-bar" aria-hidden="true"><i class="${x.bar >= 0 ? 'up' : 'down'}" style="width:${Math.round(Math.abs(x.bar) * 50)}%"></i></span>` : '';
+  if (key && a.some(x => x.to)) return `<ul class="pl-stats pl-stats-go">${a.map(x => x.to
+    ? `<li><button type="button" class="pl-stat" data-pl="jump" data-to="${plItemDom(key, x.to)}" aria-label="${esc(`${x.label} ${x.value}${x.sub ? ` · ${x.sub}` : ''} — 여기로 이동`)}"><span class="pl-stat-l">${esc(x.label)}</span><span class="pl-stat-v">${esc(x.value)}</span>${x.sub ? `<span class="pl-stat-s">${esc(x.sub)}</span>` : ''}<span class="pl-stat-go" aria-hidden="true">↓</span>${bar(x)}</button></li>`
+    : `<li><div class="pl-stat"><span class="pl-stat-l">${esc(x.label)}</span><span class="pl-stat-v">${esc(x.value)}</span>${x.sub ? `<span class="pl-stat-s">${esc(x.sub)}</span>` : ''}${bar(x)}</div></li>`).join('')}</ul>`;
+  return `<dl class="pl-stats">${a.map(x => `<div class="pl-stat"><dt>${esc(x.label)}</dt><dd><span class="pl-stat-v">${esc(x.value)}</span>${x.sub ? `<span class="pl-stat-s">${esc(x.sub)}</span>` : ''}</dd>${bar(x)}</div>`).join('')}</dl>`;
+}
+function plJump(domId){
+  const el = document.getElementById(domId);
+  if (!el){ toast('그 항목이 목록에서 빠졌어요'); return; }
+  for (let d = el.closest('details:not([open])'); d; d = d.parentElement && d.parentElement.closest('details:not([open])')) d.open = true;   // '더 보기'에 접혀 있으면 펼침
+  el.scrollIntoView({ block:'start', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  el.focus({ preventScroll:true });
+  el.classList.remove('pl-flash'); void el.offsetWidth; el.classList.add('pl-flash');
 }
 // 항목의 사람 줄(people) — 동그란 프로필(머리글자, 꾸밈이라 숨김)·이름·값·보조 글·배지. 가로로 밀어 보고(넘치면), 상세가 있는 사람은 눌러서 줄 아래에 펼침(한 번에 한 명).
 // tone은 프로필 테두리 색, 뜻은 값 부호로. 펼친 사람은 이름으로 기억해서 목록을 다시 그려도(15초마다) 그대로
@@ -4990,10 +5011,10 @@ function plItemRow(it, hide, key){
   const excerpt = ex ? `${ex.who ? `${ex.who}${ex.kind ? ` · ${ex.kind}` : ''}: ` : ''}${ex.text || (ex.kind ? '' : '')}` : '';
   const inner = `<span class="body"><span class="title">${esc(it.title || '(제목 없음)')}</span>
     <span class="meta">${(it.tags || []).map(t => plBadge(t, /변경|멈|오류/.test(t) ? 'bad' : 'wait')).join('')}${(it.meta || []).slice(0, 6).map(m => `<span>${esc(m)}</span>`).join('')}</span>
-    ${plPeople(it, key)}${plStats(it)}${excerpt.trim() && ex.text ? `<span class="pl-excerpt">${esc(excerpt)}</span>` : ''}</span>`;
+    ${plPeople(it, key)}${plStats(it, plUrl(it.url) ? null : key)}${excerpt.trim() && ex.text ? `<span class="pl-excerpt">${esc(excerpt)}</span>` : ''}</span>`;
   const x = hide ? `<button class="pl-x" type="button" data-pl="hide" data-id="${hide.id}" data-feed="${esc(hide.feed)}" data-item="${esc(it.id)}" data-version="${esc(it.version == null ? '' : it.version)}" aria-label="${esc(it.title || '이 항목')} 확인하고 닫기" title="확인하고 닫기">×</button>` : '';
-  const chart = plLines(it, key) + plChart(it.chart);   // 줄 아래에 — 링크 안에 조작되는 것을 넣지 않는다. 펼치는 줄이 그래프보다 위(요약 가까이)
-  const cls = [x ? 'pl-hide-row' : '', plTone(it)].filter(Boolean).join(' '), li = cls ? `<li class="${cls}">` : '<li>';
+  const chart = plLines(it, key) + plChart(it.chart);   // 줄 아래에 — 링크 안에 조작되는 것을 넣지 않는다(링크 줄의 숫자 칸은 이동 버튼 없이). 펼치는 줄이 그래프보다 위(요약 가까이)
+  const cls = [x ? 'pl-hide-row' : '', plTone(it)].filter(Boolean).join(' '), li = `<li id="${plItemDom(key || '', it.id)}" tabindex="-1"${cls ? ` class="${cls}"` : ''}>`;
   return plUrl(it.url) ? `${li}<a class="row" href="${esc(plUrl(it.url))}" target="_blank" rel="noopener">${inner}<span class="chev" aria-hidden="true">↗</span><span class="sr-only">새 창</span></a>${x}${chart}</li>` : `${li}<div class="row">${inner}</div>${x}${chart}</li>`;
 }
 const plList = (rows, more = 20) => rows.length <= more ? `<ul class="list">${rows.join('')}</ul>` : `<ul class="list">${rows.slice(0, more).join('')}</ul><details class="more"><summary>${rows.length - more}개 더 보기</summary><ul class="list">${rows.slice(more).join('')}</ul></details>`;
@@ -6209,6 +6230,7 @@ document.addEventListener('click', async e => {
     case 'confirm': plAct(id, { type:'confirm', run, step }, b.dataset.msg || '끝난 것으로 옮겼어요'); break;
     case 'hand': b.disabled = true; plAct(id, { type:'answer', run, step, value:b.dataset.value }, b.dataset.value === 'done' ? 'AI가 이어서 해요' : 'AI에게 못 했다고 알렸어요'); break;   // 브라우저에서 넘겨받은 일
     case 'give-skip': b.disabled = true; plAct(id, { type:'answer', run, step, skip:true }, '건너뛰고 이어서 해요'); break;
+    case 'jump': plJump(b.dataset.to); break;   // 숫자 칸의 to — 같은 목록의 그 항목으로
     case 'person': {   // 사람 줄 — 한 번에 한 명만 펼침. 다시 그리지 않고 그 자리에서 바꿈(펼친 사람은 PLPEOPLE에 이름으로 기억)
       const wrap = b.closest('.pl-pwrap'), pk = b.dataset.pk, on = b.getAttribute('aria-expanded') !== 'true';
       PLPEOPLE[pk] = on ? b.dataset.name : null;

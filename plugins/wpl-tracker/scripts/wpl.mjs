@@ -117,6 +117,11 @@ const gameDay = at =>String(at).slice(0, 10).replace(/\//g, '-');   // 게임 �
 // 같은 테이블 상대 → 동그란 프로필(pkm people). 지금 앉은 사람 먼저, 이번 세션에 주고받다 떠난 사람은 뒤에 흐리게.
 // 누르면: 오늘 그 상대와의 전적(결과·운·레이크·레이크 전 실력·스틸) + 어떻게 읽히는지(스팟 빈도·실제 공개 패 구성) + 익스 내역
 const SPOT_NAME = k => k.includes('→') ? `${k.split('→')[1]} 콜(${k.split('→')[0]} 올인에)` : `${k} 올인`;
+// 유형(판단 서버가 50판 넘은 상대를 방 평균과 견줘 묶은 것) '올인루즈·콜타이트' → 배지 '올인↑콜↓'(↑ 방보다 자주·↓ 덜), 둘 다 보통이면 '보통형'
+const typeParts = t => { const m = /^올인(타이트|보통|루즈)·콜(타이트|보통|루즈)$/.exec(t || ''); return m ? [m[1], m[2]] : null; };
+const ARROW = { 루즈: '↑', 타이트: '↓' };
+const typeBadge = t => { const p = typeParts(t); if (!p) return null; const s = (p[0] !== '보통' ? `올인${ARROW[p[0]]}` : '') + (p[1] !== '보통' ? `콜${ARROW[p[1]]}` : ''); return s || '보통형'; };
+const typeLine = t => { const p = typeParts(t); if (!p) return null; const w = (x, what) => x === '보통' ? `${what} 방 평균쯤` : `${what} ${x}(방보다 ${x === '루즈' ? '자주' : '덜'})`; return `유형 · ${w(p[0], '올인')} · ${w(p[1], '콜')} — 같은 유형끼리 모은 빈도로 먼저 판단해요`; };
 const GRP = [['A', 'A'], ['K', 'K'], ['pair', '페어'], ['bw', '브로드웨이'], ['weak', '약한 패']];
 function personDetail(o, d) {
   const stats = [];
@@ -126,11 +131,12 @@ function personDetail(o, d) {
   if (!o) lines.push('자리를 떠났어요 — 위 숫자는 오늘 이 상대와 주고받은 것이에요');
   else {
     lines.push(`읽기 · ${o.style || (o.exploit ? '익스 대상' : '기록 쌓는 중')} · 기록 ${(o.hands || 0).toLocaleString('ko-KR')}판`);
+    if (o.style !== '균형형' && typeLine(o.type)) lines.push(typeLine(o.type));
     const sp = (o.read?.spots || []).filter(x => x[4] > 0).map(([k, f, pf, rf]) => `${SPOT_NAME(k)} ${f}% (방 ${pf}%${rf != null ? ` · 최근 ${rf}%` : ''})`);
     for (let i = 0; i < sp.length; i += 2) lines.push(sp.slice(i, i + 2).join(' · '));
     for (const [k, g] of Object.entries(o.read?.own || {})) lines.push(`실제 ${SPOT_NAME(k)} 패 ${g.n}개: ${GRP.filter(([x]) => g[x]).map(([x, nm]) => `${nm} ${g[x]}%`).join(' · ')}`);
     const e = o.ex;
-    lines.push(e ? `익스 · 최근 판단 ${e.n.toLocaleString('ko-KR')}판 중 범위표에서 바꾼 판 ${e.ch}${e.ch ? ` (올인 ${e.push} · 폴드 ${e.fold})` : ''}${e.last ? ` · 마지막 ${e.last}` : ''}` : '익스 · 아직 이 상대가 걸린 판단이 없어요');
+    lines.push(e ? `익스 · 최근 판단 ${e.n.toLocaleString('ko-KR')}판 중 범위표에서 바꾼 판 ${e.ch}${e.ch ? ` (올인 ${e.push} · 폴드 ${e.fold}${e.ty ? ` · 그중 유형 맞춤 ${e.ty}` : ''})` : ''}${e.last ? ` · 마지막 ${e.last}` : ''}` : '익스 · 아직 이 상대가 걸린 판단이 없어요');
     if (o.read?.own) lines.push('범위는 이 상대가 실제로 보여 준 패 구성으로 계산해요' + (o.read.spots.some(x => x[3] != null) ? ' · 최근에 달라진 빈도는 일부 반영' : ''));
   }
   return { ...(stats.length ? { stats } : {}), lines: lines.slice(0, 8) };
@@ -138,7 +144,7 @@ function personDetail(o, d) {
 const peopleOf = (t, vs = {}, D = {}) => {
   const here = t.opps || (t.opponents || []).map(name => ({ name })), seated = new Set(here.map(o => o.name));
   const face = (name, v) => ({ name, initial: /^G_\d+$/.test(name) ? name.slice(-2) : Array.from(name)[0], ...(v ? { value: won(v, true), tone: v > 0 ? 'up' : 'down' } : { value: '0' }) });
-  const now = here.map(o => { const n = o.hands || 0; return { ...face(o.name, vs[o.name]), sub: `${n.toLocaleString('ko-KR')}판`, badge: o.style === '균형형' ? '균형형' : o.exploit ? '익스' : `${n}/${t.minHands || 30}`, detail: personDetail(o, D[o.name]) }; });
+  const now = here.map(o => { const n = o.hands || 0; return { ...face(o.name, vs[o.name]), sub: `${n.toLocaleString('ko-KR')}판`, badge: o.style === '균형형' ? '균형형' : typeBadge(o.type) || (o.exploit ? '익스' : `${n}/${t.minHands || 30}`), detail: personDetail(o, D[o.name]) }; });
   const gone = Object.entries(vs).filter(([name, v]) => !seated.has(name) && v).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
     .map(([name, v]) => ({ ...face(name, v), sub: '떠남', badge: '나감', muted: true, detail: personDetail(null, D[name]) }));
   return [...now, ...gone].slice(0, 20);
@@ -205,7 +211,14 @@ if (mode === 'tables') {
   if (s.error) print({ items: [problem(s)] });
   const rank = t => t.headsUp ? 0 : t.players <= 1 ? 2 : 1;
   const num = t => +((/\[(\d+)\]/.exec(t.name) || [])[1] || 999);
-  const items = [...s.tables].sort((a, b) => rank(a) - rank(b) || num(a) - num(b)).map(t => {
+  const order = [...s.tables].sort((a, b) => rank(a) - rank(b) || num(a) - num(b));
+  // 맨 위 요약: 테이블마다 이번 세션 손익 한 칸(아래 테이블과 같은 순서) — 칸을 누르면 그 테이블 항목으로 스크롤(pkm stats 의 to)
+  const summary = () => {
+    const rs = order.map(t => [t, session(t.name)]), sum = rs.reduce((a, [, r]) => a + (r?.net || 0), 0), big = Math.max(1, ...rs.map(([, r]) => Math.abs(r?.net || 0)));
+    return { id: '_요약', title: `테이블 ${order.length}개 · 합 ${won(sum, true)}`, tone: sum > 0 ? 'up' : sum < 0 ? 'down' : undefined, meta: ['칸을 누르면 그 테이블로 가요'],
+      stats: rs.slice(0, 12).map(([t, r]) => ({ label: t.name.replace(/^AoF\s+/, ''), value: r?.hands ? won(r.net, true) : '0', sub: `${t.headsUp ? '1:1 · ' : ''}${r?.hands || 0}판 · ${t.players}명`, ...(r?.hands ? { bar: +(r.net / big).toFixed(3) } : {}), to: t.name })) };
+  };
+  const items = order.map(t => {
     const r = session(t.name), wl = r?.hands ? r.net : null;
     const bal = (t.opps || []).filter(o => o.style === '균형형').length;   // 균형형 = 솔버 범위대로 치는 상대 — 1:1 이면 둘 다 레이크만큼 잃음
     const tags = t.headsUp ? [bal ? '1:1 균형형 상대 — 지금 일어나세요' : '1:1 — 일어나기 권장'] : t.players <= 1 ? ['상대 없음'] : [];
@@ -231,7 +244,7 @@ if (mode === 'tables') {
     if (r && r.series.length >= 2) item.chart = { label: `${r.hands}판 누적`, unit: 'bb', signed: true, points: thin(r.series) };
     return item;
   });
-  print({ items, note: `${hms(s.at)} 기준 · 화면을 열어 두면 15초마다, 닫아 두면 가져오는 주기마다 가져와요` });   // 1:1 테이블은 맨 위·태그로만 (휴대폰 알림은 2026-12-10 사용자 요청으로 뺌)
+  print({ items: order.length >= 2 ? [summary(), ...items] : items, note: `${hms(s.at)} 기준 · 화면을 열어 두면 15초마다, 닫아 두면 가져오는 주기마다 가져와요` });   // 1:1 테이블은 맨 위·태그로만 (휴대폰 알림은 2026-12-10 사용자 요청으로 뺌)
 }
 if (mode === 'opps') {
   if (s.error) print({ items: [problem(s)] });
