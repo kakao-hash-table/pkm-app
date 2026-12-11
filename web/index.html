@@ -5006,7 +5006,7 @@ function plJump(domId, fold){
   for (let d = el.closest('details:not([open])'); d; d = d.parentElement && d.parentElement.closest('details:not([open])')) d.open = true;   // '더 보기'에 접혀 있으면 펼침
   const lines = fold && el.querySelector('details.pl-lines');   // fold: 그 항목의 펼치는 줄(예: 최근 올인)을 열고 거기로
   if (lines) lines.open = true;
-  (lines || el).scrollIntoView({ block:lines ? 'center' : 'start', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  (lines || el).scrollIntoView({ block:lines ? 'center' : 'start' });   // 바로 — 실시간 목록은 1.5초마다 다시 그려 부드러운 스크롤이 중간에 끊긴다
   el.focus({ preventScroll:true });
   el.classList.remove('pl-flash'); void el.offsetWidth; el.classList.add('pl-flash');
 }
