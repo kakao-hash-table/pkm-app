@@ -183,7 +183,7 @@ const lifeLines = L => {
   const out = [`평생 AoF ${L.hand.toLocaleString('ko-KR')}판 · 올인 ${L.allin}% · 스틸 ${L.ats}% · 올인 받고 접음 ${L.fta}%${loose}`];
   const tot = L.cats ? Object.values(L.cats).reduce((a, v) => a + (v || 0), 0) : 0;
   if (tot) out.push(`평생 보인 패 ${tot.toLocaleString('ko-KR')}개: ${LIFE_CATS.filter(([k]) => L.cats[k]).map(([k, nm]) => `${nm} ${Math.round(L.cats[k] / tot * 100)}%`).join(' · ')}`);
-  out.push('다른 채널 판이 섞인 참고값이에요 — 30판 전까지 판단에 참고하고, 같이 친 기록과 다르면 덜 써요');
+  out.push('다른 채널 판이 섞인 참고값이에요 — 같이 친 판이 30판 될 때까지 이 값 쪽으로 판단을 맞춰요');
   return out;
 };
 const GRP = [['A', 'A'], ['K', 'K'], ['pair', '페어'], ['bw', '브로드웨이'], ['weak', '약한 패']];
