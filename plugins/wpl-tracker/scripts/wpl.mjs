@@ -175,6 +175,17 @@ const typeParts = t => { const m = /^올인(타이트|보통|루즈)·콜(타이
 const ARROW = { 루즈: '↑', 타이트: '↓' };
 const typeBadge = t => { const p = typeParts(t); if (!p) return null; const s = (p[0] !== '보통' ? `올인${ARROW[p[0]]}` : '') + (p[1] !== '보통' ? `콜${ARROW[p[1]]}` : ''); return s || '보통형'; };
 const typeLine = t => { const p = typeParts(t); if (!p) return null; const w = (x, what) => x === '보통' ? `${what} 방 평균쯤` : `${what} ${x}(방보다 ${x === '루즈' ? '자주' : '덜'})`; return `유형 · ${w(p[0], '올인')} · ${w(p[1], '콜')} — 같은 유형끼리 모은 빈도로 먼저 판단해요`; };
+// 30판 안 된 상대: 게임 프로필의 평생 AoF 기록 (프로필을 열면 판단 서버가 읽어 둠) — 다른 채널 판이 섞인 참고값
+const LIFE_CATS = [['premium', '프리미엄'], ['pockets', '페어'], ['high', '하이카드'], ['sc', '수딧 커넥터'], ['sg', '수딧 갭'], ['other', '기타']];
+const lifeLines = L => {
+  if (!L) return ['평생 기록 없음 — 자리 관리 매크로가 프로필 사진 위로 커서를 옮기면 눌러서 열어 주세요'];
+  const loose = L.allin >= 40 ? ' · 넓게 침' : L.allin <= 25 ? ' · 타이트' : '';
+  const out = [`평생 AoF ${L.hand.toLocaleString('ko-KR')}판 · 올인 ${L.allin}% · 스틸 ${L.ats}% · 올인 받고 접음 ${L.fta}%${loose}`];
+  const tot = L.cats ? Object.values(L.cats).reduce((a, v) => a + (v || 0), 0) : 0;
+  if (tot) out.push(`평생 보인 패 ${tot.toLocaleString('ko-KR')}개: ${LIFE_CATS.filter(([k]) => L.cats[k]).map(([k, nm]) => `${nm} ${Math.round(L.cats[k] / tot * 100)}%`).join(' · ')}`);
+  out.push('다른 채널 판이 섞인 참고값이에요 — 30판 전까지 판단에 참고하고, 같이 친 기록과 다르면 덜 써요');
+  return out;
+};
 const GRP = [['A', 'A'], ['K', 'K'], ['pair', '페어'], ['bw', '브로드웨이'], ['weak', '약한 패']];
 function personDetail(o, d) {
   const stats = [];
@@ -184,6 +195,7 @@ function personDetail(o, d) {
   if (!o) lines.push('자리를 떠났어요 — 위 숫자는 오늘 이 상대와 주고받은 것이에요');
   else {
     lines.push(`읽기 · ${o.style || (o.exploit ? '익스 대상' : '기록 쌓는 중')} · 기록 ${(o.hands || 0).toLocaleString('ko-KR')}판`);
+    if (!o.exploit && o.hands != null) lines.push(...lifeLines(o.life));
     if (o.style !== '균형형' && typeLine(o.type)) lines.push(typeLine(o.type));
     const sp = (o.read?.spots || []).filter(x => x[4] > 0).map(([k, f, pf, rf]) => `${SPOT_NAME(k)} ${f}% (방 ${pf}%${rf != null ? ` · 최근 ${rf}%` : ''})`);
     for (let i = 0; i < sp.length; i += 2) lines.push(sp.slice(i, i + 2).join(' · '));
@@ -192,12 +204,12 @@ function personDetail(o, d) {
     lines.push(e ? `익스 · 최근 판단 ${e.n.toLocaleString('ko-KR')}판 중 범위표에서 바꾼 판 ${e.ch}${e.ch ? ` (올인 ${e.push} · 폴드 ${e.fold}${e.ty ? ` · 그중 유형 맞춤 ${e.ty}` : ''})` : ''}${e.last ? ` · 마지막 ${e.last}` : ''}` : '익스 · 아직 이 상대가 걸린 판단이 없어요');
     if (o.read?.own) lines.push('범위는 이 상대가 실제로 보여 준 패 구성으로 계산해요' + (o.read.spots.some(x => x[3] != null) ? ' · 최근에 달라진 빈도는 일부 반영' : ''));
   }
-  return { ...(stats.length ? { stats } : {}), lines: lines.slice(0, 8) };
+  return { ...(stats.length ? { stats } : {}), lines: lines.slice(0, 10) };
 }
 const peopleOf = (t, vs = {}, D = {}) => {
   const here = t.opps || (t.opponents || []).map(name => ({ name })), seated = new Set(here.map(o => o.name));
   const face = (name, v) => ({ name, initial: /^G_\d+$/.test(name) ? name.slice(-2) : Array.from(name)[0], ...(v ? { value: won(v, true), tone: v > 0 ? 'up' : 'down' } : { value: '0' }) });
-  const now = here.map(o => { const n = o.hands || 0; return { ...face(o.name, vs[o.name]), sub: `${n.toLocaleString('ko-KR')}판`, badge: o.style === '균형형' ? '균형형' : typeBadge(o.type) || (o.exploit ? '익스' : `${n}/${t.minHands || 30}`), detail: personDetail(o, D[o.name]) }; });
+  const now = here.map(o => { const n = o.hands || 0; return { ...face(o.name, vs[o.name]), sub: `${n.toLocaleString('ko-KR')}판${!o.exploit && o.life ? ` · 평생 올인 ${o.life.allin}%` : ''}`, badge: o.style === '균형형' ? '균형형' : typeBadge(o.type) || (o.exploit ? '익스' : `${n}/${t.minHands || 30}`), detail: personDetail(o, D[o.name]) }; });
   const gone = Object.entries(vs).filter(([name, v]) => !seated.has(name) && v).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
     .map(([name, v]) => ({ ...face(name, v), sub: '떠남', badge: '나감', muted: true, detail: personDetail(null, D[name]) }));
   return [...now, ...gone].slice(0, 20);
