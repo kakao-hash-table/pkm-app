@@ -235,7 +235,7 @@ const movedRow = (t, a) => {
 /* 오늘 받은 내 피기 — 판단 서버가 터진 순간 적어 둔 것(게임 컴퓨터 aof/prizes.live.jsonl) */
 function prizeInfo(s) {
   const list = (s.prizes || []).filter(x => x.amount > 0).slice().reverse();
-  return { list, sum: list.reduce((a, x) => a + x.amount, 0), rows: list.map(x => `${hm(x.at)} ${String(x.table || '').replace(/^AoF\s+/, '')} 피기 ${won(x.amount)}`) };
+  return { list, sum: list.reduce((a, x) => a + x.amount, 0), rows: list.map(x => `${hm(x.at)} ${String(x.table || '').replace(/^AoF\s+/, '')} 피기 ${won(x.amount)}${x.hands != null ? ` · ${x.hands}판${x.exact ? '' : ' 이상'} 만에` : ''}`) };
 }
 function render(mode, s) {
 if (mode === 'asset') {
@@ -465,7 +465,7 @@ function jpItems(d, tab, idp) {
   top.meta.push('기대 = 터진 상금을 그 판 인원으로 나눈 몫(누구나 같은 확률일 때) · 낸 몫 = 내가 이긴 판의 팟에서 떼인 몫(판 손익에 이미 들어 있음)');
   // 아직 수집되지 않은 판의 피기는 판단 서버가 터진 순간 적어 둔 것(live)으로 목록에 더함 — 위 칸(기대·받음)은 수집된 판만
   if (d.live?.n) top.meta.push(`수집 전 판에서 실시간으로 잡은 것 ${d.live.n}번 · ${won(d.live.coins)}${d.live.bb ? ` (${bbs(d.live.bb)})` : ''} — 목록에는 들어가고, 위 칸에는 수집되면 들어가요`);
-  if (d.wins.length) top.fold = { label: `내가 받은 ${d.wins.length}번`, open: true, rows: d.wins.map(w => ({ text: `${w.d} ${w.lv} · ${w.jackpot ? `잭팟 ${won(w.jackpot)}${w.hand ? ' ' + w.hand : ''}` : `피기 ${won(w.piggy)}`}${w.bb ? ` (${bbs((w.jackpot || w.piggy) / w.bb)})` : ''}${w.live ? ' · 실시간' : ''}`, tone: 'up' })) };
+  if (d.wins.length) top.fold = { label: `내가 받은 ${d.wins.length}번`, open: true, rows: d.wins.map(w => ({ text: `${w.d} ${w.lv} · ${w.jackpot ? `잭팟 ${won(w.jackpot)}${w.hand ? ' ' + w.hand : ''}` : `피기 ${won(w.piggy)}`}${w.bb ? ` (${bbs((w.jackpot || w.piggy) / w.bb)})` : ''}${w.after != null ? ` · 테이블에서 ${w.after}판${w.exact ? '' : ' 이상'} 만에` : ''}${w.live ? ' · 실시간' : ''}`, tone: 'up' })) };
   return [top, ...lvs.map(([lv, L]) => row(L, lv, `${idp}${lv}`))];
 }
 async function jpView() {
