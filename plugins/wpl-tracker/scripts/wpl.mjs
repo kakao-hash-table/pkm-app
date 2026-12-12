@@ -381,9 +381,11 @@ if (mode === 'seats') return seatsView(s);
 return ({ items: [], note: `알 수 없는 모드: ${mode}` });
 }
 
-/* 자리 — 자리 관리 매크로(MacroStudio 자리관리-<채널>.json)와 판단 서버(aof/scripts/table-pick.mjs·table-leave.mjs)의 상태와 버튼.
+/* 자리 — 자리 관리 매크로(MacroStudio 자리관리.json, 채널 통합본)와 판단 서버(aof/scripts/table-pick.mjs·table-leave.mjs)의 상태와 버튼.
    앉은 테이블: [나가기 요청] → 판단 서버가 빅블 전 판까지 치고 나갈 때를 잡아 매크로가 ✕ 위로 커서(클릭은 직접). 요청한 뒤엔 [요청 취소]
-   보기만 하는 테이블: 자리 추천(앉기/안 앉음과 이유). 계정마다 맨 위 설정 줄: 최대 테이블 수 [최대 테이블] */
+   보기만 하는 테이블: 자리 추천(앉기/안 앉음과 이유, 기대값 가장 높은 빈자리). 계정마다 맨 위 설정 줄: 입장 채널 [입장 채널] · 최대 테이블 수 [최대 테이블]
+   나가기는 [나가기 요청]을 눌렀을 때만 — 기대값으로 자동 퇴장 요청은 기본 꺼짐(2026-12-13) */
+const SEAT_CHANNELS = ['피쉬', '초보', '중수1', '중수2', '프로'];
 const b64 = x => Buffer.from(String(x), 'utf8').toString('base64');
 function seatsView(s) {
   if (s.error) return { items: [problem(s)] };
@@ -393,25 +395,27 @@ function seatsView(s) {
     const tab = MULTI ? tabName(acct || { label: h.label }) : null, own = t => !MULTI || t.acct === h.label, base = t => MULTI ? t.name.replace(/ · [^·]+$/, '') : t.name;
     const mine = (s.tables || []).filter(own);
     const cfg = seat?.cfg || {}, leave = seat?.leave || {}, adv = seat?.advice || {};
-    items.push({ id: `_설정:${h.label}`, ...(tab ? { tab } : {}), title: `최대 ${cfg.max ? cfg.max + '테이블' : '테이블 제한 없음'} · 지금 ${mine.length}개`,
-      tags: [...(seat?.need ? [`${seat.need}개 더 열 수 있음`] : []), ...(cfg.auto === false ? ['기대 마이너스 자동 퇴장 꺼짐'] : [])],
-      meta: [!seat ? '이 게임 컴퓨터의 스크립트가 옛 버전이에요' : seat.server ? `기대값 ${cfg.minEv ?? 0}bb/100 아래면 빅블 전 판까지 치고 나가기 요청` : '판단 서버가 꺼져 있어요 — 플레이 매크로를 켜면 자리 추천·퇴장 타이밍을 잡아요'],
-      starts: seat ? ['최대 테이블'] : [], vars: { host: h.host, max: String(cfg.max || 0) } });
+    const auto = cfg.auto === true;
+    items.push({ id: `_설정:${h.label}`, ...(tab ? { tab } : {}), title: `${cfg.channel || '피쉬'} 채널로 입장 · 최대 ${cfg.max ? cfg.max + '테이블' : '테이블 제한 없음'} · 지금 ${mine.length}개`,
+      tags: [...(seat?.need ? [`${seat.need}개 더 열 수 있음`] : []), ...(auto ? ['기대 마이너스면 자동 퇴장 요청'] : [])],
+      meta: [!seat ? '이 게임 컴퓨터의 스크립트가 옛 버전이에요' : !seat.server ? '판단 서버가 꺼져 있어요 — 플레이 매크로를 켜면 자리 추천·퇴장 타이밍을 잡아요'
+        : auto ? `기대값 ${cfg.minEv ?? 0}bb/100 아래면 빅블 전 판까지 치고 나가기 요청` : '나가기는 [나가기 요청]을 눌렀을 때만 — 빅블 전 판까지 치고 나가요'],
+      starts: seat ? ['입장 채널', '최대 테이블'] : [], vars: { host: h.host, max: String(cfg.max || 0), channel: cfg.channel || '피쉬' } });
     for (const t of mine) {
       const n = base(t), L = leave[n], ev = t.ev?.ev;
       const state = L ? (L.ready ? '지금 나가도 됨 — 게임에서 ✕' : `나가기 기다림 · ${L.state || '판단 서버 확인 전'}`) : null;
       items.push({ id: t.name, ...(tab ? { tab } : {}), title: `${n.replace(/^AoF\s+/, '')} · ${t.players}명${ev != null ? ` · 기대 ${ev >= 0 ? '+' : ''}${ev.toFixed(1)}` : ''}`,
         tone: L ? 'down' : undefined, tags: [...(state ? [state] : []), ...(t.headsUp ? ['1:1'] : [])],
-        meta: L ? [`요청: ${L.why}`] : [ev != null && ev < (cfg.minEv ?? 0) && seat?.server && cfg.auto !== false ? '기대 마이너스 — 자동 퇴장 요청이 곧 들어가요' : '나가려면 [나가기 요청] — 빅블 전 판까지 치고 나가요'],
+        meta: L ? [`요청: ${L.why}`] : [ev != null && ev < (cfg.minEv ?? 0) && seat?.server && auto ? '기대 마이너스 — 자동 퇴장 요청이 곧 들어가요' : ev != null && ev < (cfg.minEv ?? 0) ? '기대 마이너스 — 나가려면 [나가기 요청]' : '나가려면 [나가기 요청] — 빅블 전 판까지 치고 나가요'],
         starts: L ? ['요청 취소'] : ['나가기 요청'], vars: { host: h.host, table: b64(n) } });
     }
     for (const [n, a] of Object.entries(adv)) items.push({ id: `${n}${MULTI ? ' · ' + h.label : ''} (보는 중)`, ...(tab ? { tab } : {}),
-      title: `${n.replace(/^AoF\s+/, '')} · 보는 중`, tags: [a.sit === true ? `앉기 추천${a.rank ? ' ' + a.rank + '순위' : ''}` : a.sit === false ? '안 앉음 — ✕ 로 닫기' : '판단 중'],
-      meta: [a.why || ''], starts: [] });
+      title: `${n.replace(/^AoF\s+/, '')} · 보는 중`, tags: [a.sit === true ? `앉기 추천${a.rank ? ' ' + a.rank + '순위' : ''}` : a.sit === false ? '안 앉음' : '판단 중'],
+      meta: [a.why || '', ...(a.seatWhy ? [`${a.seatWhy} → 가장 높은 빈자리로 안내`] : [])].filter(Boolean), starts: [] });
   }
   return { items };
 }
-// 버튼 단계: 나가기 요청·취소 (게임 컴퓨터의 aof/scripts/table-leave.mjs), 최대 테이블 수 (table-pick.mjs)
+// 버튼 단계: 나가기 요청·취소 (게임 컴퓨터의 aof/scripts/table-leave.mjs), 입장 채널·최대 테이블 수 (table-pick.mjs)
 function vmRun(host, cmd) {
   return new Promise(res => {
     if (!/^[\w.@-]+$/.test(host) || !/^[A-Za-z]:[\w\\/ .()-]+$/.test(String(args.dir || ''))) return res({ error: '연결 정보가 이상해요' });
@@ -428,6 +432,13 @@ async function action() {
     const name = Buffer.from(t, 'base64').toString('utf8').replace(/^AoF\s+/, '');
     const r = await vmRun(host, `scripts\\table-leave.mjs ${args['--cancel'] ? '--cancel ' : ''}b64:${t}`);
     return r.error ? { error: r.error } : { summary: args['--cancel'] ? `${name} 나가기 요청 취소` : `${name} 나가기 요청 — 빅블 전 판까지 치고 나가요` };
+  }
+  if (mode === 'seatch') {
+    if (args.answer == null) return { ask: { question: '어느 채널로 입장할까요?', hint: '자리 관리 매크로가 로비에서 이 채널 위로 커서를 안내해요. 매크로를 따로 켜서 시험할 땐 피쉬', inline: true,
+      choices: SEAT_CHANNELS.map(c => ({ value: c, label: c, ...(c === String(args.channel || '') ? { hint: '지금' } : {}) })) } };
+    const c = String(args.answer).trim(); if (!SEAT_CHANNELS.includes(c)) return { error: `채널은 ${SEAT_CHANNELS.join(' · ')} 중 하나예요` };
+    const r = await vmRun(host, `scripts\\table-pick.mjs --channel ${c}`);
+    return r.error ? { error: r.error } : { summary: `${c} 채널로 입장` };
   }
   if (mode === 'seatmax') {
     if (args.answer == null) return { ask: { question: '최대 몇 테이블까지 앉을까요?', hint: '0 이면 제한 없음. 모자라면 자리 관리 매크로가 랜덤입장을 다시 안내해요', free: true, free_type: 'number', inline: true, value: String(args.max || '') } };
@@ -522,7 +533,7 @@ async function oppHistView() {
 
 if (mode === 'opphist') oppHistView().then(print);
 else if (mode === 'jp') jpView().then(print);
-else if (mode === 'leave' || mode === 'seatmax') action().then(print);
+else if (mode === 'leave' || mode === 'seatmax' || mode === 'seatch') action().then(print);
 else if (!STREAM) snapshot().then(s => print(render(mode, s)));
 else stream();
 
