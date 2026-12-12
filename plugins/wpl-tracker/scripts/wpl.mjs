@@ -496,10 +496,9 @@ function oppHistItems(d, tab, idp) {
     items.push({ id: `${idp}${o.name}`, ...T, drill: true, title: `${o.name} · ${bbs(o.bb)} · ${o.hands.toLocaleString('ko-KR')}판`, tone: o.bb > 0 ? 'up' : o.bb < 0 ? 'down' : undefined,
       stats: [tile('누적', o.bb, `${bbs(o.bb / o.hands * 100)}/100판`, sc), { label: '같이 친 판', value: `${o.hands.toLocaleString('ko-KR')}판`, sub: `${String(o.first).slice(5, 10)} ~ ${String(o.last).slice(5, 10)}` },
         ...lvs.map(([lv, L]) => tile(lv, L.bb, `${L.hands.toLocaleString('ko-KR')}판 · ${bbs(L.bb / L.hands * 100)}/100`, sc))],
-      chart: { label: '누적 손익', unit: 'bb', zero: true, points: o.pts.map(([t, v]) => ({ t: kstIso(t), v })) },
-      fold: { label: `최근 ${o.recent.length}판`, open: true, rows: o.recent.map(r => ({
+      chart: { label: '누적 손익', unit: 'bb', zero: true, points: thin(o.pts, 40).map(([t, v]) => ({ t: kstIso(t), v })) },
+      fold: { label: `최근 ${o.recent.length}판`, open: true, rows: o.recent.slice(0, 10).map(r => ({
         text: `${r.d.slice(5, 16)} ${r.lv} [${r.tb}] ${r.n}명 · 나 ${r.me[0]} ${cardsTxt(r.me[1])} ${r.me[2]} · ${o.name} ${r.them[0]} ${r.them[2] ? cardsTxt(r.them[2]) : ''} ${r.them[1]} · 이 사람 몫 ${bbs(r.vs)} (판 ${bbs(r.bb)})`,
-        parts: [r.d.slice(5, 16), `${r.lv}[${r.tb}]`, { tag: r.me[0] || '?', mark: true }, { cards: r.me[1] || '??', mark: true }, r.me[2], '·', { tag: r.them[0] || '?' }, ...(r.them[2] ? [{ cards: r.them[2] }] : []), r.them[1], `${r.vs > 0 ? '+' : ''}${r.vs}`],
         tone: r.vs > 0 ? 'up' : r.vs < 0 ? 'down' : undefined })) },
       meta: ['이 사람 몫 = 그 판 내 손익 중 이 사람과 오간 몫 · 상대 패는 쇼다운에서 보인 것만'] });
   }
@@ -510,7 +509,7 @@ async function oppHistView() {
   let snap = {}; try { snap = JSON.parse(fs.readFileSync(SNAP, 'utf8')); } catch {}
   const items = [];
   for (const h of HOSTS) {
-    const r = await vmRun(h.host, 'scripts\\opp-stats.mjs');
+    const r = await vmRun(h.host, 'scripts\\opp-stats.mjs --top 30 --rows 10');   // pkm 은 스크립트 출력 20만 자까지만 받음
     let d; try { d = r.error ? { error: r.error } : JSON.parse(r.out.split('\n').pop()); } catch { d = { error: '게임 컴퓨터의 스크립트가 옛 버전이에요' }; }
     if (!d.error) { try { fs.mkdirSync(CACHE, { recursive: true }); fs.writeFileSync(ohFile(h), JSON.stringify(Object.fromEntries(d.opps.map(o => [o.name, { bb: o.bb, hands: o.hands, to: d.to }])))); } catch {} }
     const tab = MULTI ? tabName((snap.accts || []).find(a => a.label === h.label) || { label: h.label }) : null;
