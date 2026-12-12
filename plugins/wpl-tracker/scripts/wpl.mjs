@@ -357,6 +357,7 @@ if (mode === 'opps') {
   if (s.error) return ({ items: [problem(s)] });
   let op = {}; try { op = JSON.parse(fs.readFileSync(OPP, 'utf8')); } catch {}
   const day = Object.keys(op).sort().pop(), D = day ? op[day].opp : {};
+  const HIST_OPP = {}; for (const h of HOSTS) { try { Object.assign(HIST_OPP, JSON.parse(fs.readFileSync(ohFile(h), 'utf8'))); } catch {} }
   const where = {}; for (const t of s.tables || []) for (const o of t.opps || t.opponents.map(name => ({ name }))) (where[o.name] ||= { tables: [], o }).tables.push(t.name.replace(/^AoF\s+\S+\s*/, ''));
   const items = Object.entries(D).filter(([name, o]) => o.net !== 0 || where[name]).sort(([, a], [, b]) => Math.abs(b.net) - Math.abs(a.net)).slice(0, 40).map(([name, o]) => {
     const now = where[name];
@@ -367,7 +368,7 @@ if (mode === 'opps') {
         return [tile('결과', o.bb, `${o.hands}판`, sc), ...(o.sd ? [tile('운', lk, `올인 ${o.sd}판`, sc), tile('레이크', -rk, '둘이 올인한 판', sc)] : []), tile('레이크 전 실력', sk, o.hands >= 30 ? `/100판 ${bbs(sk / o.hands * 100)}` : null, sc),
           ...(stl != null ? [tile('스틸', stl, `뺏음${o.sOkN || 0} 뺏김${o.sByN || 0}`, sc)] : [])]; })(),
       meta: [
-        now ? `지금 같은 테이블: ${now.tables.join(', ')}` : '지금 같은 테이블에 없음'] };
+        now ? `지금 같은 테이블: ${now.tables.join(', ')}` : '지금 같은 테이블에 없음', ...(HIST_OPP[name] ? [`수집 기록 누적 ${bbs(HIST_OPP[name].bb)} · ${HIST_OPP[name].hands.toLocaleString('ko-KR')}판 (${String(HIST_OPP[name].to).slice(5, 10)}까지 · '상대 기록'에서 자세히)`] : [])] };
   });
   const tot = Object.values(D).reduce((a, o) => a + o.net, 0), big = Math.max(1, ...items.slice(0, 12).map(it => Math.abs(D[it.id].net)));
   // 목록에는 요약 칸만 — 금액이 큰 상대 12명, 칸을 누르면 그 상대 세부 화면(나머지는 세부 화면에서 이전·다음)
@@ -478,7 +479,48 @@ async function jpView() {
   return { items, note: '수집된 핸드 기록 기준 · 1시간마다 가져와요' };
 }
 
-if (mode === 'jp') jpView().then(print);
+/* 상대 기록 — 게임 컴퓨터의 aof/scripts/opp-stats.mjs 가 수집해 둔 핸드 기록(HandHistory/cache)에서 모은 상대별 누적 손익과 최근 판.
+   판마다 내 손익을 상대에게 나눔: 이긴 판은 상대가 팟에 넣은 몫만큼, 진 판은 팟을 가져간 사람에게. 받은 값은 .cache/opphist.<컴퓨터>.json 에도 둬서 '상대'(오늘) 자세히에 누적을 붙임 */
+const kstIso = d => `${String(d).replace(' ', 'T')}+09:00`;
+const ohFile = h => path.join(CACHE, `opphist.${h.host}.json`);
+function oppHistItems(d, tab, idp) {
+  const T = tab ? { tab } : {};
+  if (d.error) return [{ id: `${idp}_error`, ...T, title: '상대 기록을 읽지 못했어요', meta: [d.error] }];
+  if (!d.opps?.length) return [{ id: `${idp}_none`, ...T, title: '같이 친 판이 쌓인 상대가 아직 없어요', meta: [`수집된 판 ${(d.hands || 0).toLocaleString('ko-KR')}개`] }];
+  const big = Math.max(1, ...d.opps.map(o => Math.abs(o.bb)));
+  const byAbs = d.opps.slice().sort((a, b) => Math.abs(b.bb) - Math.abs(a.bb));
+  const items = [{ id: `${idp}_요약`, ...T, title: `상대 ${d.opps.length}명 · 수집 기록`, meta: [`${String(d.from).slice(0, 10)} ~ ${String(d.to).slice(0, 10)} · ${d.hands.toLocaleString('ko-KR')}판에서 같이 ${d.opps.at(-1).hands}판 넘게 친 사람`, '칸을 누르면 그 사람과의 누적 그래프·최근 판 · 판마다 내 손익을 맞붙은 상대에게 나눠 셈'],
+    stats: byAbs.slice(0, 12).map(o => ({ label: o.name, value: bbt(o.bb), sub: `${o.hands.toLocaleString('ko-KR')}판 · ${bbs(o.bb / o.hands * 100)}/100`, bar: +(o.bb / big).toFixed(3), to: `${idp}${o.name}` })) }];
+  for (const o of byAbs) {
+    const lvs = Object.entries(o.lv).sort(([, a], [, b]) => b.hands - a.hands).slice(0, 3), sc = scaleOf(o.bb, ...lvs.map(([, L]) => L.bb));
+    items.push({ id: `${idp}${o.name}`, ...T, drill: true, title: `${o.name} · ${bbs(o.bb)} · ${o.hands.toLocaleString('ko-KR')}판`, tone: o.bb > 0 ? 'up' : o.bb < 0 ? 'down' : undefined,
+      stats: [tile('누적', o.bb, `${bbs(o.bb / o.hands * 100)}/100판`, sc), { label: '같이 친 판', value: `${o.hands.toLocaleString('ko-KR')}판`, sub: `${String(o.first).slice(5, 10)} ~ ${String(o.last).slice(5, 10)}` },
+        ...lvs.map(([lv, L]) => tile(lv, L.bb, `${L.hands.toLocaleString('ko-KR')}판 · ${bbs(L.bb / L.hands * 100)}/100`, sc))],
+      chart: { label: '누적 손익', unit: 'bb', zero: true, points: o.pts.map(([t, v]) => ({ t: kstIso(t), v })) },
+      fold: { label: `최근 ${o.recent.length}판`, open: true, rows: o.recent.map(r => ({
+        text: `${r.d.slice(5, 16)} ${r.lv} [${r.tb}] ${r.n}명 · 나 ${r.me[0]} ${cardsTxt(r.me[1])} ${r.me[2]} · ${o.name} ${r.them[0]} ${r.them[2] ? cardsTxt(r.them[2]) : ''} ${r.them[1]} · 이 사람 몫 ${bbs(r.vs)} (판 ${bbs(r.bb)})`,
+        parts: [r.d.slice(5, 16), `${r.lv}[${r.tb}]`, { tag: r.me[0] || '?', mark: true }, { cards: r.me[1] || '??', mark: true }, r.me[2], '·', { tag: r.them[0] || '?' }, ...(r.them[2] ? [{ cards: r.them[2] }] : []), r.them[1], `${r.vs > 0 ? '+' : ''}${r.vs}`],
+        tone: r.vs > 0 ? 'up' : r.vs < 0 ? 'down' : undefined })) },
+      meta: ['이 사람 몫 = 그 판 내 손익 중 이 사람과 오간 몫 · 상대 패는 쇼다운에서 보인 것만'] });
+  }
+  return items;
+}
+async function oppHistView() {
+  const bad = settingsError(); if (bad) return { items: [problem({ error: bad })] };
+  let snap = {}; try { snap = JSON.parse(fs.readFileSync(SNAP, 'utf8')); } catch {}
+  const items = [];
+  for (const h of HOSTS) {
+    const r = await vmRun(h.host, 'scripts\\opp-stats.mjs');
+    let d; try { d = r.error ? { error: r.error } : JSON.parse(r.out.split('\n').pop()); } catch { d = { error: '게임 컴퓨터의 스크립트가 옛 버전이에요' }; }
+    if (!d.error) { try { fs.mkdirSync(CACHE, { recursive: true }); fs.writeFileSync(ohFile(h), JSON.stringify(Object.fromEntries(d.opps.map(o => [o.name, { bb: o.bb, hands: o.hands, to: d.to }])))); } catch {} }
+    const tab = MULTI ? tabName((snap.accts || []).find(a => a.label === h.label) || { label: h.label }) : null;
+    items.push(...oppHistItems(d, tab, MULTI ? `${h.label}:` : ''));
+  }
+  return { items, note: '수집된 핸드 기록 기준 · 1시간마다 가져와요' };
+}
+
+if (mode === 'opphist') oppHistView().then(print);
+else if (mode === 'jp') jpView().then(print);
 else if (mode === 'leave' || mode === 'seatmax') action().then(print);
 else if (!STREAM) snapshot().then(s => print(render(mode, s)));
 else stream();
