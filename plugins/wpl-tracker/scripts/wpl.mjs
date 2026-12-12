@@ -429,7 +429,49 @@ async function action() {
   return null;
 }
 
-if (mode === 'leave' || mode === 'seatmax') action().then(print);
+/* 잭팟·피기 — 게임 컴퓨터의 aof/scripts/jp-stats.mjs 가 수집해 둔 핸드 기록(HandHistory/cache)에서 모은 값.
+   팟에서 레이크와 따로 잭팟 몫·피기 몫이 떼이고(판 손익에 이미 들어 있음), 가끔 한 사람에게 터진다(판 손익과 별개).
+   낸 몫 = 내가 이긴 판에서 떼인 몫 · 기대 = 터진 상금 ÷ 그 판 인원(누구나 같은 확률로 받는다고 볼 때) · 받음 = 실제로 나에게 터진 상금 */
+const per100 = (x, n) => n ? x / n * 100 : 0;
+function jpItems(d, tab, idp) {
+  const T = tab ? { tab } : {};
+  if (d.error) return [{ id: `${idp}error`, ...T, title: '잭팟·피기 기록을 읽지 못했어요', meta: [d.error] }];
+  const a = d.all;
+  if (!a.known) return [{ id: `${idp}none`, ...T, title: '잭팟·피기가 담긴 판이 아직 없어요', meta: [`수집된 판 ${a.hands.toLocaleString('ko-KR')}개 — 수집기를 새로 돌리거나 지난 세션을 다시 받으면 채워져요`] }];
+  const row = (L, label, id) => {
+    const n = L.known, pf = per100(L.pFair, n), jf = per100(L.jFair, n), pc = per100(L.myPf, n), jc = per100(L.myJf, n), net = pf + jf - pc - jc;
+    const sc = scaleOf(pf, jf, pc, jc, net);
+    return { id, ...T, title: `${label} · 순 기대 ${bbs(net)}/100판`, tone: net > 0 ? 'up' : net < 0 ? 'down' : undefined,
+      stats: [
+        tile('피기 기대', pf, `터짐 ${L.pPaidN}번 · 받음 ${L.pGotN}번`, sc), tile('피기 낸 몫', -pc, '내가 이긴 팟에서', sc),
+        tile('잭팟 기대', jf, `터짐 ${L.jPaidN}번 · 받음 ${L.jGotN}번`, sc), tile('잭팟 낸 몫', -jc, '내가 이긴 팟에서', sc),
+        tile('실제 받음', per100(L.pGot + L.jGot, n), `피기 ${bbt(L.pGot)} · 잭팟 ${bbt(L.jGot)}`, sc),
+      ],
+      meta: [`${n.toLocaleString('ko-KR')}판 (${L.from === L.to ? L.from : `${L.from} ~ ${L.to}`})${L.hands > n ? ` · 잭팟·피기 칸 없는 판 ${(L.hands - n).toLocaleString('ko-KR')}개는 뺌` : ''}`,
+        ...(L.jPaidN + L.pPaidN < 30 ? [`터진 횟수가 ${L.jPaidN + L.pPaidN}번뿐이라 기대는 크게 흔들려요`] : [])] };
+  };
+  const ORDER = ['초보', '중수1', '중수2', '프로'];
+  const lvs = Object.entries(d.lv).filter(([, L]) => L.known).sort(([x], [y]) => (ORDER.indexOf(x) + 1 || 9) - (ORDER.indexOf(y) + 1 || 9));
+  const top = row(a, '전체', `${idp}all`);
+  top.meta.push('기대 = 터진 상금을 그 판 인원으로 나눈 몫(누구나 같은 확률일 때) · 낸 몫 = 내가 이긴 판의 팟에서 떼인 몫(판 손익에 이미 들어 있음)');
+  if (d.wins.length) top.fold = { label: `내가 받은 ${d.wins.length}번`, open: true, rows: d.wins.map(w => ({ text: `${w.d} ${w.lv} · ${w.jackpot ? `잭팟 ${won(w.jackpot)}${w.hand ? ' ' + w.hand : ''}` : `피기 ${won(w.piggy)}`} (${bbs((w.jackpot || w.piggy) / w.bb)})`, tone: 'up' })) };
+  return [top, ...lvs.map(([lv, L]) => row(L, lv, `${idp}${lv}`))];
+}
+async function jpView() {
+  const bad = settingsError(); if (bad) return { items: [problem({ error: bad })] };
+  let snap = {}; try { snap = JSON.parse(fs.readFileSync(SNAP, 'utf8')); } catch {}
+  const items = [];
+  for (const h of HOSTS) {
+    const r = await vmRun(h.host, 'scripts\\jp-stats.mjs');
+    let d; try { d = r.error ? { error: r.error } : JSON.parse(r.out.split('\n').pop()); } catch { d = { error: '게임 컴퓨터의 스크립트가 옛 버전이에요' }; }
+    const tab = MULTI ? tabName((snap.accts || []).find(a => a.label === h.label) || { label: h.label }) : null;
+    items.push(...jpItems(d, tab, MULTI ? `${h.label}:` : ''));
+  }
+  return { items, note: '수집된 핸드 기록 기준 · 1시간마다 가져와요' };
+}
+
+if (mode === 'jp') jpView().then(print);
+else if (mode === 'leave' || mode === 'seatmax') action().then(print);
 else if (!STREAM) snapshot().then(s => print(render(mode, s)));
 else stream();
 
