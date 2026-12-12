@@ -66,7 +66,8 @@ function combine() {
     at: use.map(p => p.good.at).sort().pop(),
     gold: sum.length ? sum.reduce((a, p) => a + p.good.gold, 0) : null,
     tables: use.flatMap(p => (p.good.tables || []).map(t => ({ ...t, name: `${t.name} · ${p.h.label}`, acct: p.h.label, ...(p.good.gold > 0 ? {} : { money: { ...t.money, chips: 0 } }) }))),
-    seats: Object.fromEntries(use.filter(p => p.good.seat).map(p => [p.h.label, p.good.seat])),   // 자리 관리 정보(계정마다) — '자리' 목록
+    seats: Object.fromEntries(use.filter(p => p.good.seat).map(p => [p.h.label, p.good.seat])),
+    prizes: use.flatMap(p => (p.good.prizes || []).map(x => ({ ...x, acct: p.h.label }))).sort((x, y) => String(x.at).localeCompare(String(y.at))),   // 오늘 터진 피기·잭팟   // 자리 관리 정보(계정마다) — '자리' 목록
     accts: parts.map(p => ({ label: p.h.label, nick: p.nick || null, gold: p.good?.gold > 0 ? p.good.gold : null, chips: p.good ? chipsOf(p.good) : 0, tables: p.good?.tables?.length || 0,
       at: p.good?.at || null, off: !use.includes(p), inSum: sum.includes(p), err: p.err && !(p.good && Date.parse(p.good.at) > Date.parse(p.err.at)) ? p.err.error : null })),
   };
@@ -231,6 +232,17 @@ const movedRow = (t, a) => {
     parts, tone: a.net > 0 ? 'up' : a.net < 0 ? 'down' : undefined, to: t.name, feed: '테이블', fold: true };
 };
 // 목록 한 벌 — 한 번 가져올 때도, 흘려보내기(--stream)에서 새 값이 올 때마다도 같은 것을 낸다
+/* 오늘 테이블에서 터진 피기·잭팟 — 판단 서버가 터진 순간 테이블 객체의 당첨 목록을 그대로 적은 것(항목 칸 이름은 게임 것). 내 닉네임이 들어 있으면 내 것 */
+function prizeInfo(s) {
+  const nicks = new Set([...(s.tables || []).map(t => t.me), ...(s.accts || []).map(a => a.nick)].filter(Boolean));
+  const list = (s.prizes || []).slice().reverse().map(x => {
+    const vals = x.fields ? Object.values(x.fields).map(String) : [String(x.name || '')], mine = vals.some(v => nicks.has(v));
+    const nums = x.v != null ? won(x.v) : Object.entries(x.fields || {}).filter(([, v]) => /^\d+$/.test(v) && +v >= 10000).map(([k, v]) => `${k} ${won(+v)}`).join(' · ');
+    const strs = Object.entries(x.fields || {}).filter(([, v]) => !/^-?\d+$/.test(v)).map(([k, v]) => `${k} ${v}`).join(' · ');
+    return { mine, text: `${hm(x.at)} ${String(x.table || '').replace(/^AoF\s+/, '')} ${x.kind}${mine ? ' · 나' : ''}${x.name ? ' ' + x.name : ''} ${nums}${strs ? ' · ' + strs : ''}`.slice(0, 200) };
+  });
+  return { list, mine: list.filter(x => x.mine).length };
+}
 function render(mode, s) {
 if (mode === 'asset') {
   if (s.error) return ({ items: [problem(s)] });
@@ -248,6 +260,7 @@ if (mode === 'asset') {
   const lvs = Object.entries(LV).filter(([, L]) => L.hands).sort(([, a], [, b]) => b.hands - a.hands).slice(0, 3), lsc = scaleOf(...lvs.map(([, L]) => L.bb - L.luck + rakeOf(L)), stAll.s + stAll.t);
   // 보유가 크게 바뀐 까닭 — 모든 테이블의 최근 올인 판(내 패 대 상대 패) 가운데 새것 두 판. 블라인드만 오간 판은 뺌
   const moved = s.tables.flatMap(t => (t.allins || []).map(a => [t, a])).sort(([, x], [, y]) => String(y.at).localeCompare(String(x.at))).slice(0, 2);
+  const pz = prizeInfo(s);
   const item = {
     id: 'asset', title: `보유 ${won(total)}`, tone: delta > 0 ? 'up' : delta < 0 ? 'down' : undefined,
     stats: [
@@ -256,8 +269,9 @@ if (mode === 'asset') {
       ...accts,
       ...lvs.map(([name, L]) => tile(`${name} 실력`, L.bb - L.luck + rakeOf(L), `레이크 ${bbt(-rakeOf(L))} · 결과 ${bbt(L.bb)}`, lsc)),
       ...(stAll.sN || stAll.tN ? [tile('오늘 스틸', stAll.s + stAll.t, `뺏음${stAll.sN} 뺏김${stAll.tN}`, lsc)] : []),
+      ...(pz.list.length ? [{ label: '오늘 피기·잭팟', value: `내 것 ${pz.mine}번`, sub: `내 테이블에서 ${pz.list.length}번 터짐` }] : []),
     ],
-    meta: [`테이블 ${s.tables.length}개 · 손익 합 ${won(sum, true)}`, `${hms(s.at)} 기준 · 실력 = 운·레이크 뺀 몫${op[day]?.sfrom ? ` · 스틸은 ${clock(op[day].sfrom)}부터` : ''}`],
+    meta: [`테이블 ${s.tables.length}개 · 손익 합 ${won(sum, true)}`, ...pz.list.slice(0, 3).map(x => x.text), `${hms(s.at)} 기준 · 실력 = 운·레이크 뺀 몫${op[day]?.sfrom ? ` · 스틸은 ${clock(op[day].sfrom)}부터` : ''}`],
   };
   if (moved.length) item.fold = { label: '최근 변동', open: true, rows: moved.map(([t, a]) => movedRow(t, a)) };
   if (today.length >= 2) item.chart = { label: '오늘 보유 코인', unit: '억', zero: false, points: thin(today).map(p => ({ t: p.t, v: +(p.total / 1e8).toFixed(4) })) };
