@@ -232,16 +232,10 @@ const movedRow = (t, a) => {
     parts, tone: a.net > 0 ? 'up' : a.net < 0 ? 'down' : undefined, to: t.name, feed: '테이블', fold: true };
 };
 // 목록 한 벌 — 한 번 가져올 때도, 흘려보내기(--stream)에서 새 값이 올 때마다도 같은 것을 낸다
-/* 오늘 테이블에서 터진 피기·잭팟 — 판단 서버가 터진 순간 테이블 객체의 당첨 목록을 그대로 적은 것(항목 칸 이름은 게임 것). 내 닉네임이 들어 있으면 내 것 */
+/* 오늘 받은 내 피기 — 판단 서버가 터진 순간 적어 둔 것(게임 컴퓨터 aof/prizes.live.jsonl) */
 function prizeInfo(s) {
-  const nicks = new Set([...(s.tables || []).map(t => t.me), ...(s.accts || []).map(a => a.nick)].filter(Boolean));
-  const list = (s.prizes || []).slice().reverse().map(x => {
-    const vals = x.fields ? Object.values(x.fields).map(String) : [String(x.name || '')], mine = vals.some(v => nicks.has(v));
-    const nums = x.v != null ? won(x.v) : Object.entries(x.fields || {}).filter(([, v]) => /^\d+$/.test(v) && +v >= 10000).map(([k, v]) => `${k} ${won(+v)}`).join(' · ');
-    const strs = Object.entries(x.fields || {}).filter(([, v]) => !/^-?\d+$/.test(v)).map(([k, v]) => `${k} ${v}`).join(' · ');
-    return { mine, text: `${hm(x.at)} ${String(x.table || '').replace(/^AoF\s+/, '')} ${x.kind}${mine ? ' · 나' : ''}${x.name ? ' ' + x.name : ''} ${nums}${strs ? ' · ' + strs : ''}`.slice(0, 200) };
-  });
-  return { list, mine: list.filter(x => x.mine).length };
+  const list = (s.prizes || []).filter(x => x.amount > 0).slice().reverse();
+  return { list, sum: list.reduce((a, x) => a + x.amount, 0), rows: list.map(x => `${hm(x.at)} ${String(x.table || '').replace(/^AoF\s+/, '')} 피기 ${won(x.amount)}`) };
 }
 function render(mode, s) {
 if (mode === 'asset') {
@@ -269,9 +263,9 @@ if (mode === 'asset') {
       ...accts,
       ...lvs.map(([name, L]) => tile(`${name} 실력`, L.bb - L.luck + rakeOf(L), `레이크 ${bbt(-rakeOf(L))} · 결과 ${bbt(L.bb)}`, lsc)),
       ...(stAll.sN || stAll.tN ? [tile('오늘 스틸', stAll.s + stAll.t, `뺏음${stAll.sN} 뺏김${stAll.tN}`, lsc)] : []),
-      ...(pz.list.length ? [{ label: '오늘 피기·잭팟', value: `내 것 ${pz.mine}번`, sub: `내 테이블에서 ${pz.list.length}번 터짐` }] : []),
+      ...(pz.list.length ? [{ label: '오늘 피기', value: won(pz.sum), sub: `${pz.list.length}번 받음` }] : []),
     ],
-    meta: [`테이블 ${s.tables.length}개 · 손익 합 ${won(sum, true)}`, ...pz.list.slice(0, 3).map(x => x.text), `${hms(s.at)} 기준 · 실력 = 운·레이크 뺀 몫${op[day]?.sfrom ? ` · 스틸은 ${clock(op[day].sfrom)}부터` : ''}`],
+    meta: [`테이블 ${s.tables.length}개 · 손익 합 ${won(sum, true)}`, ...pz.rows.slice(0, 3), `${hms(s.at)} 기준 · 실력 = 운·레이크 뺀 몫${op[day]?.sfrom ? ` · 스틸은 ${clock(op[day].sfrom)}부터` : ''}`],
   };
   if (moved.length) item.fold = { label: '최근 변동', open: true, rows: moved.map(([t, a]) => movedRow(t, a)) };
   if (today.length >= 2) item.chart = { label: '오늘 보유 코인', unit: '억', zero: false, points: thin(today).map(p => ({ t: p.t, v: +(p.total / 1e8).toFixed(4) })) };
