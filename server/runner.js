@@ -1178,6 +1178,37 @@ ${squeeze(result, 12000)}`;
     for (const y of lent) if (y !== id) kick(p, y, 'all');
     return { settings: settingsFor(x, pc), auto: !!pc.auto, auto_since: pc.auto_since, every: pc.every || {}, gates: pc.gates || {}, features: featureState(pc), borrowed: pc.borrowed || {} };
   }
+  // 누른 뒤 3초 안에 안 끝난 스크립트 단계 — 다음 차례(10초)를 기다리지 않고 0.4초마다 잠깐씩 잠가 확인(최대 1분). 잠금을 쥐고 기다리지 않아 실시간 목록을 막지 않음
+  const following = new Set();
+  async function followUp(p, id){
+    const key = `${p}|${id}`;
+    if (following.has(key)) return;
+    following.add(key);
+    try {
+      for (const until = Date.now() + 60000; Date.now() < until;){
+        await new Promise(res => setTimeout(res, 400));
+        if (busy.has(key)) continue;
+        busy.add(key);
+        let more = false;
+        try {
+          const c = readConf(), x = await pluginOf(p, id), pc = plugConf(c, p, id), st = readState(p, id);
+          const prior = new Map(st.runs.map(r => [r.id, r.status]));
+          await advance(p, x, pc, st, c.ai).catch(() => {});
+          noteRuns(x, st, p);
+          writeState(p, id, st);
+          const ended = st.runs.filter(r => ['done', 'stopped'].includes(r.status) && prior.get(r.id) !== r.status);
+          if (ended.length){
+            for (const feed of x.feeds.filter(f => f.controls === 'project' || (f.refresh === 'after' && ended.some(r => r.feed === f.name)))) await refreshFeed(p, x, pc, feed, st, c.ai);
+            writeState(p, id, st);
+          }
+          more = st.runs.some(r => ['running', 'queued'].includes(r.status) && (r.steps.find(s => s.status === 'running') || {}).kind === 'script');
+        } catch (e) { console.error(`플러그인 바로 확인 ${key}: ${e.message}`); }
+        finally { busy.delete(key); }
+        if (!more) break;
+      }
+    } finally { following.delete(key); }
+  }
+
   // 누른 것 — 켠 컴퓨터면 바로, 아니면 이 컴퓨터 이름의 받은편지함에 남겨 동기화로 보낸다
   async function act(p, id, a){
     const x = await pluginOf(p, id), action = { ...a, id: 'a' + crypto.randomBytes(6).toString('hex'), at: now(), from: HOST };
@@ -1200,7 +1231,11 @@ ${squeeze(result, 12000)}`;
           }
           noteRuns(x, st, p);
           const ended = st.runs.filter(r => ['done', 'stopped'].includes(r.status) && prior.get(r.id) !== r.status);
-          if (ended.length) for (const feed of x.feeds.filter(f => f.controls === 'project' || (f.refresh === 'after' && ended.some(r => r.feed === f.name)))) await refreshFeed(p, x, plugConf(c, p, id), feed, st, c.ai);
+          if (ended.length){
+            writeState(p, id, st);   // '끝남'을 먼저 보이게 — 목록 새로고침은 그 뒤에
+            for (const feed of x.feeds.filter(f => f.controls === 'project' || (f.refresh === 'after' && ended.some(r => r.feed === f.name)))) await refreshFeed(p, x, plugConf(c, p, id), feed, st, c.ai);
+          }
+          if (st.runs.some(r => ['running', 'queued'].includes(r.status) && (r.steps.find(s => s.status === 'running') || {}).kind === 'script')) followUp(p, id);
         }
         writeState(p, id, st);
         return { applied: true, state: st };
