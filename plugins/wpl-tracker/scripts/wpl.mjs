@@ -762,5 +762,7 @@ function stream() {
       try { fs.writeFileSync(path.join(CTL, f.replace(/\.req$/, '.ack')), JSON.stringify({ t: 'ack', ok: false, error: 'nolink' })); } catch {}
     }
   };
-  beat(); setInterval(beat, 500); setInterval(emit, 150); setInterval(pickup, 25);   // 받은 줄은 0.15초 안에 목록으로
+  beat(); setInterval(beat, 500); setInterval(emit, 150); setInterval(pickup, 25);
+  { const me = fileURLToPath(import.meta.url), t0 = fs.statSync(me).mtimeMs;   // 플러그인을 새로 설치하면 끝낸다 — 서버가 새 코드로 다시 띄운다
+    setInterval(() => { let t = t0; try { t = fs.statSync(me).mtimeMs; } catch {} if (t !== t0) process.exit(0); }, 2000).unref?.(); }   // 받은 줄은 0.15초 안에 목록으로
 }
