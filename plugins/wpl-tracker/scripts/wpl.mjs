@@ -521,6 +521,7 @@ function liveView(s) {
     tables: (s.tables || []).map(t => { const raw = s.multi ? String(t.name).replace(/ · [^·]+$/, '') : t.name; return { raw, short: raw.replace(/^AoF\s+/, ''), b64: b64(raw), host: t.host, ev: t.ev?.ev ?? null, acct: t.acct, level: t.level || null, players: t.players ?? null,
       headsUp: !!t.headsUp, chips: t.money?.chips ?? null, net: t.recent?.net ?? null, bb: t.recent?.bb ?? null, hands: t.recent?.hands ?? 0,
       opponents: (t.opponents || []).slice(0, 8),
+      live: t.live || null,
       ...(() => { const x = session(t.name); return x ? { series: thin(x.series, 40), sessBb: r1(x.bb), sessHands: x.hands, people: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), net: Math.round((x.vs || {})[o.name] || 0) })) } : {}; })() }; }),
   };
 }
