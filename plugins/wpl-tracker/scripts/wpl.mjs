@@ -462,7 +462,12 @@ function seatsView(s) {
     const tab = s.multi ? tabName(acct || { label: h.label }) : null, own = t => t.host === h.host, base = t => s.multi ? t.name.replace(/ · [^·]+$/, '') : t.name;
     const mine = (s.tables || []).filter(own);
     const cfg = seat?.cfg || {}, leave = seat?.leave || {}, adv = seat?.advice || {};
-    const auto = cfg.auto === true;
+    const auto = cfg.auto === true, clickAuto = seat?.clickAuto === true;
+    items.push({ id: `_자동:${h.label}`, ...(tab ? { tab } : {}), title: clickAuto ? '자동 클릭 켜짐' : '자동 클릭 꺼짐 — 수동',
+      tags: [clickAuto ? '자동' : '수동', ...(seat?.cmdSeq ? [`명령 ${seat.cmdSeq}`] : [])],
+      meta: [clickAuto ? '올인·폴드·프로필·입장·착석·퇴장을 매크로가 직접 클릭해요' : '지금은 커서만 안내해요 — [자동 켜기]를 누르면 자동 클릭',
+        '자리관리는 항상 실행 중이며 pkm 명령이 올 때만 움직여요'],
+      starts: ['자동 켜기', '자동 끄기', '매크로 실행', '매크로 종료', '자동 입장', '자동 대기'], vars: { host: h.host } });
     items.push({ id: `_설정:${h.label}`, ...(tab ? { tab } : {}), title: `${cfg.channel || '피쉬'} 채널로 입장 · 최대 ${cfg.max ? cfg.max + '테이블' : '테이블 제한 없음'} · 지금 ${mine.length}개`,
       tags: [...(seat?.need ? [`${seat.need}개 더 열 수 있음`] : []), ...(auto ? ['기대 마이너스면 자동 퇴장 요청'] : [])],
       meta: [!seat ? '이 게임 컴퓨터의 스크립트가 옛 버전이에요' : !seat.server ? '판단 서버가 꺼져 있어요 — 플레이 매크로를 켜면 자리 추천·퇴장 타이밍을 잡아요'
@@ -512,6 +517,25 @@ async function action() {
     const n = parseInt(String(args.answer).replace(/[^0-9]/g, ''), 10) || 0;
     const r = await vmRun(host, `scripts\\table-pick.mjs --max ${n || 'off'}`);
     return r.error ? { error: r.error } : { summary: n ? `최대 ${n}테이블` : '테이블 수 제한 없음' };
+  }
+  if (mode === 'auto') {
+    const c = args['--off'] ? 'off' : args['--on'] ? 'on' : 'status';
+    const r = await vmRun(host, `scripts\\auto-ctl.mjs ${c}`);
+    return r.error ? { error: r.error } : { summary: r.out };
+  }
+  if (mode === 'macro') {
+    const c = args['--stop'] ? 'stop' : args['--start'] ? 'start' : 'status';
+    const r = await vmRun(host, `scripts\\macro-ctl.mjs ${c}`);
+    return r.error ? { error: r.error } : { summary: r.out };
+  }
+  if (mode === 'seat') {
+    const c = String(args.cmd || 'idle');
+    if (!['join', 'sit', 'idle', 'leave'].includes(c)) return { error: '자리 명령이 이상해요' };
+    const raw = String(args.table || '').replace(/[^A-Za-z0-9+/=]/g, '');
+    const r = await vmRun(host, `scripts\\seat-cmd.mjs ${c}${raw ? ` --table=${raw}` : ''}`);
+    if (r.error) return { error: r.error };
+    let name = ''; try { name = raw ? Buffer.from(raw, 'base64').toString('utf8') : ''; } catch {}
+    return { summary: `${r.out}${name ? ` · ${name}` : ''}` };
   }
   return null;
 }
