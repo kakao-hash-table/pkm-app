@@ -631,7 +631,7 @@ async function oppHistView() {
 
 if (mode === 'opphist') oppHistView().then(print);
 else if (mode === 'jp') jpView().then(print);
-else if (mode === 'leave' || mode === 'seatmax' || mode === 'seatch') action().then(print);
+else if (['leave', 'seatmax', 'seatch', 'auto', 'macro', 'seat'].includes(mode)) action().then(print);
 else if (!STREAM) snapshot().then(s => print(render(mode, s)));
 else stream();
 
