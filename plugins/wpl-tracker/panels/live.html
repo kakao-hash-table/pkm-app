@@ -119,8 +119,8 @@ details{margin-top:20px}summary{cursor:pointer;font-weight:600;min-height:40px;d
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const CH = ['미니', '피쉬', '초보', '중수1', '중수2', '프로'];
-  const BUYIN0 = { 미니: 1e5, 초보: 1e7, 중수1: 5e7, 중수2: 1e8 };
+  const CH = ['미니', '피쉬', '초보', '중수1', '중수2', '프로', '마스터'];
+  const BUYIN0 = { 미니: 1e5, 피쉬: 2e6, 초보: 1e7, 중수1: 5e7, 중수2: 1e8, 프로: 2e8, 마스터: 1e9 };   // 로비의 바이인(2026-12-13 확인) — 게임 컴퓨터가 배운 값이 있으면 그것
   const BI = [10, 20, 30, 50, 70, 100, 150, 200, 300, 500, 1000];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const won = n => { if (n == null || !isFinite(n)) return '—'; const a = Math.abs(n), s = n < 0 ? '−' : '';

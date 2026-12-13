@@ -42,7 +42,7 @@ const dayOf = iso => new Date(iso).toLocaleDateString('sv-SE');   // 이 컴퓨�
 //   연결이 끊긴 컴퓨터는 마지막으로 읽은 값을 10분까지 씀
 const HOSTS = String(args.host || '').split(',').map(x => x.trim()).filter(Boolean).map(x => { const m = /^(.+?)=(.+)$/.exec(x); return m ? { label: m[1].trim(), host: m[2].trim() } : { label: x, host: x }; });
 const STALE_MS = 10 * 60000, AWAY_MS = 4 * 864e5;
-const hostFile = h => path.join(CACHE, `snap.${h.host}.json`);
+const hostFile = h => path.join(CACHE, `snap.${h.host}.json`), CTL = path.join(CACHE, 'ctl');
 const settingsError = () => {
   const dir = String(args.dir || '');
   if (!HOSTS.length || !dir) return 'settings';
@@ -508,20 +508,43 @@ function liveView(s) {
 // 실시간 패널의 명령 — ctl set <JSON> · ctl leave|cancel <host> <base64 테이블>. 결과는 JSON 한 줄
 async function ctl() {
   const pos = process.argv.slice(3).filter(a => !a.startsWith('--')), [cmd, a1, a2] = pos;
+  const OFF = /Host is down|No route|timed out|Connection refused|Could not resolve/i;
+  // 한 대에 명령 하나: 열린 실시간 연결(실시간 패널을 보는 동안 늘 있음)로 보내 VM 이 같은 프로세스 안에서 처리 — 없거나 2.5초 안에 답이 없으면 ssh 로
+  const one = async (h, args, sshCmd) => {
+    const id = `${process.pid}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, ack = path.join(CTL, `${id}.ack`);
+    try {
+      const lk = fs.statSync(path.join(CACHE, 'stream.lock'));
+      if (Date.now() - lk.mtimeMs < 3000) {
+        fs.mkdirSync(CTL, { recursive: true });
+        fs.writeFileSync(path.join(CTL, `${id}.req.tmp`), JSON.stringify({ host: h.host, line: JSON.stringify({ t: 'ctl', id, args }) }));
+        fs.renameSync(path.join(CTL, `${id}.req.tmp`), path.join(CTL, `${id}.req`));
+        for (const until = Date.now() + 2500; Date.now() < until;) {
+          await new Promise(r => setTimeout(r, 15));
+          let a = null; try { a = JSON.parse(fs.readFileSync(ack, 'utf8')); } catch { continue; }
+          fs.rmSync(ack, { force: true });
+          if (a.error !== 'nolink') { delete a.t; delete a.id; return { ...a, via: 'live' }; }
+          break;
+        }
+        try { fs.rmSync(path.join(CTL, `${id}.req`), { force: true }); } catch {}
+      }
+    } catch {}
+    const r = await vmRun(h.host, sshCmd);
+    if (r.error) return OFF.test(r.error) ? { ok: false, off: true, error: '게임 컴퓨터가 꺼져 있어요' } : { ok: false, error: r.error };
+    try { return { ...JSON.parse(String(r.out || '').split('\n').pop() || '{}'), via: 'ssh' }; } catch { return r.out != null ? { ok: true, via: 'ssh' } : { ok: false, error: '답을 못 읽었어요' }; }
+  };
+  const sum = out => { const e = Object.entries(out), good = e.filter(([, r]) => r.ok), bad = e.filter(([, r]) => !r.ok && !r.off);
+    return { ok: good.length > 0 && !bad.length, hosts: out, ...(bad.length || !good.length ? { error: (bad.length ? bad : e).map(([h, r]) => `${h}: ${r.error}`).join(' · ') } : {}) }; };
   if (cmd === 'set') {
     let o; try { o = JSON.parse(String(a1 || '')); } catch { return { ok: false, error: '설정 값이 JSON 이 아니에요' }; }
     const b64 = Buffer.from(JSON.stringify(o), 'utf8').toString('base64');
-    const rs = await Promise.all(HOSTS.map(h => vmRun(h.host, `scripts\\pilot-ctl.mjs set ${b64}`)));
-    const out = Object.fromEntries(HOSTS.map((h, i) => { const r = rs[i]; let j = null; try { j = JSON.parse(String(r.out || '').split('\n').pop()); } catch {} return [h.host, r.error ? { ok: false, error: r.error } : j || { ok: false, error: '답을 못 읽었어요' }]; }));
-    const bad = Object.entries(out).filter(([, r]) => !r.ok);
-    return { ok: !bad.length, hosts: out, ...(bad.length ? { error: bad.map(([h, r]) => `${h}: ${r.error}`).join(' · ') } : {}) };
+    const rs = await Promise.all(HOSTS.map(h => one(h, ['set', b64], `scripts\\pilot-ctl.mjs set ${b64}`)));
+    return sum(Object.fromEntries(HOSTS.map((h, i) => [h.host, rs[i]])));
   }
   if (cmd === 'leave' || cmd === 'cancel') {
     const h = HOSTS.find(h => h.host === a1), t = String(a2 || '');
     if (!h) return { ok: false, error: '모르는 게임 컴퓨터예요' };
     if (!/^[A-Za-z0-9+/=]+$/.test(t)) return { ok: false, error: '테이블 이름이 없어요' };
-    const r = await vmRun(h.host, `scripts\\table-leave.mjs ${cmd === 'cancel' ? '--cancel ' : '--now '}b64:${t}`);
-    return r.error ? { ok: false, error: r.error } : { ok: true };
+    return sum({ [h.host]: await one(h, [cmd, `b64:${t}`], `scripts\\table-leave.mjs ${cmd === 'cancel' ? '--cancel ' : '--now '}b64:${t}`) });
   }
   return { ok: false, error: `모르는 명령이에요: ${cmd || '(없음)'}` };
 }
@@ -697,7 +720,10 @@ function stream() {
     c.lastLine = Date.now();
     ch.stdout.setEncoding('utf8');
     ch.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!l) continue; c.lastLine = Date.now(); got = true;
-      let s; try { s = JSON.parse(l); } catch { continue; } put(c.h, s); } });
+      let s; try { s = JSON.parse(l); } catch { continue; }
+      if (s.t === 'ack') { try { fs.mkdirSync(CTL, { recursive: true }); fs.writeFileSync(path.join(CTL, `${String(s.id).replace(/[^\w-]/g, '')}.ack`), JSON.stringify(s)); } catch {} continue; }
+      if (s.ctl) c.ctl = true;   // 이 VM 의 스냅샷이 stdin 명령을 받는다
+      put(c.h, s); } });
     ch.stderr.on('data', d => { err = (err + d).slice(-2000); });
     // 잘 받다가 끊겼으면(게임 컴퓨터 쪽을 다시 켬 등) 조용히 다시 잇고, 이번 접속에서 한 줄도 못 받았을 때만 오류로 보임
     ch.on('exit', code => { c.ch = null; c.retryAt = Date.now() + (got ? 1000 : 5000); if (code && !got) fail(c.h, 'ssh', err.trim().split('\n').pop()?.slice(0, 160)); });
@@ -724,5 +750,17 @@ function stream() {
     }
     emit();
   };
-  beat(); setInterval(beat, 500); setInterval(emit, 150);   // 받은 줄은 0.15초 안에 목록으로
+  // 패널 명령: ctl 이 CTL/<id>.req 에 { host, line } 을 두면 열린 연결의 stdin 으로 바로 보낸다(새 ssh·node 없이). 연결이 없으면 nolink 답 → ctl 이 ssh 로
+  const pickup = () => {
+    if (!lead) return;
+    let names = []; try { names = fs.readdirSync(CTL).filter(f => f.endsWith('.req')); } catch { return; }
+    for (const f of names) {
+      const fp = path.join(CTL, f); let r = null; try { r = JSON.parse(fs.readFileSync(fp, 'utf8')); } catch {} try { fs.rmSync(fp, { force: true }); } catch {}
+      if (!r) continue;
+      const c = conns.find(c => c.h.host === r.host && c.ch && c.ctl && Date.now() - c.lastLine < 20000);
+      if (c) { try { c.ch.stdin.write(r.line + '\n'); continue; } catch {} }
+      try { fs.writeFileSync(path.join(CTL, f.replace(/\.req$/, '.ack')), JSON.stringify({ t: 'ack', ok: false, error: 'nolink' })); } catch {}
+    }
+  };
+  beat(); setInterval(beat, 500); setInterval(emit, 150); setInterval(pickup, 25);   // 받은 줄은 0.15초 안에 목록으로
 }

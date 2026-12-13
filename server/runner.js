@@ -312,8 +312,8 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
         .map(([k, v]) => [k, typeof v === 'number' && Number.isFinite(v) ? v : v == null || v === '' ? null : clip(v, 40)]))
     };
   }
-  async function scriptJob(conn, x, ref, args, cwd){
-    const body = { plugin: { id: x.id, root: x.path }, args, tag: `plugin:${x.id}` };
+  async function scriptJob(conn, x, ref, args, cwd, extra){
+    const body = { plugin: { id: x.id, root: x.path }, args, tag: `plugin:${x.id}`, ...extra };
     if (/^scripts\//.test(ref)) body.plugin_script = ref; else body.script = ref;
     if (cwd) body.cwd = cwd;
     return (await ai(conn, '/v1/jobs', { method: 'POST', body: JSON.stringify(body) })).job;
@@ -1427,10 +1427,10 @@ ${squeeze(result, 12000)}`;
     const { x, g } = await panelOf(p, id, name);
     if (!g.cmd) throw fail(400, '이 패널에는 cmd가 없어요');
     const conf = readConf(), base = panelArgs(x, plugConf(conf, p, id), g.cmd);
-    let job = await scriptJob(conf.ai, x, base[0], [...base.slice(1), ...args]);
+    let job = await scriptJob(conf.ai, x, base[0], [...base.slice(1), ...args], null, { quick: true });   // 화면에서 누른 짧은 명령 — 목록 새로고침 뒤에 줄 서지 않게(옛 AI 서버는 이 칸을 무시)
     for (const t0 = Date.now(); !['done', 'error', 'canceled'].includes(job.status);){
       if (Date.now() - t0 > 30000) throw fail(504, '명령이 30초 안에 끝나지 않았어요');
-      await new Promise(r => setTimeout(r, 60));
+      await new Promise(r => setTimeout(r, 30));
       job = (await ai(conf.ai, `/v1/jobs/${job.id}`)).job;
     }
     if (job.status !== 'done') return { ok: false, error: jobError(job) };
