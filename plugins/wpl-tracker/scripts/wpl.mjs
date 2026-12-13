@@ -510,7 +510,9 @@ async function action() {
       choices: SEAT_CHANNELS.map(c => ({ value: c, label: c, ...(c === String(args.channel || '') ? { hint: '지금' } : {}) })) } };
     const c = String(args.answer).trim(); if (!SEAT_CHANNELS.includes(c)) return { error: `채널은 ${SEAT_CHANNELS.join(' · ')} 중 하나예요` };
     const r = await vmRun(host, `scripts\\table-pick.mjs --channel ${c}`);
-    return r.error ? { error: r.error } : { summary: `${c} 채널로 입장` };
+    if (r.error) return { error: r.error };
+    const kick = await vmRun(host, `scripts\\seat-cmd.mjs channel --channel=${c}`);
+    return kick.error ? { error: kick.error } : { summary: `${c} 채널로 입장 — 자리관리 매크로에 명령 전달` };
   }
   if (mode === 'seatmax') {
     if (args.answer == null) return { ask: { question: '최대 몇 테이블까지 앉을까요?', hint: '0 이면 제한 없음. 모자라면 자리 관리 매크로가 랜덤입장을 다시 해요', free: true, free_type: 'number', inline: true, value: String(args.max || '') } };
