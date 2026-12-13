@@ -31,6 +31,10 @@ h3{font-size:15px;margin:22px 0 8px;display:flex;gap:8px;align-items:baseline}
 .sum div{background:var(--card);border-radius:12px;padding:10px 12px;min-width:0}.sum span{display:block;font-size:12px}.sum b{font-size:17px;white-space:nowrap}
 .up{color:var(--up)}.down{color:var(--down)}
 ul,ol{list-style:none;margin:0;padding:0}
+.ai{margin:12px 0 4px;background:var(--card);border-radius:12px;padding:10px 12px}.ai h3{font-size:15px}
+.ai li{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}.ai li:first-child{border-top:0}
+.ai li>span{white-space:nowrap}.ai .tn{font-weight:700}.ai .res{margin-left:auto;font-weight:700}.ai li.on{border-left:3px solid var(--acc);padding-left:8px;margin-left:-4px}
+.tables li.ai-on{box-shadow:inset 3px 0 0 var(--acc);padding-left:10px}
 .tables li{border-bottom:1px solid var(--line);padding:10px 2px;display:flex;align-items:flex-start;gap:10px}
 .tables .th{display:flex;align-items:baseline;gap:6px;min-width:0}.tables .th small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tables .side{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
@@ -111,6 +115,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <div><span class="mute">오늘</span><b id="today" class="num">—</b></div>
       <div><span class="mute">앉은 방</span><b id="seated" class="num">—</b></div>
     </div>
+    <div class="ai"><h3>내 올인 승부 <span class="mute small">진행 중 · 방금 끝난 것</span></h3><ul id="ai-list"></ul><p id="ai-empty" class="mute small">지금 올인 승부가 없어요</p></div>
     <h3>테이블 <span class="mute small">그래프는 이 방에서의 누적 bb</span></h3>
     <ul id="tables" class="tables"></ul>
     <p id="tables-empty" class="empty">앉은 테이블이 없어요</p>
@@ -319,7 +324,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${what} ${bb(last)}"><line x1="0" x2="${w}" y1="${y(0)}" y2="${y(0)}"/><polyline points="${pts}" style="stroke:var(--${last > 0 ? 'up' : last < 0 ? 'down' : 'mute'})"/></svg>`;
   };
 
-  const lastSeen = {}, lastNew = {}, pplOpen = new Set();
+  const lastSeen = {}, lastNew = {}, pplOpen = new Set(), aiDone = new Map();   // 방금 끝난 내 올인 승부: 키 → { 처음 본 시각, 줄 }
   document.addEventListener('toggle', e => { const d = e.target; if (d.matches?.('details.ppl')) d.open ? pplOpen.add(d.dataset.k) : pplOpen.delete(d.dataset.k); }, true);
   function drawNow() {
     const tabs = D.tables || [], multi = new Set(tabs.map(t => t.host)).size > 1, total = (D.gold || 0) + tabs.reduce((a, t) => a + (t.chips || 0), 0);
@@ -347,7 +352,8 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       const P = t.people || t.opponents?.map(name => ({ name })) || [], k = `${t.host}|${t.raw}`;
       const ppl = P.map(o => `<span>${esc(o.name)}${o.badge ? ` <span class="mute">${esc(o.badge)}</span>` : ''}${o.net ? ` <span class="num ${tone(o.net)}">${signed(o.net)}</span>` : ''}</span>`).join('');
       const msg = live?.text || L?.why || '';
-      return `<li><div class="t"><div class="th"><b>${esc(t.short)}</b>${multi ? ` <span class="mute small">${esc(t.acct || '')}</span>` : ''}${t.headsUp ? '<span class="tag warn">1:1</span>' : ''}${state ? `<span class="tag">${state}</span>` : ''}
+      const meS = t.live?.seats?.find(x => x.me), aiOn = !!(meS && meS.play && !meS.folded && meS.allin);
+      return `<li${aiOn ? ' class="ai-on"' : ''}><div class="t"><div class="th"><b>${esc(t.short)}</b>${multi ? ` <span class="mute small">${esc(t.acct || '')}</span>` : ''}${t.headsUp ? '<span class="tag warn">1:1</span>' : ''}${state ? `<span class="tag">${state}</span>` : ''}
           <small class="num mute">칩 ${won(t.chips)} · <span class="${tone(t.sessBb)}">${bb(t.sessBb ?? 0)}</span> ${t.sessHands ?? t.hands ?? 0}판</small></div>
         ${handLine(t.live)}
         ${lastLine(t, t.live)}
@@ -357,6 +363,17 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
         ${L ? `<button class="b" type="button" data-act="cancel" data-host="${esc(t.host)}" data-t="${esc(t.b64)}"${live?.busy ? ' disabled' : ''}>예약 취소</button>`
             : `<button class="b" type="button" data-act="leave" data-host="${esc(t.host)}" data-t="${esc(t.b64)}" aria-label="${esc(t.short)} 이번 판 끝나고 나가기"${live?.busy ? ' disabled' : ''}>나가기</button>`}</div></li>`; }).join('');
     $('#tables-empty').hidden = !!tabs.length;
+    // 내 올인 승부: 진행 중(내가 올인·콜하고 상대도 남음) + 방금 끝난 것(90초, 최대 4개)
+    const now = Date.now(), on = [];
+    for (const t of tabs) { const L = t.live, me = L?.seats?.find(x => x.me); if (!me || !me.play || me.folded || !me.allin) continue;
+      const vs = L.seats.filter(x => !x.me && x.play && !x.folded); if (!vs.length) continue;
+      on.push(`<li class="on"><span class="tn">${esc(t.short)}</span>${L.showdown ? '<span class="tag">쇼다운</span>' : '<span class="mute">진행 중</span>'}<span>나 ${cardsH(me.cards)}</span><span class="mute">vs</span>${vs.map(x => `<span>${esc(x.name)}${x.cards ? ' ' + cardsH(x.cards) : x.allin ? ' <span class="mute">올인</span>' : ''}</span>`).join('')}</li>`); }
+    for (const t of tabs) { const x = t.live?.last; if (!x || !/올인|콜/.test(x.act) || !(x.vs || []).length) continue; const k = `${t.host}|${t.raw}|${x.at}`;
+      if (!aiDone.has(k) && now - (lastNew[`${t.host}|${t.raw}`] || 0) < 5000) aiDone.set(k, { at: now, html: `<li><span class="tn">${esc(t.short)}</span><span>나 ${cardsH(x.cards)}</span><span class="mute">vs</span>${x.vs.map(o => `<span>${esc(o.name)}${o.cards ? ' ' + cardsH(o.cards) : ''}</span>`).join('')}<span class="res num ${tone(x.bb)}">${bb(x.bb)}</span></li>` }); }
+    for (const [k, v] of aiDone) if (now - v.at > 90000) aiDone.delete(k);
+    const done = [...aiDone.values()].sort((a, b) => b.at - a.at).slice(0, 4).map(v => v.html);
+    $('#ai-list').innerHTML = on.join('') + done.join('');
+    $('#ai-empty').hidden = !!(on.length || done.length);
   }
 
   function drawRec() {
