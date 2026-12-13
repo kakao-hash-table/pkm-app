@@ -18,6 +18,8 @@ const profile = args.profile ? path.resolve(args.profile) : path.resolve(here, '
 const DATA = path.join(profile, '_플러그인', '.data', 'wpl-tracker'), CACHE = path.join(DATA, '.cache'), HIST = path.join(DATA, 'history.json'), SNAP = path.join(CACHE, 'snap.json'), SESS = path.join(DATA, 'sessions.json'), OPP = path.join(DATA, 'opponents.json'), ACCTS = path.join(DATA, 'accounts.json');
 const readJ = (f, d = {}) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
 const b64 = x => Buffer.from(String(x), 'utf8').toString('base64');
+const CJ = {};   // 실시간 패널은 0.3초마다 다시 그림 — 파일은 바뀐 때만 다시 읽음
+const readC = (f, d = {}) => { let m; try { m = fs.statSync(f).mtimeMs; } catch { return d; } const c = CJ[f]; if (c && c.m === m) return c.v; const v = readJ(f, d); CJ[f] = { m, v }; return v; };
 const chipsOf = s => (s.tables || []).reduce((a, t) => a + (t.money?.chips || 0), 0);   // 테이블에 앉아 있는 칩 (바이인으로 잔고에서 빠져 있는 돈)
 const totalOf = s => Math.round(s.gold + chipsOf(s));
 // 보유 기록 한 점이 어느 계정들의 합인지 — 합친 계정이 바뀌면(한 대가 꺼짐 등) '오늘' 비교·그래프를 그 묶음끼리만
@@ -170,7 +172,7 @@ function keep(s) {   // 판 결과를 테이블별로 쌓는다 (같은 판은 �
   return s;
 }
 const session = name => {
-  let ss = {}; try { ss = JSON.parse(fs.readFileSync(SESS, 'utf8')); } catch {}
+  const ss = readC(SESS);
   const x = ss[name]; if (!x) return null;
   const hs = Object.entries(x.hands).sort(([a], [b]) => a.localeCompare(b));
   if (!hs.length) return { hands: 0, net: 0, bb: 0, series: [], from: null };
@@ -491,10 +493,25 @@ function seatsView(s) {
   return { items };
 }
 /* 실시간 패널(panels/실시간.html)에 넘기는 한 줄 — 목록(items)이 아니라 화면이 그릴 값만 가볍게 */
+// 실시간 패널 한 벌 — 지금(테이블·사람) · 기록(오늘 보유 그래프·등급별·최근 올인) · 상대(오늘 주고받은 사람). 휴대폰이 0.3초마다 받으니 작게
 function liveView(s) {
   if (s.error) return { at: s.at, error: s.error, detail: s.detail || null, hosts: HOSTS.map(h => ({ host: h.host, label: h.label })) };
+  const r1 = x => Math.round(x * 10) / 10;
+  const H = readC(HIST, []), key = acctKey(s), today = H.filter(p => p.total != null && dayOf(p.t) === dayOf(s.at) && (p.k || '') === key);
+  const op = readC(OPP), day = Object.keys(op).sort().pop(), DAY = dayData(op, day, null), O = DAY.opp || {};
+  const here = {}; for (const t of s.tables || []) for (const o of t.opps || (t.opponents || []).map(name => ({ name }))) (here[o.name] ||= { o, tables: [] }).tables.push(String(t.name).replace(/^AoF\s+/, '').replace(/ · [^·]+$/, ''));
+  const badgeOf = o => o ? (o.style === '균형형' ? '균형형' : typeBadge(o.type) || (o.exploit ? '익스' : null)) : null;
+  const opps = Object.entries(O).filter(([n, o]) => o.net || here[n]).sort(([n1, a], [n2, b]) => (here[n2] ? 1 : 0) - (here[n1] ? 1 : 0) || Math.abs(b.net) - Math.abs(a.net)).slice(0, 30 + Object.keys(here).length)
+    .map(([name, o]) => { const w = here[name]; return { name, net: Math.round(o.net), bb: r1(o.bb), hands: o.hands, luck: r1(o.luck || 0), skill: r1(o.bb - (o.luck || 0) + rakeOf(o)), at: w ? w.tables : null, badge: badgeOf(w?.o), ...(w ? { lines: personDetail(w.o, null).lines.slice(0, 6) } : {}) }; });
+  for (const [name, w] of Object.entries(here)) if (!O[name] && opps.length < 40) opps.push({ name, net: 0, bb: 0, hands: 0, at: w.tables, badge: badgeOf(w.o), lines: personDetail(w.o, null).lines.slice(0, 6) });
+  const moved = (s.tables || []).flatMap(t => (t.allins || []).map(a => [t, a])).sort(([, x], [, y]) => String(y.at).localeCompare(String(x.at))).slice(0, 10)
+    .map(([t, a]) => ({ at: clock(a.at), table: String(t.name).replace(/^AoF\s+/, '').replace(/ · [^·]+$/, ''), eq: a.eq ?? null, net: r1(a.net || 0),
+      seats: [a.me, ...(a.opps || [])].filter(Boolean).sort((x, y) => (x.act === '올인' ? 0 : 1) - (y.act === '올인' ? 0 : 1)).map(o => ({ me: o === a.me, name: o === a.me ? '나' : o.name, cards: o.cards || null, act: o.act || '' })) }));
   return {
     at: s.at, gold: s.gold, down: s.down || [],
+    today: { from: today[0]?.t || null, start: today[0]?.total ?? null, pts: thin(today, 120).map(p => [Date.parse(p.t), p.total]) },
+    levels: Object.entries(DAY.lv || {}).filter(([, L]) => L.hands).sort(([, a], [, b]) => b.hands - a.hands).map(([name, L]) => ({ name, hands: L.hands, bb: r1(L.bb), luck: r1(L.luck || 0), skill: r1(L.bb - (L.luck || 0) + rakeOf(L)) })),
+    moved, opps, oppFrom: DAY.from || null,
     hosts: HOSTS.map(h => {
       const a = (s.accts || []).find(a => a.hk === h.host) || null, seat = s.seats?.[h.host] || null;
       return { host: h.host, label: a?.label || h.label, gold: a?.gold ?? null, chips: a?.chips ?? 0, at: a?.at || null, err: a?.err || null, pilot: s.pilots?.[h.host] || null,
@@ -502,7 +519,8 @@ function liveView(s) {
     }),
     tables: (s.tables || []).map(t => { const raw = s.multi ? String(t.name).replace(/ · [^·]+$/, '') : t.name; return { raw, short: raw.replace(/^AoF\s+/, ''), b64: b64(raw), host: t.host, ev: t.ev?.ev ?? null, acct: t.acct, level: t.level || null, players: t.players ?? null,
       headsUp: !!t.headsUp, chips: t.money?.chips ?? null, net: t.recent?.net ?? null, bb: t.recent?.bb ?? null, hands: t.recent?.hands ?? 0,
-      opponents: (t.opponents || []).slice(0, 8) }; }),
+      opponents: (t.opponents || []).slice(0, 8),
+      ...(() => { const x = session(t.name); return x ? { series: thin(x.series, 40), sessBb: r1(x.bb), sessHands: x.hands, people: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), net: Math.round((x.vs || {})[o.name] || 0) })) } : {}; })() }; }),
   };
 }
 // 실시간 패널의 명령 — ctl set <JSON> · ctl leave|cancel <host> <base64 테이블>. 결과는 JSON 한 줄
