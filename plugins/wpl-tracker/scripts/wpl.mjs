@@ -465,9 +465,9 @@ function seatsView(s) {
     const auto = cfg.auto === true, clickAuto = seat?.clickAuto === true;
     items.push({ id: `_자동:${h.label}`, ...(tab ? { tab } : {}), title: clickAuto ? '자동 클릭 켜짐' : '자동 클릭 꺼짐 — 수동',
       tags: [clickAuto ? '자동' : '수동', ...(seat?.cmdSeq ? [`명령 ${seat.cmdSeq}`] : [])],
-      meta: [clickAuto ? '올인·폴드·프로필·입장·착석·퇴장을 매크로가 직접 클릭해요' : '지금은 커서만 안내해요 — [자동 켜기]를 누르면 자동 클릭',
+      meta: [clickAuto ? '올인·폴드·프로필·입장·착석·퇴장을 매크로가 직접 클릭해요' : '지금은 커서만 안내해요 — [자동 클릭 켜기]를 누르면 자동 클릭',
         '자리관리는 항상 실행 중이며 pkm 명령이 올 때만 움직여요'],
-      starts: ['자동 켜기', '자동 끄기', '매크로 실행', '매크로 종료', '자동 입장', '자동 대기'], vars: { host: h.host } });
+      starts: ['자동 클릭 켜기', '자동 클릭 끄기 (수동으로 복귀)', '매크로 exe 실행', '내가 띄운 매크로만 종료', '로비에서 테이블 입장', '자리관리 대기로'], vars: { host: h.host } });
     items.push({ id: `_설정:${h.label}`, ...(tab ? { tab } : {}), title: `${cfg.channel || '피쉬'} 채널로 입장 · 최대 ${cfg.max ? cfg.max + '테이블' : '테이블 제한 없음'} · 지금 ${mine.length}개`,
       tags: [...(seat?.need ? [`${seat.need}개 더 열 수 있음`] : []), ...(auto ? ['기대 마이너스면 자동 퇴장 요청'] : [])],
       meta: [!seat ? '이 게임 컴퓨터의 스크립트가 옛 버전이에요' : !seat.server ? '판단 서버가 꺼져 있어요 — 플레이 매크로를 켜면 자리 추천·퇴장 타이밍을 잡아요'
