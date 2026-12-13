@@ -263,7 +263,7 @@ const peopleOf = (t, vs = {}, D = {}) => {
 };
 // pkm 그래프는 점을 앞에서부터 200개만 그림 → 전체를 고르게 200개 이하로 줄임 (처음·마지막 점은 꼭 넣음)
 const thin = (a, max = 200) => a.length <= max ? a : Array.from({ length: max }, (_, i) => a[Math.round(i * (a.length - 1) / (max - 1))]);
-const clock = at => String(at || '').slice(11, 16);   // 게임 기록 시각 'YYYY-MM-DD HH:MM:SS' → HH:MM
+const clock = at => { const v = String(at || ''); return /T.*(Z|[+-]\d\d:?\d\d)$/.test(v) ? new Date(Date.parse(v) + 9 * 3600e3).toISOString().slice(11, 16) : v.slice(11, 16); };   // 게임 기록 'YYYY-MM-DD HH:MM:SS'(한국 시각) 또는 ISO(UTC) → 한국 HH:MM
 
 const WHY = {
   settings: ['연결 정보를 넣어 주세요', '준비와 설정에서 게임 컴퓨터 ssh 이름과 aof 폴더를 적어 주세요'],

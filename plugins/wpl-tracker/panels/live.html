@@ -54,6 +54,9 @@ button.b:disabled{opacity:.5;cursor:default}
 .chart polyline{fill:none;stroke:var(--acc);stroke-width:2;vector-effect:non-scaling-stroke}
 .chart line{stroke:var(--line);stroke-dasharray:3 3;vector-effect:non-scaling-stroke}
 .axis{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:4px}
+.chart svg{touch-action:pan-y;cursor:crosshair}.chart svg:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.chart .cur{stroke:var(--mute);stroke-dasharray:none}.chart .dot{stroke-width:9;stroke-linecap:round}.chart .dot.lo{stroke:var(--down)}.chart .dot.hi{stroke:var(--up)}.chart .dot.sel{stroke:var(--acc)}
+.chart .pick{font-size:13px;margin-top:6px;min-height:1.4em}.chart .ext{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;margin-top:2px}
 table.g{width:100%;border-collapse:collapse;font-size:13px}
 table.g th,table.g td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;font-weight:400}
 table.g th{color:var(--mute)}table.g th:first-child,table.g td:first-child{text-align:left}
@@ -377,16 +380,37 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     $('#ai-empty').hidden = !!(on.length || done.length);
   }
 
+  const pick = { i: null };
+  function showPick() {
+    const out = $('#chart-pick'), g = $('#chart-sel'); if (!out || !g) return;
+    if (pick.i == null) { out.textContent = '그래프를 누르면 그 시각 보유가 보여요'; out.classList.add('mute'); g.innerHTML = ''; return; }
+    const [t, v] = pick.pts[pick.i], X = pick.x(t), Y = pick.y(v);
+    g.innerHTML = `<line class="cur" x1="${X}" x2="${X}" y1="0" y2="${pick.H}"/><line class="dot sel" x1="${X}" x2="${X}" y1="${Y}" y2="${Y}"/>`;
+    out.classList.remove('mute');
+    out.innerHTML = `${clock(t).slice(0, 5)} · <b>${won(v)}</b> <span class="${tone(v - pick.start)}">${signed(v - pick.start)}</span>`;
+  }
   function drawRec() {
     const T = D.today || {}, pts = (T.pts || []).filter(p => p[1] != null);
     if (pts.length < 2) $('#chart').innerHTML = '<p class="empty">오늘 기록이 두 점 이상 쌓이면 그래프가 보여요</p>';
     else {
       const W = 320, H = 140, t0 = pts[0][0], t1 = pts[pts.length - 1][0], vs = pts.map(p => p[1]), lo = Math.min(...vs), hi = Math.max(...vs), sp = hi - lo || 1;
       const x = t => ((t - t0) / ((t1 - t0) || 1) * W).toFixed(1), y = v => (H - 6 - (v - lo) / sp * (H - 12)).toFixed(1), start = T.start ?? vs[0], now = vs[vs.length - 1];
+      const iLo = vs.lastIndexOf(lo), iHi = vs.lastIndexOf(hi), hm = ms => clock(ms).slice(0, 5);
+      if (pick.i != null && (pick.t0 !== t0 || pick.i >= pts.length)) pick.i = null;
+      pick.t0 = t0; pick.pts = pts; pick.start = start;
+      const dot = (i, c) => `<line class="dot ${c}" x1="${x(pts[i][0])}" x2="${x(pts[i][0])}" y1="${y(pts[i][1])}" y2="${y(pts[i][1])}"/>`;
       $('#chart').innerHTML = `<div class="row"><b class="num">${won(now)}</b><span class="num ${tone(now - start)}">${signed(now - start)}</span></div>
-        <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="오늘 보유 ${won(start)}에서 ${won(now)}, 가장 낮을 때 ${won(lo)}, 가장 높을 때 ${won(hi)}">
-        <line x1="0" x2="${W}" y1="${y(start)}" y2="${y(start)}"/><polyline points="${pts.map(p => `${x(p[0])},${y(p[1])}`).join(' ')}"/></svg>
-        <div class="axis num"><span>${clock(t0).slice(0, 5)}</span><span>최저 ${won(lo)} · 최고 ${won(hi)}</span><span>${clock(t1).slice(0, 5)}</span></div>`;
+        <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" tabindex="0" role="img" aria-label="오늘 보유 그래프. 누르거나 좌우 화살표로 그 시각 보유를 봐요. ${won(start)}에서 ${won(now)}, 최저 ${won(lo)} ${hm(pts[iLo][0])}, 최고 ${won(hi)} ${hm(pts[iHi][0])}">
+        <line x1="0" x2="${W}" y1="${y(start)}" y2="${y(start)}"/><polyline points="${pts.map(p => `${x(p[0])},${y(p[1])}`).join(' ')}"/>${dot(iLo, 'lo')}${dot(iHi, 'hi')}<g id="chart-sel"></g></svg>
+        <div class="axis num"><span>${hm(t0)}</span><span>${hm(t1)}</span></div>
+        <div class="ext num"><span>최저 <b class="down">${won(lo)}</b> ${hm(pts[iLo][0])}</span><span>최고 <b class="up">${won(hi)}</b> ${hm(pts[iHi][0])}</span></div>
+        <p class="pick num" id="chart-pick" aria-live="polite"></p>`;
+      pick.x = x; pick.y = y; pick.W = W; pick.H = H;
+      const svg = $('#chart svg'), at = e => { const r = svg.getBoundingClientRect(), tx = t0 + (e.clientX - r.left) / r.width * (t1 - t0); let b = 0; for (let i = 1; i < pts.length; i++) if (Math.abs(pts[i][0] - tx) < Math.abs(pts[b][0] - tx)) b = i; return b; };
+      svg.addEventListener('pointerdown', e => { pick.i = at(e); showPick(); });
+      svg.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'mouse') { pick.i = at(e); showPick(); } });
+      svg.addEventListener('keydown', e => { const n = { ArrowLeft: -1, ArrowRight: 1, Home: -1e9, End: 1e9 }[e.key]; if (n == null) return; e.preventDefault(); pick.i = Math.max(0, Math.min(pts.length - 1, (pick.i ?? pts.length - 1) + n)); showPick(); });
+      showPick();
     }
     const P = D.prizes || [];
     $('#prizes').innerHTML = P.length ? P.map(x => `<li><span class="num mute">${esc(x.at)}</span> ${esc(x.table)} · 피기 <b class="num up">+${won(x.amount)}</b>${x.hands != null ? ` <span class="mute">${x.hands}판${x.exact ? '' : ' 이상'} 만에</span>` : ''}</li>`).join('') : '<li class="empty">오늘 받은 피기는 아직 없어요</li>';
