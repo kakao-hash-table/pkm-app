@@ -582,7 +582,8 @@ run('git', ['-C', ROOT, 'rev-parse', '--short', 'HEAD']).then(r => { APP_COMMIT 
 const selfUpdate = createSelfUpdate({ root:ROOT, enabled:appUpdateOn, ready:() => Date.now() - lastWrite > 3 * 60000 && !working() });   // 방금 저장했거나 실행기·채팅이 AI 서버에 보내는 중이면 미룬다
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
-  if (req.method !== 'GET' && url.pathname !== '/api/app'){ lastWrite = Date.now(); lastWritePath = `${req.method} ${url.pathname}`.slice(0, 120); }
+  if (req.method !== 'GET' && url.pathname !== '/api/app' && !/\/panel\/[^/]+\/cmd$/.test(url.pathname)){   // 실시간 패널 명령은 저장이 아님 — 패널을 쓰는 동안 업데이트가 영영 밀리지 않게
+  lastWrite = Date.now(); lastWritePath = `${req.method} ${url.pathname}`.slice(0, 120); }
   try {
     if (url.pathname.startsWith('/api/')) await api(req, res, url);
     else if (req.method === 'GET') await statics(req, res, url);
