@@ -333,12 +333,13 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       const live = L.seats.filter(x => x.play && !x.folded);
       if (!me.play && live.length < 2) return '<div class="hand mute">판 기다리는 중</div>';
       const myS = !me.play ? '이번 판 빠짐' : me.folded ? '폴드' : me.allin ? '올인' : me.turn ? '내 차례' : '진행 중';
+      if (!me.play || me.folded) return `<div class="hand" aria-label="지금 판"><span><b>${myS}</b>${me.cards ? ' ' + cardsH(me.cards) : ''}</span>${live.length >= 2 ? '<span class="mute">다른 사람끼리 진행 중</span>' : ''}</div>`;   // 내 판만 자세히
       const vs = live.filter(x => !x.me).map(x => `<span>${esc(x.name)}${x.allin ? ' <b>올인</b>' : x.turn ? ' <span class="mute">차례</span>' : ''}${x.cards ? ' ' + cardsH(x.cards) : ''}</span>`).join('');
       return `<div class="hand" aria-label="지금 판">${L.showdown ? '<span class="tag">쇼다운</span>' : ''}<span><b>${myS}</b>${me.cards ? ' ' + cardsH(me.cards) : ''}</span>${vs ? `<span class="mute">vs</span>${vs}` : ''}</div>`; };
     // 끝난 판 결과 — 새로 끝난 판이면 잠깐 밝게
     const lastLine = (t, Lv) => { const x = Lv?.last; if (!x) return ''; const k = `${t.host}|${t.raw}`, fresh = lastSeen[k] && lastSeen[k] !== x.at; if (lastSeen[k] !== x.at) { lastSeen[k] = x.at; if (fresh) lastNew[k] = Date.now(); }
       const nw = Date.now() - (lastNew[k] || 0) < 4000;
-      const vs = (x.vs || []).map(o => `<span>${esc(o.name)}${o.cards ? ' ' + cardsH(o.cards) : ''}</span>`).join('');
+      const vs = (/올인|콜/.test(x.act) ? x.vs || [] : []).map(o => `<span>${esc(o.name)}${o.cards ? ' ' + cardsH(o.cards) : ''}</span>`).join('');
       return `<div class="last${nw ? ' new' : ''}" aria-label="지난 판"><span>지난 판 <b class="num ${tone(x.bb)}">${bb(x.bb)}</b> ${esc(x.act)}${x.cards ? ' ' + cardsH(x.cards) : ''}</span>${vs ? `<span>vs</span>${vs}` : ''}</div>`; };
     const leaveOf = t => (D.hosts.find(h => h.host === t.host)?.leave || {})[t.raw];
     $('#tables').innerHTML = tabs.map(t => { const L = leaveOf(t), A = acting[`${t.host}|${t.b64}`], live = A && (A.busy || Date.now() < A.until) ? A : null;
