@@ -283,7 +283,8 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   }
   const statOf = kind => ST[kind][`${kind}|${scope}`] || {};
   const ago = at => { const m = Math.round((Date.now() - at) / 60000); return m < 1 ? '방금' : `${m}분 전`; };
-  const scopeBtns = d => d && (d.multi || scope === 'all') ? `<div class="seg" role="group" aria-label="계정 범위"><button type="button" data-scope="me" aria-pressed="${scope === 'me'}">이 계정</button><button type="button" data-scope="all" aria-pressed="${scope === 'all'}">모든 계정</button></div>` : '';
+  const many = d => !!(d && (d.multi || d.hero));
+  const scopeBtns = d => d && (many(d) || scope === 'all') ? `<div class="seg" role="group" aria-label="계정 범위"><button type="button" data-scope="me" aria-pressed="${scope === 'me'}">이 계정</button><button type="button" data-scope="all" aria-pressed="${scope === 'all'}">모든 계정</button></div>` : '';
   const statFoot = (kind, d) => `<div class="foot"><span>수집된 핸드 기록 · ${d?.at ? `${ago(d.at)} 가져옴` : ''}${d?.stale ? ` · 지금은 못 가져와 지난 값이에요` : ''}</span><button type="button" class="lnk" data-refresh="${kind}"${statOf(kind).busy ? ' disabled' : ''}>${statOf(kind).busy ? '가져오는 중…' : '새로 가져오기'}</button></div>`;
   document.addEventListener('click', e => {
     const sc = e.target.closest('button[data-scope]'); if (sc) { scope = sc.dataset.scope; draw(); return; }
@@ -367,7 +368,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     $('#jp').innerHTML = `${scopeBtns(d) ? `<div class="bar">${scopeBtns(d)}</div>` : ''}${d.all ? `<table class="g"><caption class="mute small" style="text-align:left">100판당 · 기대 = 터진 상금을 그 판 인원으로 나눈 몫 · 낸 몫 = 내가 이긴 팟에서 떼인 몫</caption><thead><tr><th scope="col">채널</th><th scope="col">판</th><th scope="col">기대</th><th scope="col">낸 몫</th><th scope="col">순</th><th scope="col">실제 받음</th></tr></thead><tbody>${
       row(d.all, true)}${(d.lv || []).map(L => row(L)).join('')}</tbody></table>
       <p class="hint num">${esc(d.all.from)} ~ ${esc(d.all.to)} · 피기 ${d.all.pPaidN}번 터짐(내가 ${d.all.pGotN}번) · 잭팟 ${d.all.jPaidN}번(내가 ${d.all.jGotN}번)${d.all.pPaidN + d.all.jPaidN < 30 ? ' · 터진 횟수가 적어 기대는 크게 흔들려요' : ''}</p>`
-      : `<p class="empty">${d.hero ? `이 계정(${esc(d.hero)})은` : ''} 잭팟·피기가 담긴 수집 판이 아직 없어요${d.multi && scope === 'me' ? ' — 위에서 모든 계정을 골라 보세요' : ''}</p>`}
+      : `<p class="empty">${d.hero ? `이 계정(${esc(d.hero)})은` : ''} 잭팟·피기가 담긴 수집 판이 아직 없어요${many(d) && scope === 'me' ? ' — 위에서 모든 계정을 골라 보세요' : ''}</p>`}
       ${W.length ? `<h3>내가 받은 ${W.length}번</h3><ol class="hands">${W.map(w => `<li><span class="num mute">${esc(w.d)}</span> ${esc(w.lv)} · ${w.jackpot ? `잭팟 <b class="num up">+${won(w.jackpot)}</b>${w.hand ? ' ' + esc(w.hand) : ''}` : `피기 <b class="num up">+${won(w.piggy)}</b>`}${w.bb ? ` <span class="mute num">(${bb((w.jackpot || w.piggy) / w.bb)})</span>` : ''}${w.after != null ? ` <span class="mute">${w.after}판${w.exact ? '' : ' 이상'} 만에</span>` : ''}</li>`).join('')}</ol>` : ''}
       ${statFoot('jp', d)}`;
   }
@@ -385,7 +386,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
         <div class="body">${spark((p.pts || []).map(x => x[1]), 320, 48, `${p.name}과의 누적`)}
         <p class="num mute">${esc(String(p.first).slice(0, 10))} ~ ${esc(String(p.last).slice(0, 10))} · ${(p.lv || []).map(([k, n, v]) => `${esc(k)} ${n.toLocaleString('ko-KR')}판 <span class="${tone(v)}">${bb(v)}</span>`).join(' · ')}</p>
         ${(p.recent || []).length ? `<ol class="hands">${p.recent.map(r => `<li><span class="num mute">${esc(r.d)}</span> ${esc(r.lv)} ${esc(r.tb)} · ${r.n}명 · 이 사람 몫 <b class="num ${tone(r.vs)}">${bb(r.vs)}</b><br><span class="me">나 ${esc(r.me[0])} <span class="c">${cards(r.me[1])}</span> ${esc(r.me[2])}</span> · ${esc(p.name)} ${esc(r.them[0])} ${r.them[2] ? `<span class="c">${cards(r.them[2])}</span> ` : ''}${esc(r.them[1])}</li>`).join('')}</ol>` : ''}</div></details>`).join('')
-      : `<p class="empty">같이 친 판이 쌓인 상대가 아직 없어요${d.multi && scope === 'me' ? ' — 위에서 모든 계정을 골라 보세요' : ''}</p>`) + statFoot('opphist', d);
+      : `<p class="empty">같이 친 판이 쌓인 상대가 아직 없어요${many(d) && scope === 'me' ? ' — 위에서 모든 계정을 골라 보세요' : ''}</p>`) + statFoot('opphist', d);
   }
 
   function drawOpp() {
