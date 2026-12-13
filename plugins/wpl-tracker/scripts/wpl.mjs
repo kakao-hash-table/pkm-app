@@ -686,5 +686,5 @@ function stream() {
     }
     emit();
   };
-  beat(); setInterval(beat, 500);
+  beat(); setInterval(beat, 500); setInterval(emit, 150);   // 받은 줄은 0.15초 안에 목록으로
 }

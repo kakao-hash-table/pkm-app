@@ -200,6 +200,7 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
     onWrite(p);
   }
   const busy = new Set();   // 프로필|플러그인 — 한 번에 한 차례만
+  const holding = new Map();   // 프로필|플러그인 → 차례(tick)가 쥐고 있는 상태 객체 — 긴 목록 새로고침 중에도 실시간 줄을 그 객체에 바로 반영(차례가 마지막에 같은 객체를 씀)
   const retry = new Map();  // 프로필|플러그인 → 'failed'(실패한 목록) | 'all' — 승인·비밀값·설정을 바꾼 뒤 주기를 기다리지 않고 다시 가져온다
   function kick(p, id, what){ const k = `${p}|${id}`; if (retry.get(k) !== 'all') retry.set(k, what); tick(p).catch(e => console.error(`플러그인 실행기: ${e.message}`)); }
   // 돌리는 컴퓨터는 프로필마다 하나 — 동기화되는 runner.json에 적는다. 다른 컴퓨터로 옮기면 앞 컴퓨터는 받는 대로 멈춘다
@@ -344,10 +345,17 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
     try {
       const args = feedArgs(x, conf, feed);
       let job = await scriptJob(conn, x, args[0], args.slice(1));
-      // 처음엔 자주 묻는다 — 몇 초 걸리는 목록이 다음 2초를 기다리지 않게
-      for (let i = 0, t0 = Date.now(); Date.now() - t0 < 120000 && !['done', 'error', 'canceled'].includes(job.status); i++){
-        await new Promise(r => setTimeout(r, i < 10 ? 300 : 2000));
-        job = (await ai(conn, `/v1/jobs/${job.id}`)).job;
+      // 차례(tick)가 쥔 상태라면 기다리는 동안 잠금을 풀어 둔다 — 버튼·실시간 줄이 그 사이 같은 상태 객체(holding)에 바로 반영되게
+      const key = `${p}|${x.id}`, lend = holding.get(key) === st && busy.has(key);
+      if (lend) busy.delete(key);
+      try {
+        // 처음엔 자주 묻는다 — 몇 초 걸리는 목록이 다음 2초를 기다리지 않게
+        for (let i = 0, t0 = Date.now(); Date.now() - t0 < 120000 && !['done', 'error', 'canceled'].includes(job.status); i++){
+          await new Promise(r => setTimeout(r, i < 10 ? 300 : 2000));
+          job = (await ai(conn, `/v1/jobs/${job.id}`)).job;
+        }
+      } finally {
+        if (lend){ while (busy.has(key)) await new Promise(r => setTimeout(r, 50)); busy.add(key); }
       }
       if (job.status !== 'done') throw fail(502, job.status === 'error' ? jobError(job) : '가져오기가 2분 안에 끝나지 않았어요');
       out = parseOut(job.result.stdout);
@@ -1003,6 +1011,7 @@ ${squeeze(result, 12000)}`;
         busy.add(key);
         try {
           const x = await pluginOf(p, x0.id), pc = plugConf(readConf(), p, x.id), st = readState(p, x.id), again = retry.get(key);
+          holding.set(key, st);
           retry.delete(key);
           for (const a of inboxActions(p, x.id)){
             if (st.applied.includes(a.id)) continue;
@@ -1028,7 +1037,7 @@ ${squeeze(result, 12000)}`;
           st.auto = !!pc.auto;   // 다른 기기도 돌리는 컴퓨터의 자동 시작 상태를 보게
           writeState(p, x.id, st);
         } catch (e) { console.error(`플러그인 실행기 ${p}/${x0.id}: ${e.message}`); }
-        finally { busy.delete(key); }
+        finally { holding.delete(key); busy.delete(key); }
       }
     }
   }
@@ -1037,7 +1046,7 @@ ${squeeze(result, 12000)}`;
      STREAM_POLL 마다 받아 바로 목록에 반영한다 — 몇 초마다 스크립트를 새로 띄우지 않는다. 화면을 닫으면(LIVE_SEEN_MS) 끝내고 every 로 돌아간다.
      AI 서버가 stream 을 모르는 옛 버전이면 live 주기로 가져온다 */
   const streams = new Map();   // '프로필|플러그인|목록' → { p, id, feed, job, seen, dead, unsupported }
-  const STREAM_POLL = Number(process.env.PKM_STREAM_POLL || 1000), STREAM_RETRY_MS = 10000, STREAM_RECHECK_MS = 5 * 60000;
+  const STREAM_POLL = Number(process.env.PKM_STREAM_POLL || 300), STREAM_RETRY_MS = 10000, STREAM_RECHECK_MS = 5 * 60000;
   const streamKey = (p, id, name) => `${p}|${id}|${name}`;
   const streaming = (p, id, name) => { const s = streams.get(streamKey(p, id, name)); return !!s && !s.dead && !s.unsupported; };   // dead·unsupported 면 live 주기로
   let streamBusy = false;
@@ -1075,10 +1084,10 @@ ${squeeze(result, 12000)}`;
           const ended = ['done', 'error', 'canceled'].includes(j.status);
           const fresh = j.last && j.last.out && `${j.last.n}|${j.last.at}` !== s.seen;
           if (!fresh && !ended) continue;
-          if (busy.has(lock)) continue;   // 그 플러그인의 다른 차례가 상태를 쓰는 중 — 다음에
+          if (busy.has(lock)) continue;   // 그 플러그인의 다른 차례가 상태를 쓰는 중 — 다음에(0.3초 뒤). 긴 새로고침은 기다리는 동안 잠금을 풀어 둠
           busy.add(lock);
           try {
-            const st = readState(p, x.id), pc = plugConf(readConf(), p, x.id);
+            const st = holding.get(lock) || readState(p, x.id), pc = plugConf(readConf(), p, x.id);
             if (fresh){ s.seen = `${j.last.n}|${j.last.at}`; let out = null; try { out = JSON.parse(j.last.out); } catch {} await applyFeed(p, x, pc, feed, st, conf.ai, out, null); }
             if (ended){
               s.dead = Date.now();
@@ -1191,7 +1200,7 @@ ${squeeze(result, 12000)}`;
         busy.add(key);
         let more = false;
         try {
-          const c = readConf(), x = await pluginOf(p, id), pc = plugConf(c, p, id), st = readState(p, id);
+          const c = readConf(), x = await pluginOf(p, id), pc = plugConf(c, p, id), st = holding.get(key) || readState(p, id);
           const prior = new Map(st.runs.map(r => [r.id, r.status]));
           await advance(p, x, pc, st, c.ai).catch(() => {});
           noteRuns(x, st, p);
@@ -1218,7 +1227,7 @@ ${squeeze(result, 12000)}`;
       for (let i = 0; busy.has(key) && i < 100; i++) await new Promise(r => setTimeout(r, 100));
       busy.add(key);
       try {
-        const st = readState(p, id);
+        const st = holding.get(key) || readState(p, id);
         const prior = new Map(st.runs.map(r => [r.id, r.status]));
         await apply(p, x, st, action, c.ai);
         if (a.type !== 'refresh' && a.type !== 'read_notes'){

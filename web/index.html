@@ -6457,7 +6457,7 @@ document.addEventListener('submit', async e => {
 });
 setInterval(() => { if (plOnPage()) plLoad(); }, PL_POLL_MS);
 // live 목록(보는 동안 몇 초마다 가져오는 목록)이 있는 플러그인 화면을 보고 있으면 5초마다 묻고, 서버에 보고 있다고 알린다(?live=<id>) — 바뀌지 않았으면 서버가 304만 준다.
-// 흘려보내기 목록(stream)이 있으면 바뀌는 대로 보이게 1.5초마다(상태만 — 플러그인 목록은 다시 묻지 않는다)
+// 흘려보내기 목록(stream)이 있으면 바뀌는 대로 보이게 0.6초마다(상태만 — 플러그인 목록은 다시 묻지 않는다)
 function plLiveId(){
   const m = /^#\/plugins\/([^/?]+)(?:\/item\/[^?]+)?$/.exec(location.hash || ''); if (!m) return '';   // 세부 화면(item)도 보는 동안 실시간
   const id = decodeURIComponent(m[1]); return (PL.st?.plugins?.[id]?.feeds || []).some(f => f.live) ? id : '';
@@ -6466,9 +6466,9 @@ let plLiveAt = 0;
 setInterval(() => {
   const id = !document.hidden && plLiveId(); if (!id) return;
   const fast = (PL.st?.plugins?.[id]?.feeds || []).some(f => f.stream);
-  if (Date.now() - plLiveAt < (fast ? 1500 : 5000)) return;
+  if (Date.now() - plLiveAt < (fast ? 600 : 5000)) return;
   plLiveAt = Date.now(); plLoad(fast ? 'live' : true);
-}, 500);
+}, 200);
 
 /* ---------------- 알림 ---------------- */
 // 플러그인 피드에 notify: yes를 적은 목록의 새 항목·내 차례·멈춤·끝남. 사이드바 맨 위(휴대폰은 위 막대) 종 버튼에 안 읽은 수, 누르면 목록
