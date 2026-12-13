@@ -222,7 +222,7 @@ const typeLine = t => { const p = typeParts(t); if (!p) return null; const w = (
 // 30판 안 된 상대: 게임 프로필의 평생 AoF 기록 (프로필을 열면 판단 서버가 읽어 둠) — 다른 채널 판이 섞인 참고값
 const LIFE_CATS = [['premium', '프리미엄'], ['pockets', '페어'], ['high', '하이카드'], ['sc', '수딧 커넥터'], ['sg', '수딧 갭'], ['other', '기타']];
 const lifeLines = L => {
-  if (!L) return ['평생 기록 없음 — 자리 관리 매크로가 프로필 사진 위로 커서를 옮기면 눌러서 열어 주세요'];
+  if (!L) return ['평생 기록 없음 — 플레이 매크로가 그 사람 프로필을 자동으로 열어 읽어요'];
   const loose = L.allin >= 40 ? ' · 넓게 침' : L.allin <= 25 ? ' · 타이트' : '';
   const out = [`평생 AoF ${L.hand.toLocaleString('ko-KR')}판 · 올인 ${L.allin}% · 스틸 ${L.ats}% · 올인 받고 접음 ${L.fta}%${loose}`];
   const tot = L.cats ? Object.values(L.cats).reduce((a, v) => a + (v || 0), 0) : 0;
@@ -449,7 +449,7 @@ return ({ items: [], note: `알 수 없는 모드: ${mode}` });
 }
 
 /* 자리 — 자리 관리 매크로(MacroStudio 자리관리.json, 채널 통합본)와 판단 서버(aof/scripts/table-pick.mjs·table-leave.mjs)의 상태와 버튼.
-   앉은 테이블: [나가기 요청] → 판단 서버가 빅블 전 판까지 치고 나갈 때를 잡아 매크로가 ✕ 위로 커서(클릭은 직접). 요청한 뒤엔 [요청 취소]
+   앉은 테이블: [나가기 요청] → 판단 서버가 빅블 전 판까지 치고 나갈 때를 잡아 매크로가 자동으로 나가요. 요청한 뒤엔 [요청 취소]
    보기만 하는 테이블: 자리 추천(앉기/안 앉음과 이유, 기대값 가장 높은 빈자리). 계정마다 맨 위 설정 줄: 입장 채널 [입장 채널] · 최대 테이블 수 [최대 테이블]
    나가기는 [나가기 요청]을 눌렀을 때만 — 기대값으로 자동 퇴장 요청은 기본 꺼짐(2026-12-13) */
 const SEAT_CHANNELS = ['피쉬', '초보', '중수1', '중수2', '프로'];
@@ -470,7 +470,7 @@ function seatsView(s) {
       starts: seat ? ['입장 채널', '최대 테이블'] : [], vars: { host: h.host, max: String(cfg.max || 0), channel: cfg.channel || '피쉬' } });
     for (const t of mine) {
       const n = base(t), L = leave[n], ev = t.ev?.ev;
-      const state = L ? (L.ready ? '지금 나가도 됨 — 게임에서 ✕' : `나가기 기다림 · ${L.state || '판단 서버 확인 전'}`) : null;
+      const state = L ? (L.ready ? '지금 나가도 됨 — 자리 관리 매크로가 나가요' : `나가기 기다림 · ${L.state || '판단 서버 확인 전'}`) : null;
       items.push({ id: t.name, ...(tab ? { tab } : {}), title: `${n.replace(/^AoF\s+/, '')} · ${t.players}명${ev != null ? ` · 기대 ${ev >= 0 ? '+' : ''}${ev.toFixed(1)}` : ''}`,
         tone: L ? 'down' : undefined, tags: [...(state ? [state] : []), ...(t.headsUp ? ['1:1'] : [])],
         meta: L ? [`요청: ${L.why}`] : [ev != null && ev < (cfg.minEv ?? 0) && seat?.server && auto ? '기대 마이너스 — 자동 퇴장 요청이 곧 들어가요' : ev != null && ev < (cfg.minEv ?? 0) ? '기대 마이너스 — 나가려면 [나가기 요청]' : '나가려면 [나가기 요청] — 빅블 전 판까지 치고 나가요'],
@@ -478,7 +478,7 @@ function seatsView(s) {
     }
     for (const [n, a] of Object.entries(adv)) items.push({ id: `${n}${s.multi ? ' · ' + h.label : ''} (보는 중)`, ...(tab ? { tab } : {}),
       title: `${n.replace(/^AoF\s+/, '')} · 보는 중`, tags: [a.sit === true ? `앉기 추천${a.rank ? ' ' + a.rank + '순위' : ''}` : a.sit === false ? '안 앉음' : '판단 중'],
-      meta: [a.why || '', ...(a.seatWhy ? [`${a.seatWhy} → 가장 높은 빈자리로 안내`] : [])].filter(Boolean), starts: [] });
+      meta: [a.why || '', ...(a.seatWhy ? [`${a.seatWhy} → 가장 높은 빈자리로 자동 착석`] : [])].filter(Boolean), starts: [] });
   }
   return { items };
 }
@@ -501,14 +501,14 @@ async function action() {
     return r.error ? { error: r.error } : { summary: args['--cancel'] ? `${name} 나가기 요청 취소` : `${name} 나가기 요청 — 빅블 전 판까지 치고 나가요` };
   }
   if (mode === 'seatch') {
-    if (args.answer == null) return { ask: { question: '어느 채널로 입장할까요?', hint: '자리 관리 매크로가 로비에서 이 채널 위로 커서를 안내해요. 매크로를 따로 켜서 시험할 땐 피쉬', inline: true,
+    if (args.answer == null) return { ask: { question: '어느 채널로 입장할까요?', hint: '자리 관리 매크로가 로비에서 이 채널로 자동으로 입장해요. 매크로를 따로 켜서 시험할 땐 피쉬', inline: true,
       choices: SEAT_CHANNELS.map(c => ({ value: c, label: c, ...(c === String(args.channel || '') ? { hint: '지금' } : {}) })) } };
     const c = String(args.answer).trim(); if (!SEAT_CHANNELS.includes(c)) return { error: `채널은 ${SEAT_CHANNELS.join(' · ')} 중 하나예요` };
     const r = await vmRun(host, `scripts\\table-pick.mjs --channel ${c}`);
     return r.error ? { error: r.error } : { summary: `${c} 채널로 입장` };
   }
   if (mode === 'seatmax') {
-    if (args.answer == null) return { ask: { question: '최대 몇 테이블까지 앉을까요?', hint: '0 이면 제한 없음. 모자라면 자리 관리 매크로가 랜덤입장을 다시 안내해요', free: true, free_type: 'number', inline: true, value: String(args.max || '') } };
+    if (args.answer == null) return { ask: { question: '최대 몇 테이블까지 앉을까요?', hint: '0 이면 제한 없음. 모자라면 자리 관리 매크로가 랜덤입장을 다시 해요', free: true, free_type: 'number', inline: true, value: String(args.max || '') } };
     const n = parseInt(String(args.answer).replace(/[^0-9]/g, ''), 10) || 0;
     const r = await vmRun(host, `scripts\\table-pick.mjs --max ${n || 'off'}`);
     return r.error ? { error: r.error } : { summary: n ? `최대 ${n}테이블` : '테이블 수 제한 없음' };
