@@ -228,10 +228,11 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
       ...(await docs('links')).map((t, i) => ({ path: `links/${i}.md`, size: t.length, text: t })),
       ...(await docs('ranges')).map((t, i) => ({ path: `ranges/${i}.md`, size: t.length, text: t })),
       ...(await tableFiles()),
+      ...(await fs.promises.readdir(path.join(x.path, 'panels')).catch(() => [])).filter(f => /\.(md|html)$/.test(f)).map(f => ({ path: `panels/${f}`, size: 0, text: f.endsWith('.md') ? fs.readFileSync(path.join(x.path, 'panels', f), 'utf8') : '' })),
       ...(await docs('checkins')).map((t, i) => ({ path: `checkins/${i}.md`, size: t.length, text: t })),
       ...(await named('prompts')),
       ...x.manifest.permissions.bundled.map(b => ({ path: b, size: 0, text: '' }))]);
-    return { ...x, feeds, workflows, searches: v.searches || [], editors: v.editors || [], checkins: v.checkins || [], links: v.links || [], ranges: v.ranges || [], tables: v.tables || [] };
+    return { ...x, feeds, workflows, searches: v.searches || [], editors: v.editors || [], checkins: v.checkins || [], links: v.links || [], ranges: v.ranges || [], tables: v.tables || [], panels: v.panels || [] };
   }
   function settingsFor(x, conf){
     const v = conf.settings || {};
@@ -1121,7 +1122,7 @@ ${squeeze(result, 12000)}`;
     const out = {};
     for (const x of list){
       const st = readState(p, x.id), pc = plugConf(c, p, x.id), full = await pluginOf(p, x.id);
-      out[x.id] = { state: st, feeds: full.feeds.map(f => ({ ...f, input_values: !!f.inputs, every: everyOf(pc, f), every_default: f.every, ...(f.stream ? { streaming: streaming(p, x.id, f.name) } : {}) })), searches: full.searches.map(s => ({ name: s.name, description: s.description, limit: s.limit })), editors: full.editors, checkins: full.checkins, links: full.links, ranges: full.ranges, tables: full.tables, chats: (x.chats || []).map(c => ({ scope: c.scope, name: c.name, label: c.label })), workflows: full.workflows.map(w => ({ name: w.name, note: w.note || '', ok: w.ok || '', steps: w.steps.map(s => ({ key: s.key, name: s.name, kind: s.kind, ...(s.kind === 'ask' ? { placeholder: s.body } : {}) })) })),
+      out[x.id] = { state: st, feeds: full.feeds.map(f => ({ ...f, input_values: !!f.inputs, every: everyOf(pc, f), every_default: f.every, ...(f.stream ? { streaming: streaming(p, x.id, f.name) } : {}) })), searches: full.searches.map(s => ({ name: s.name, description: s.description, limit: s.limit })), editors: full.editors, checkins: full.checkins, links: full.links, ranges: full.ranges, tables: full.tables, panels: full.panels.map(({ name, description }) => ({ name, description })), chats: (x.chats || []).map(c => ({ scope: c.scope, name: c.name, label: c.label })), workflows: full.workflows.map(w => ({ name: w.name, note: w.note || '', ok: w.ok || '', steps: w.steps.map(s => ({ key: s.key, name: s.name, kind: s.kind, ...(s.kind === 'ask' ? { placeholder: s.body } : {}) })) })),
         local: { settings: settingsFor(x, pc), auto: !!pc.auto, auto_since: pc.auto_since || null, every: pc.every || {}, gates: pc.gates || {}, features: featureState(pc), borrowed: pc.borrowed || {} } };
     }
     return { here: here(p), plugins: out, features: FEATURES.map(({ key, label, hint }) => ({ key, label, hint })) };
@@ -1366,5 +1367,76 @@ ${squeeze(result, 12000)}`;
     throw fail(404, '없는 주소예요');
   }
 
-  return { tick, start, status, setRunner, setLocal, act, approve, machine, setSecret, here, search, notes, readNotes, browser, streamTick };
+  /* ---------- 실시간 패널 (docs/PLUGIN.md › 실시간 패널) ----------
+     보는 사람이 있는 동안만 run 스크립트를 흘려보내기로 띄우고 0.15초마다 새 줄을 보는 사람에게 바로 넘긴다(상태 파일·목록을 거치지 않음).
+     명령은 cmd 스크립트에 패널이 준 인자를 붙여 한 번 돌리고 결과(JSON)를 돌려준다 */
+  const panels = new Map();   // 프로필|플러그인|이름 → { subs, job, seen, last, timer, retryAt }
+  async function panelOf(p, id, name){
+    const x = await pluginOf(p, id), g = x.panels.find(g => g.name === name);
+    if (!g) throw fail(404, '그런 실시간 패널이 없어요');
+    return { x, g };
+  }
+  const panelArgs = (x, conf, run) => {
+    const missing = [], args = tokens(run).map(a => fill(a, { item: { id: '', title: '', vars: {} }, steps: [] }, settingsFor(x, conf), missing));
+    if (missing.length) throw fail(400, `설정이 비어 있어요: ${missing.join(' ')}`);
+    return args;
+  };
+  async function panelHtml(p, id, name){
+    const { x, g } = await panelOf(p, id, name);
+    return { name: g.name, description: g.description || '', live: !!g.run, cmd: !!g.cmd, html: await fs.promises.readFile(path.join(x.path, g.html), 'utf8') };
+  }
+  async function panelPoll(s){
+    if (s.busy) return;
+    s.busy = true;
+    const tell = m => { s.last = m.type === 'live' ? m : s.last; for (const f of s.subs) try { f(m); } catch {} };
+    try {
+      const conf = readConf();
+      if (!s.job){
+        if (Date.now() < s.retryAt) return;
+        s.retryAt = Date.now() + 3000;
+        const { x, g } = await panelOf(s.p, s.id, s.name), args = panelArgs(x, plugConf(conf, s.p, s.id), g.run);
+        const job = (await ai(conf.ai, '/v1/jobs', { method: 'POST', body: JSON.stringify({ plugin: { id: x.id, root: x.path }, args: [...args.slice(1), '--stream'], tag: `plugin:${x.id}:panel`, plugin_script: args[0], stream: true }) })).job;
+        if (!job.stream){ ai(conf.ai, `/v1/jobs/${job.id}`, { method: 'DELETE' }).catch(() => {}); s.retryAt = Date.now() + 60000; return tell({ type: 'error', error: '이 컴퓨터의 pkm-ai-server가 흘려보내기를 모르는 옛 버전이에요' }); }
+        s.job = job.id; s.seen = '';
+      }
+      const j = (await ai(conf.ai, `/v1/jobs/${s.job}`)).job;
+      if (j.last && j.last.out && `${j.last.n}|${j.last.at}` !== s.seen){ s.seen = `${j.last.n}|${j.last.at}`; tell({ type: 'live', data: j.last.out }); }
+      if (['done', 'error', 'canceled'].includes(j.status)){ s.job = null; s.retryAt = Date.now() + 1500; tell({ type: 'error', error: j.status === 'error' ? jobError(j) : '실시간 연결이 끊겨 다시 잇는 중이에요' }); }
+    } catch (e) { s.job = null; tell({ type: 'error', error: e.message }); }
+    finally { s.busy = false; }
+  }
+  // 보는 사람(send) 하나를 붙인다. 돌려주는 함수를 부르면 뗀다 — 마지막 사람이 떠나면 흘려보내기를 끝낸다
+  async function panelLive(p, id, name, send){
+    const { g } = await panelOf(p, id, name);
+    if (!g.run) throw fail(400, '이 패널에는 run이 없어요');
+    const key = `${p}|${id}|${name}`;
+    let s = panels.get(key);
+    if (!s){ s = { p, id, name, subs: new Set(), job: null, seen: '', last: null, timer: null, retryAt: 0 }; panels.set(key, s); }
+    s.subs.add(send);
+    if (s.last) send(s.last);
+    if (!s.timer){ s.timer = setInterval(() => panelPoll(s), 150); s.timer.unref?.(); panelPoll(s); }
+    return () => {
+      s.subs.delete(send);
+      if (s.subs.size) return;
+      clearInterval(s.timer); panels.delete(key);
+      const c = readConf(); if (s.job && c.ai) ai(c.ai, `/v1/jobs/${s.job}`, { method: 'DELETE' }).catch(() => {});
+    };
+  }
+  async function panelCmd(p, id, name, args){
+    if (!Array.isArray(args) || args.length > 20 || args.some(a => typeof a !== 'string' || a.length > 4000)) throw fail(400, '명령 인자는 글자 20개까지예요');
+    const { x, g } = await panelOf(p, id, name);
+    if (!g.cmd) throw fail(400, '이 패널에는 cmd가 없어요');
+    const conf = readConf(), base = panelArgs(x, plugConf(conf, p, id), g.cmd);
+    let job = await scriptJob(conf.ai, x, base[0], [...base.slice(1), ...args]);
+    for (const t0 = Date.now(); !['done', 'error', 'canceled'].includes(job.status);){
+      if (Date.now() - t0 > 30000) throw fail(504, '명령이 30초 안에 끝나지 않았어요');
+      await new Promise(r => setTimeout(r, 60));
+      job = (await ai(conf.ai, `/v1/jobs/${job.id}`)).job;
+    }
+    if (job.status !== 'done') return { ok: false, error: jobError(job) };
+    const out = parseOut(job.result.stdout);
+    return { ok: !(out && out.ok === false), out };
+  }
+
+  return { tick, start, status, setRunner, setLocal, act, approve, machine, setSecret, here, search, notes, readNotes, browser, streamTick, panelHtml, panelLive, panelCmd };
 }

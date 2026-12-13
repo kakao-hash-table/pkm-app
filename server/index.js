@@ -484,6 +484,19 @@ async function api(req, res, url){
       if (what === 'secret' && req.method === 'POST'){ const b = await body(req); return send(res, 200, await runner.setSecret(p, id, String(b.name || ''), b.value == null ? null : String(b.value))); }
       if (what === 'local' && req.method === 'POST') return send(res, 200, await runner.setLocal(p, id, await body(req)));
       if (what === 'act' && req.method === 'POST') return send(res, 200, await runner.act(p, id, await body(req)));
+      if (what === 'panel' && parts[5]){   // 실시간 패널 — 화면(html) · 흘려보내기(SSE) · 명령
+        const name = parts[5], pa = parts[6] || '';
+        if (req.method === 'GET' && !pa) return send(res, 200, await runner.panelHtml(p, id, name));
+        if (req.method === 'POST' && pa === 'cmd') return send(res, 200, await runner.panelCmd(p, id, name, (await body(req)).args));
+        if (req.method === 'GET' && pa === 'live'){
+          const head = () => { if (res.headersSent) return; res.writeHead(200, { ...SEC(req), 'content-type':'text/event-stream; charset=utf-8', 'cache-control':'no-store', 'x-accel-buffering':'no', connection:'keep-alive' }); res.write('retry: 1000\n\n'); };
+          const off = await runner.panelLive(p, id, name, m => { head(); res.write(`data: ${JSON.stringify(m)}\n\n`); });   // 패널이 없으면 여기서 오류(아직 머리를 안 보냄)
+          head();
+          const ping = setInterval(() => res.write(': ping\n\n'), 15000);
+          req.on('close', () => { clearInterval(ping); off(); });
+          return;
+        }
+      }
       if (what === 'browser'){   // 이 플러그인의 브라우저 탭 — 상태·화면(JPEG)·열기·누르기·적기
         const ba = parts[5] || '', tab = url.searchParams.get('tab') || '';
         if (req.method === 'GET' && !ba) return send(res, 200, await runner.browser(p, id, 'info', tab));

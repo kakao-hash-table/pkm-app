@@ -21,7 +21,7 @@ const INSTALL = '.pkm-install.json';
 const APP_PLUGINS = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', 'plugins');   // 앱에 들어 있는 플러그인
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex');
-const textual = p => P.DOC_EXT.test(p) || P.SCRIPT_EXT.test(p);
+const textual = p => P.DOC_EXT.test(p) || P.SCRIPT_EXT.test(p) || /^panels\/[^/]+\.html$/.test(p);
 
 async function walk(dir, base = dir, out = []){
   for (const e of await fs.readdir(dir, { withFileTypes: true })){
@@ -91,7 +91,7 @@ export async function inspect({ git, ref, local }, appDir = APP_PLUGINS){
     return {
       stage, ok: result.ok, errors: result.errors, warnings: result.warnings, manifest: result.manifest, source, commit,
       workflows: result.workflows.map(w => ({ name: w.name, file: w.file, note: w.note || '', ok: w.ok || '', steps: w.steps })),
-      feeds: result.feeds, chats: result.chats || [], ranges: result.ranges || [], tables: (result.tables || []).map(({ strategy, ...t }) => ({ ...t, types: strategy && strategy.types ? Object.keys(strategy.types).length : 0 })),
+      feeds: result.feeds, chats: result.chats || [], ranges: result.ranges || [], panels: (result.panels || []).map(({ name, description }) => ({ name, description })), tables: (result.tables || []).map(({ strategy, ...t }) => ({ ...t, types: strategy && strategy.types ? Object.keys(strategy.types).length : 0 })),
       files: files.map(f => ({ path: f.path, size: f.size, sha256: f.sha256 || null })),
       scripts: result.scripts.map(p => ({ path: p, sha256: hashOf(p), text: (files.find(f => f.path === p) || {}).text || '' }))
     };

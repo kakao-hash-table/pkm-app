@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>자동 운영</title>
+<style>
+:root{--bg:#fff;--fg:#191f28;--mute:#6b7684;--line:#e5e8eb;--card:#f4f6f8;--acc:#3182f6;--on:#03a94d;--up:#d92d20;--down:#1b64da;--warn:#b54708;color-scheme:light}
+:root[data-theme=dark]{--bg:#17171c;--fg:#f2f4f6;--mute:#a3acb7;--line:#33333d;--card:#222229;--acc:#5a9cff;--on:#3ccf7a;--up:#ff6b5e;--down:#7ab0ff;--warn:#f5a524;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Pretendard","Apple SD Gothic Neo",sans-serif}
+main{max-width:560px;margin:0 auto;padding:4px 2px 40px}
+h2,h3{margin:0;font-size:17px}
+h3{font-size:15px;margin:24px 0 8px;display:flex;gap:8px;align-items:baseline}
+.mute{color:var(--mute)}.small{font-size:13px;font-weight:400}
+.num{font-variant-numeric:tabular-nums}
+.hero{background:var(--card);border-radius:16px;padding:16px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sw{width:64px;height:36px;border-radius:18px;border:0;background:var(--line);position:relative;cursor:pointer;flex:none}
+.sw span{position:absolute;top:4px;left:4px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:left .15s}
+.sw[aria-checked=true]{background:var(--on)}.sw[aria-checked=true] span{left:32px}
+.sw:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.phase{margin:10px 0 0;font-weight:600}.phase div+div{margin-top:2px}
+.why{margin:2px 0 0;font-size:13px;color:var(--mute)}
+.conn{margin:8px 0 0;font-size:13px;color:var(--mute)}.conn.bad{color:var(--warn)}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.sum div{background:var(--card);border-radius:12px;padding:10px 12px}.sum span{display:block;font-size:12px}.sum b{font-size:17px}
+.up{color:var(--up)}.down{color:var(--down)}
+ul{list-style:none;margin:0;padding:0}
+.tables li{border-bottom:1px solid var(--line);padding:10px 2px;display:flex;align-items:center;gap:10px}
+.tables .t{flex:1;min-width:0}.tables .t b{display:block}.tables .t small{color:var(--mute);font-size:13px}
+.tag{display:inline-block;font-size:12px;border-radius:6px;padding:0 6px;background:var(--line);margin-left:6px;font-weight:600}
+.tag.warn{background:none;border:1px solid var(--warn);color:var(--warn)}
+button.b{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;min-height:40px;padding:0 14px;font:inherit;cursor:pointer;flex:none}
+button.b:disabled{opacity:.5;cursor:default}
+.field{padding:12px 0;border-bottom:1px solid var(--line)}
+.field>label,.field>.lab{display:block;font-weight:600;margin-bottom:6px}
+.hint{margin:6px 0 0;font-size:13px;color:var(--mute)}
+.st{margin:4px 0 0;font-size:13px;min-height:1em;color:var(--mute)}.st.bad{color:var(--warn)}
+.time{display:flex;align-items:center;gap:8px}
+input[type=time]{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);min-height:44px}
+.step{display:flex;align-items:center;gap:6px}
+.step button{width:48px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);font-size:22px;cursor:pointer}
+.step output{min-width:64px;text-align:center;font-size:20px;font-weight:700}
+textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);resize:vertical}
+.chans{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}
+.chans th,.chans td{padding:5px 4px;border-bottom:1px solid var(--line);text-align:right}.chans th:first-child,.chans td:first-child{text-align:left}
+.chans tr.pick td{font-weight:700}.chans tr.no td{color:var(--mute)}
+details{margin-top:20px}summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center}
+.log{margin:0;padding:0 0 0 18px;font-size:13px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){.sw span{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <section class="hero" aria-label="자동 운영">
+    <div class="row">
+      <h2 id="t-on">자동 운영</h2>
+      <button id="on" class="sw" role="switch" aria-checked="false" aria-labelledby="t-on" aria-describedby="phase"><span></span></button>
+    </div>
+    <div id="phase" class="phase" aria-live="polite">불러오는 중…</div>
+    <p id="conn" class="conn" role="status">게임 컴퓨터에 연결하는 중…</p>
+  </section>
+
+  <section class="sum" aria-label="요약">
+    <div><span class="mute">보유</span><b id="gold" class="num">—</b></div>
+    <div><span class="mute">앉은 방</span><b id="seated" class="num">—</b></div>
+    <div><span class="mute">세션 손익</span><b id="net" class="num">—</b></div>
+  </section>
+
+  <h3>테이블</h3>
+  <ul id="tables" class="tables"></ul>
+  <p id="tables-empty" class="mute">앉은 테이블이 없어요</p>
+
+  <h3>설정 <span class="mute small">바꾸면 바로 적용돼요</span></h3>
+  <div class="field">
+    <span class="lab" id="l-time">운영 시간</span>
+    <div class="time" role="group" aria-labelledby="l-time">
+      <input type="time" id="from" aria-label="시작 시각"> <span aria-hidden="true">~</span> <input type="time" id="to" aria-label="끝 시각">
+    </div>
+    <p class="hint">두 시각이 같으면 하루 종일 돌아요. 시간대가 끝나면 이번 판까지 치고 나가요</p>
+    <p class="st" id="st-time" aria-live="polite"></p>
+  </div>
+  <div class="field">
+    <span class="lab" id="l-max">최대 방</span>
+    <div class="step">
+      <button type="button" data-step="max" data-d="-1" aria-label="최대 방 하나 줄이기">−</button>
+      <output id="max" class="num" aria-labelledby="l-max" aria-live="polite">—</output>
+      <button type="button" data-step="max" data-d="1" aria-label="최대 방 하나 늘리기">+</button>
+    </div>
+    <p class="hint">1~12개. 줄이면 더 들어가지 않고, 넘친 방은 그대로 둬요</p>
+    <p class="st" id="st-max" aria-live="polite"></p>
+  </div>
+  <div class="field">
+    <span class="lab" id="l-bi">BI 기준</span>
+    <div class="step">
+      <button type="button" data-step="bi" data-d="-1" aria-label="BI 기준 낮추기">−</button>
+      <output id="bi" class="num" aria-labelledby="l-bi" aria-live="polite">—</output>
+      <button type="button" data-step="bi" data-d="1" aria-label="BI 기준 높이기">+</button>
+    </div>
+    <p class="hint" id="bi-pick">보유가 바이인 × BI 이상인 채널 중 가장 높은 곳으로 들어가요</p>
+    <table class="chans" id="chans"><caption class="mute small" style="text-align:left">채널별 필요 보유</caption><thead><tr><th scope="col">채널</th><th scope="col">바이인</th><th scope="col">필요 보유</th></tr></thead><tbody></tbody></table>
+    <p class="st" id="st-bi" aria-live="polite"></p>
+  </div>
+  <div class="field">
+    <label for="bl">블랙리스트</label>
+    <textarea id="bl" rows="3" placeholder="닉네임을 한 줄에 하나씩" autocomplete="off" spellcheck="false"></textarea>
+    <p class="hint">이 닉네임이 앉은 테이블은 이번 판 끝나고 나가요</p>
+    <p class="st" id="st-bl" aria-live="polite"></p>
+  </div>
+
+  <details>
+    <summary>최근 기록</summary>
+    <ol id="log" class="log"></ol>
+  </details>
+</main>
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const CH = ['미니', '피쉬', '초보', '중수1', '중수2', '프로'];
+  const BUYIN0 = { 미니: 1e5, 초보: 1e7, 중수1: 5e7, 중수2: 1e8 };
+  const BI = [10, 20, 30, 50, 70, 100, 150, 200, 300, 500, 1000];
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const won = n => { if (n == null || !isFinite(n)) return '—'; const a = Math.abs(n), s = n < 0 ? '−' : '';
+    if (a >= 1e8) return `${s}${(a / 1e8).toFixed(a >= 1e10 ? 0 : a >= 1e9 ? 1 : 2).replace(/\.?0+$/, '')}억`;
+    if (a >= 1e4) return `${s}${Math.round(a / 1e4).toLocaleString('ko-KR')}만`;
+    return `${s}${Math.round(a).toLocaleString('ko-KR')}`; };
+  const signed = n => n == null ? '—' : n > 0 ? `+${won(n)}` : n < 0 ? won(n) : '0';
+  const tone = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
+
+  let D = null, lastAt = 0, connOk = false, connErr = '';
+  const cfg = { on: false, from: '07:00', to: '24:00', maxTables: 4, bi: 100, blacklist: [] };
+  const pend = {}, busyT = {}, acting = {};
+
+  /* 앱과 주고받기 — 명령은 id로 답을 짝지음 */
+  let seq = 0; const waits = {};
+  const send = args => new Promise(res => { const id = ++seq; waits[id] = res; parent.postMessage({ pkm: 'cmd', id, args }, '*');
+    setTimeout(() => { if (waits[id]) { delete waits[id]; res({ ok: false, error: '답이 오지 않았어요' }); } }, 35000); });
+  addEventListener('message', e => {
+    const m = e.data || {};
+    if (m.pkm === 'hello') document.documentElement.dataset.theme = m.theme === 'dark' ? 'dark' : 'light';
+    else if (m.pkm === 'reply' && waits[m.id]) { const f = waits[m.id]; delete waits[m.id]; f(m.ok && m.out && m.out.ok !== false ? { ok: true, out: m.out } : { ok: false, error: m.error || (m.out && m.out.error) || '실패했어요' }); }
+    else if (m.pkm === 'status') { connOk = !!m.ok; connErr = m.ok ? '' : m.error || ''; conn(); }
+    else if (m.pkm === 'live') { let o; try { o = JSON.parse(m.data); } catch { return; } D = o.live || null; lastAt = Date.now(); connOk = true; connErr = ''; draw(); conn(); }
+  });
+
+  const stat = (k, t, bad) => { const el = $(`#st-${k}`); if (!el) return; el.textContent = t; el.classList.toggle('bad', !!bad); };
+  function save(k, patch) {
+    Object.assign(cfg, patch); pend[k] = Date.now(); stat(k, '저장 중…');
+    if (k === 'on') drawOn();
+    send(['set', JSON.stringify(patch)]).then(r => {
+      if (r.ok) { stat(k, '저장됨'); setTimeout(() => { if ($(`#st-${k}`)?.textContent === '저장됨') stat(k, ''); }, 2000); }
+      else { stat(k, `저장하지 못했어요 — ${r.error}. 다시 바꿔 보세요`, true); delete pend[k]; draw(); }
+      setTimeout(() => { delete pend[k]; }, 1500);
+    });
+  }
+  const later = (k, f, ms) => { clearTimeout(busyT[k]); busyT[k] = setTimeout(f, ms); };
+
+  /* 켜기·끄기 — 되돌릴 수 있어 묻지 않음 */
+  $('#on').addEventListener('click', () => save('on', { on: !cfg.on }));
+  const drawOn = () => $('#on').setAttribute('aria-checked', cfg.on ? 'true' : 'false');
+
+  $('#from').addEventListener('change', () => save('time', { from: $('#from').value || '00:00', to: cfg.to }));
+  $('#to').addEventListener('change', () => save('time', { from: cfg.from, to: $('#to').value || '00:00' }));
+  document.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.step, d = +b.dataset.d;
+    if (k === 'max') { cfg.maxTables = Math.min(12, Math.max(1, (cfg.maxTables || 1) + d)); $('#max').textContent = cfg.maxTables; pend.max = Date.now(); stat('max', ''); later('max', () => save('max', { maxTables: cfg.maxTables }), 450); }
+    else { const cur = cfg.bi || 100, j = d > 0 ? BI.findIndex(x => x > cur) : BI.map(x => x < cur).lastIndexOf(true);
+      if (j < 0) return;
+      cfg.bi = BI[j]; $('#bi').textContent = cfg.bi; pend.bi = Date.now(); stat('bi', ''); drawChans(); later('bi', () => save('bi', { bi: cfg.bi }), 450); }
+  }));
+  const blOf = () => [...new Set($('#bl').value.split(/\n|,/).map(x => x.trim()).filter(Boolean))].slice(0, 50);
+  $('#bl').addEventListener('input', () => { pend.bl = Date.now(); later('bl', () => save('bl', { blacklist: blOf() }), 1200); });
+  $('#bl').addEventListener('change', () => { clearTimeout(busyT.bl); save('bl', { blacklist: blOf() }); });
+
+  /* 테이블마다 나가기·취소 */
+  $('#tables').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-act]'); if (!b) return;
+    const k = `${b.dataset.host}|${b.dataset.t}`;
+    acting[k] = { text: b.dataset.act === 'leave' ? '나가기 예약 거는 중…' : '취소하는 중…', busy: true }; draw();
+    const r = await send([b.dataset.act, b.dataset.host, b.dataset.t]);
+    acting[k] = r.ok ? { text: '', busy: false, until: Date.now() + 3000 } : { text: `못 했어요 — ${r.error}`, busy: false, until: Date.now() + 8000 }; draw();
+  });
+
+  const pilots = () => (D?.hosts || []).map(h => ({ h, p: h.pilot })).filter(x => x.p);
+  function buyins() { const o = { ...BUYIN0 }; for (const { p } of pilots()) Object.assign(o, p.status?.buyins || {}, p.cfg?.buyins || {}); return o; }
+  function drawChans() {
+    const bi = buyins(), gold = Math.max(0, ...(D?.hosts || []).map(h => h.gold || 0)), n = cfg.bi || 100;
+    const pick = [...CH].reverse().find(c => bi[c] && gold >= bi[c] * n);
+    $('#chans tbody').innerHTML = CH.map(c => { const b = bi[c], need = b ? b * n : null;
+      return `<tr class="${c === pick ? 'pick' : need && gold < need ? 'no' : ''}"><td>${esc(c)}${c === pick ? ' <span class="tag">들어갈 곳</span>' : ''}</td><td class="num">${b ? won(b) : '아직 모름'}</td><td class="num">${need ? won(need) : '—'}</td></tr>`; }).join('');
+    const where = pilots().map(({ h, p }) => p.status?.channel ? `${(D.hosts.length > 1 ? h.label + ' ' : '')}${p.status.channel}` : '').filter(Boolean);
+    $('#bi-pick').textContent = where.length ? `지금 들어가는 채널: ${where.join(' · ')}` : pick ? `보유 ${won(gold)} 기준으로 ${pick}에 들어가요` : '보유로 들어갈 수 있는 채널이 없어요 — BI 기준을 낮춰 보세요';
+  }
+
+  const PHASE = (p, c) => {
+    const st = p.status || {}, seated = st.seated ?? 0, max = c.maxTables ?? cfg.maxTables;
+    switch (st.phase) {
+      case 'off': return seated ? `꺼짐 · 이번 판 끝나고 ${seated}개 방에서 나가는 중` : '꺼짐';
+      case 'outside': return seated ? `시간대 밖 · 이번 판 끝나고 나가는 중` : `시간대 밖 · ${c.from || cfg.from}에 다시 시작해요`;
+      case 'joining': return `${st.channel || ''} 입장 중 · ${seated}/${max}방`;
+      case 'full': return `${seated}/${max}방에서 치는 중`;
+      case 'leaving': return `나가는 중 · ${seated}방 남음`;
+      case 'nochannel': return '들어갈 채널이 없어요';
+      default: return st.phase ? `${st.phase} · ${seated}/${max}방` : '대기 중';
+    }
+  };
+  function draw() {
+    if (!D) return;
+    const ps = pilots(), first = ps[0]?.p?.cfg;
+    if (first) for (const [k, keys] of [['on', ['on']], ['time', ['from', 'to']], ['max', ['maxTables']], ['bi', ['bi']], ['bl', ['blacklist']]])
+      if (!pend[k]) for (const key of keys) if (first[key] != null) cfg[key] = first[key];
+    drawOn();
+    if (document.activeElement !== $('#from') && !pend.time) $('#from').value = cfg.from || '';
+    if (document.activeElement !== $('#to') && !pend.time) $('#to').value = cfg.to || '';
+    if (!pend.max) $('#max').textContent = cfg.maxTables ?? '—';
+    if (!pend.bi) $('#bi').textContent = cfg.bi ?? '—';
+    if (document.activeElement !== $('#bl') && !pend.bl) $('#bl').value = (cfg.blacklist || []).join('\n');
+
+    const multi = (D.hosts || []).length > 1;
+    $('#phase').innerHTML = D.error ? `<div>게임 컴퓨터 값을 읽지 못했어요</div><p class="why">${esc(D.detail || D.error)}</p>`
+      : ps.length ? ps.map(({ h, p }) => `<div>${multi ? esc(h.label) + ' · ' : ''}${esc(PHASE(p, p.cfg || {}))}</div>${p.status?.reason ? `<p class="why">${esc(p.status.reason)}</p>` : ''}`).join('')
+      : '<div>게임 컴퓨터에 자동 운영이 아직 없어요</div><p class="why">게임 컴퓨터의 aof 스크립트를 업데이트하면 켤 수 있어요</p>';
+
+    const tabs = D.tables || [], max = cfg.maxTables;
+    $('#gold').textContent = won((D.gold || 0) + tabs.reduce((a, t) => a + (t.chips || 0), 0));
+    $('#seated').textContent = `${tabs.length}${max ? ` / ${max}` : ''}`;
+    const net = tabs.reduce((a, t) => a + (t.net || 0), 0); $('#net').textContent = signed(net); $('#net').className = `num ${tone(net)}`;
+    const leaveOf = t => (D.hosts.find(h => h.host === t.host)?.leave || {})[t.raw];
+    $('#tables').innerHTML = tabs.map(t => { const L = leaveOf(t), A = acting[`${t.host}|${t.b64}`], live = A && (A.busy || Date.now() < A.until) ? A : null;
+      const state = L ? (L.reserved ? '나가기 예약됨' : L.ready ? '닫는 중' : '나가기 요청 중') : '';
+      return `<li><div class="t"><b>${esc(t.short)}${multi ? ` <span class="mute small">${esc(t.acct || '')}</span>` : ''}${t.headsUp ? '<span class="tag warn">1:1</span>' : ''}${state ? `<span class="tag">${state}</span>` : ''}</b>
+        <small class="num">${t.players ?? '?'}명 · 칩 ${won(t.chips)} · <span class="${tone(t.net)}">${signed(t.net)}</span>${t.hands ? ` · ${t.hands}판` : ''}</small>
+        <small class="note" aria-live="polite">${live?.text ? esc(live.text) : L?.why ? esc(L.why) : ''}</small></div>
+        ${L ? `<button class="b" type="button" data-act="cancel" data-host="${esc(t.host)}" data-t="${esc(t.b64)}"${live?.busy ? ' disabled' : ''}>나가기 취소</button>`
+            : `<button class="b" type="button" data-act="leave" data-host="${esc(t.host)}" data-t="${esc(t.b64)}" aria-label="${esc(t.short)} 이번 판 끝나고 나가기"${live?.busy ? ' disabled' : ''}>나가기</button>`}</li>`; }).join('');
+    $('#tables-empty').hidden = !!tabs.length;
+    drawChans();
+    const logs = ps.flatMap(({ h, p }) => (p.status?.log || []).map(l => ({ ...l, who: multi ? h.label : '' }))).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 30);
+    $('#log').innerHTML = logs.length ? logs.map(l => `<li><span class="num">${esc(String(l.at).slice(11, 19))}</span> ${l.who ? esc(l.who) + ' · ' : ''}${esc(l.text)}</li>`).join('') : '<li>아직 기록이 없어요</li>';
+  }
+  function conn() {
+    const el = $('#conn'), age = lastAt ? (Date.now() - lastAt) / 1000 : 0;
+    const t = connErr ? connErr : !lastAt ? '게임 컴퓨터에 연결하는 중…' : age > 20 ? `${Math.round(age)}초째 새 값이 없어요` : '실시간 연결됨';
+    el.textContent = t; el.classList.toggle('bad', !!connErr || age > 20);
+  }
+  setInterval(conn, 1000);
+})();
+</script>
+</body>
+</html>

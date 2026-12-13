@@ -1100,6 +1100,7 @@ a.pl-stat{cursor:pointer;text-decoration:none}a.pl-stat:hover{background:var(--f
 .ch-ico .dot{position:absolute;top:-3px;right:-5px}
 .ch-ico .lbl{font-size:.75rem;font-weight:700;white-space:nowrap}
 .pl-head-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.pn-frame{display:block;width:100%;border:0;height:calc(100dvh - 150px);min-height:520px;background:transparent}
 .pl-ai{display:inline-flex;align-items:center;gap:6px}
 .pl-ai .i{position:relative;display:inline-flex}
 .pl-ai .dot{position:absolute;top:-3px;right:-5px;width:10px;height:10px;border-radius:50%;background:var(--s-review);box-shadow:0 0 0 2px var(--surface)}
@@ -5518,7 +5519,7 @@ function vPlugins(id){
       ${ended.length ? `<details class="more" data-key="pl-ended-${id}"><summary>끝난 작업 ${ended.length}</summary>${plList(ended.map(r => plRunRow(id, x, r)))}</details>` : ''}`;
   }).join('');
   return `<div class="page">
-    <header class="page-head"><h1 tabindex="-1">${ids.length > 1 ? '플러그인' : esc(plName(id))}</h1><div class="pl-head-acts">${chPluginBtn(id)}<a class="btn btn-ghost btn-sm" href="#/plugins/_manage">관리</a></div></header>
+    <header class="page-head"><h1 tabindex="-1">${ids.length > 1 ? '플러그인' : esc(plName(id))}</h1><div class="pl-head-acts">${id ? pnBtns(id) : ''}${chPluginBtn(id)}<a class="btn btn-ghost btn-sm" href="#/plugins/_manage">관리</a></div></header>
     ${tabs}
     <div class="pl-fresh" ${feeds.length ? '' : 'hidden'}>${fresh ? `<span class="num">${fresh}</span>` : ''}${plIsRunner() ? `<button class="btn btn-ghost btn-sm" type="button" data-pl="refresh" data-id="${id}" ${busy ? 'aria-disabled="true"' : ''}>${busy ? '가져오는 중' : '지금 가져오기'}</button>` : ''}<a class="btn btn-text btn-sm" href="#/plugins/${id}/setup">설정</a></div>
     ${stale ? `<p class="faint">${esc(plRunner())}에서 한동안 소식이 없어요. 컴퓨터가 잠들었거나 pkm 서버가 꺼졌을 수 있어요.</p>` : ''}
@@ -5644,6 +5645,51 @@ function vTable(id, name){
     <div id="hd-slot"></div>
     ${g.note ? `<p class="faint rg-note">${esc(g.note)}</p>` : ''}
   </div>`;
+}
+/* ---------------- 실시간 패널 ----------------
+   규격: docs/PLUGIN.md › 실시간 패널. 플러그인 html을 샌드박스 iframe(allow-scripts — 이 앱의 쿠키·API에 닿지 않음)에 띄우고 postMessage로만 주고받는다.
+   앱 → 패널 { pkm:'hello', theme } · { pkm:'live', data }(run이 낸 줄 그대로) · { pkm:'status', ok, error } · { pkm:'reply', id, ok, out, error }
+   패널 → 앱 { pkm:'cmd', id, args:[…] } (cmd 스크립트에 인자로 붙는다) */
+const PN = { key:'', frame:null, es:null, onMsg:null, last:null };
+const pnHref = (id, name) => `#/plugins/${encodeURIComponent(id)}/panel/${encodeURIComponent(name)}`;
+const pnBtns = id => ((PL.st && PL.p === S.profile && PL.st.plugins[id] || {}).panels || []).map(g => `<a class="btn btn-primary btn-sm" href="${pnHref(id, g.name)}">${esc(g.name)}</a>`).join('');
+function vPanel(id, name){
+  if (plOK() && !PL.st) plLoad();
+  return `<div class="page page-pn">
+    <header class="page-head"><h1 tabindex="-1">${esc(name)}</h1><div class="pl-head-acts"><a class="btn btn-ghost btn-sm" href="#/plugins/${encodeURIComponent(id)}">${esc(plName(id))} 목록</a></div></header>
+    <p class="faint" id="pn-status" role="status">불러오는 중…</p>
+    <iframe id="pn-frame" class="pn-frame" title="${esc(name)}" sandbox="allow-scripts allow-forms"></iframe>
+  </div>`;
+}
+function pnClose(){ if (PN.es) PN.es.close(); if (PN.onMsg) window.removeEventListener('message', PN.onMsg); Object.assign(PN, { key:'', frame:null, es:null, onMsg:null, last:null }); }
+async function pnMount(){
+  const p = parse();
+  if (p[0] !== 'plugins' || p[2] !== 'panel'){ if (PN.key) pnClose(); return; }
+  const frame = $('#pn-frame'); if (!frame || frame === PN.frame) return;
+  pnClose();
+  const id = p[1], name = p[3], key = location.hash, sub = `/plugins/${encodeURIComponent(id)}/panel/${encodeURIComponent(name)}`;
+  Object.assign(PN, { key, frame });
+  const status = (t, bad) => { const el = $('#pn-status'); if (el){ el.textContent = t; el.hidden = !t; el.classList.toggle('bad', !!bad); } };
+  const post = m => { if (frame.contentWindow) frame.contentWindow.postMessage(m, '*'); };
+  let info; try { info = await papi(sub); } catch (e) { return status(e.message, true); }
+  if (PN.key !== key) return;
+  PN.onMsg = async e => {
+    if (e.source !== frame.contentWindow || !e.data || e.data.pkm !== 'cmd') return;
+    const rid = e.data.id;
+    try { const r = await papi(`${sub}/cmd`, { args:Array.isArray(e.data.args) ? e.data.args.map(String) : [] }); post({ pkm:'reply', id:rid, ok:r.ok, out:r.out, error:r.error }); }
+    catch (x) { post({ pkm:'reply', id:rid, ok:false, error:x.message }); }
+  };
+  window.addEventListener('message', PN.onMsg);
+  const theme = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  frame.addEventListener('load', () => { post({ pkm:'hello', theme }); if (PN.last) post(PN.last); }, { once:true });
+  frame.srcdoc = info.html; status('');
+  if (info.live){
+    const es = PN.es = new EventSource(`/api/profile/${encodeURIComponent(S.profile)}${sub}/live`);
+    es.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch { return; }
+      if (m.type === 'live'){ PN.last = { pkm:'live', data:m.data }; post(PN.last); } else post({ pkm:'status', ok:false, error:m.error }); };
+    es.onerror = () => post({ pkm:'status', ok:false, error:'연결이 끊겨 다시 잇는 중이에요' });
+    es.onopen = () => post({ pkm:'status', ok:true });
+  }
 }
 function hdMount(){ const slot = $('#hd-slot'); if (slot && HD_NOW && window.PKMHoldemUI) PKMHoldemUI.mount(slot, HD_NOW); }
 const chipNav = (items, cur, label) => `<nav class="chip-bar rg-tables" aria-label="${label}">${items.map(([n, href]) => `<a class="chip-btn" href="${href}" ${n === cur ? 'aria-current="page"' : ''}>${esc(n)}</a>`).join('')}</nav>`;
@@ -6566,7 +6612,7 @@ function route(p){
       return vAction(b);
     }
     case 'plugins': if (p[1] === '_manage') return vPluginManage(); if (p[1] === '_add') return vPluginAdd();
-      if (p[2] === 'setup') return vPluginSetup(p[1]); if (p[2] === 'run') return vPluginRun(p[1], p[3]); if (p[2] === 'edit') return vPluginEditor(p[1], p[3]); if (p[2] === 'checkin') return vCheckin(p[1], p[3], p[4], p[5]); if (p[2] === 'range') return vRange(p[1], p[3]); if (p[2] === 'table') return vTable(p[1], p[3]); if (p[2] === 'item') return vPluginItem(p[1], p[3], p[4]); return vPlugins(p[1]);
+      if (p[2] === 'setup') return vPluginSetup(p[1]); if (p[2] === 'run') return vPluginRun(p[1], p[3]); if (p[2] === 'edit') return vPluginEditor(p[1], p[3]); if (p[2] === 'checkin') return vCheckin(p[1], p[3], p[4], p[5]); if (p[2] === 'range') return vRange(p[1], p[3]); if (p[2] === 'table') return vTable(p[1], p[3]); if (p[2] === 'panel') return vPanel(p[1], p[3]); if (p[2] === 'item') return vPluginItem(p[1], p[3], p[4]); return vPlugins(p[1]);
     default: return vNotFound();
   }
 }
@@ -7442,6 +7488,7 @@ document.addEventListener('keydown', e => {
 function render(){
   if (plOK() && S.mode === 'data' && !CH.loading && (!CH.timer || CH.p !== S.profile)) setTimeout(chLoad, 0);
   buildNav(); const main = $('#main'); const p = parse();
+  if (S.mode === 'data' && PN.frame && PN.frame.isConnected && PN.key === location.hash) return;   // 실시간 패널은 스스로 그린다 — 다시 그리면 iframe이 처음부터 다시 뜬다
   const sec = p[0] === 'refine' ? 'knowledge' : p[0];
   document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === sec ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   const navChanged = lastHash !== location.hash; lastHash = location.hash;
@@ -7462,6 +7509,7 @@ function render(){
   openKeys.forEach(k => { const d = main.querySelector(`details[data-key="${CSS.escape(k)}"]`); if (d) d.open = true; });
   pwMount(); if (pwAt && pwAt.isConnected) pwAt.focus({ preventScroll:true });
   hdMount(); if (hdAt && hdAt.isConnected) hdAt.focus({ preventScroll:true });
+  pnMount();
   const cur = main.querySelector('.seg-scroll a[aria-current]'); if (cur) cur.parentElement.scrollLeft = cur.offsetLeft - 48;   // 왼쪽 탭이 반쯤 보이게 — 옆에 탭이 더 있다는 단서
   const wd0 = main.querySelector('.week a.day[aria-current]'); if (wd0){ const ol = wd0.closest('ol'); if (ol.scrollWidth > ol.clientWidth) ol.scrollLeft = wd0.parentElement.offsetLeft - ol.clientWidth / 2; }   // 큰 글씨에서도 고른 날이 보이게   // 기록 종류가 많아도 지금 탭이 보이게
   const h1 = main.querySelector('h1');

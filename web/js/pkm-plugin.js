@@ -6,6 +6,7 @@
   const DIR = '_플러그인';
   const MODES = ['read', 'auto', 'full'];
   const AI = ['chat', 'agent'];
+  const PANEL_HTML = /^panels\/[^/]+\.html$/;
   const DOC_EXT = /\.(md|json|ya?ml|txt)$/i, IMG_EXT = /\.(png|jpe?g|gif|webp)$/i, SCRIPT_EXT = /\.(mjs|cjs|js|sh|py)$/i;
   const LIMITS = { files: 200, file: 1024 * 1024, total: 5 * 1024 * 1024 };
   const ID_RE = /^[a-z0-9][a-z0-9-]{1,40}$/, NAME_RE = /^[\w.-]{1,40}$/, KEY_RE = /^[a-z_][a-z0-9_]{0,40}$/, SECRET_RE = /^[A-Z][A-Z0-9_]{1,63}$/;
@@ -296,7 +297,7 @@
 
     // 파일 종류 — 문서·이미지·선언한 스크립트만
     for (const f of list){
-      if (DOC_EXT.test(f.path) || IMG_EXT.test(f.path)) continue;
+      if (DOC_EXT.test(f.path) || IMG_EXT.test(f.path) || PANEL_HTML.test(f.path)) continue;
       if (bundled.includes(f.path)) continue;
       err(SCRIPT_EXT.test(f.path) ? `permissions.bundled에 선언하지 않은 스크립트예요: ${f.path}` : `받을 수 없는 파일 종류예요: ${f.path}`);
     }
@@ -512,7 +513,18 @@
           bots: Array.from({ length: seats }, (_, i) => bots[i] || 'regular'), strategy_file: d.strategy || '', strategy, note: d.note ? String(d.note).slice(0, 500) : '' });
       }
     }
-    if (!workflows.length && !feeds.length && !searches.length && !editors.length && !chats.length && !links.length && !ranges.length && !tables.length) warn('워크플로우·피드·검색·편집기·채팅·퀵링크·레인지 표·홀덤 테이블이 하나도 없어요(workflows/ feeds/ searches/ editors/ chats/ links/ ranges/ tables/)');
+    // 실시간 패널 — 플러그인이 그린 화면(panels/<이름>.html)을 앱이 샌드박스 iframe에 띄운다. run(흘려보내기 스크립트)이 낸 줄을 바로 넘기고, 패널이 보낸 명령은 cmd 스크립트에 인자로 붙여 실행한다
+    const panels = [];
+    for (const f of list.filter(f => /^panels\/[^/]+\.md$/.test(f.path))){
+      for (const d of parseFeeds(f.text)){
+        const where = `${f.path} › ${d.name}`, html = String(d.html || '').trim();
+        if (!PANEL_HTML.test(html) || !byPath[html]) err(`${where}: html(panels/…html)이 없어요`);
+        for (const k of ['run', 'cmd']) if (d[k] != null){ const ref = String(d[k]).trim().split(/\s+/)[0]; if (!ref || !bundled.includes(ref)) err(`${where}: ${k}가 permissions.bundled에 선언하지 않은 스크립트 "${ref}"예요`); }
+        if (panels.some(x => x.name === d.name)) err(`${where}: 실시간 패널 이름이 겹쳐요`);
+        panels.push({ name: d.name, file: f.path, description: d.description, html, run: d.run ? String(d.run).trim() : '', cmd: d.cmd ? String(d.cmd).trim() : '' });
+      }
+    }
+    if (!workflows.length && !feeds.length && !searches.length && !editors.length && !chats.length && !links.length && !ranges.length && !tables.length && !panels.length) warn('워크플로우·피드·검색·편집기·채팅·퀵링크·레인지 표·홀덤 테이블이 하나도 없어요(workflows/ feeds/ searches/ editors/ chats/ links/ ranges/ tables/)');
     if (mode === 'full') warn('에이전트가 모든 확인을 건너뛰는 full 모드를 요구해요');
 
     const manifest = { spec: SPEC, id: String(fm.id || ''), name: String(fm.name || ''), version: String(fm.version || ''), description: String(fm.description || doc.pre || '').slice(0, 500),
@@ -521,7 +533,7 @@
       settings: settings.map(s => ({ key: String(s.key), label: String(s.label), hint: s.hint ? String(s.hint) : '', type: SETTING_TYPES.includes(String(s.type)) ? String(s.type) : 'text',
         default: s.default == null ? (s.type === 'toggle' ? false : '') : s.type === 'toggle' ? s.default === true : String(s.default), placeholder: s.placeholder ? String(s.placeholder) : '',
         ...(s.type === 'pairs' ? { columns: pairColumns(s) } : {}) })) };
-    return { ok: !errors.length, manifest, workflows, feeds, searches, editors, checkins, chats, links, ranges, tables, scripts: bundled, errors, warnings };
+    return { ok: !errors.length, manifest, workflows, feeds, searches, editors, checkins, chats, links, ranges, tables, panels, scripts: bundled, errors, warnings };
   }
 
   /* 누른 항목의 실행 — 같은 목록·항목·워크플로우에서 누른 뒤에 만든 것 중 가장 새것(누르기 전에 있던 skip은 빼고). 시계 차이는 1분까지 본다 */

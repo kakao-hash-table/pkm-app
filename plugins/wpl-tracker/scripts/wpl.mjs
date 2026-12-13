@@ -82,7 +82,8 @@ function combine() {
     at: use.map(p => p.good.at).sort().pop(), multi,
     gold: sum.length ? sum.reduce((a, p) => a + p.good.gold, 0) : null,
     tables: use.flatMap(p => (p.good.tables || []).map(t => ({ ...t, name: multi ? `${t.name} · ${p.label}` : t.name, acct: p.label, host: p.h.host, ...(p.good.gold > 0 ? {} : { money: { ...t.money, chips: 0 } }) }))),
-    seats: Object.fromEntries(use.filter(p => p.good.seat).map(p => [p.h.host, p.good.seat])),   // 자리 관리 정보(컴퓨터마다) — '자리' 목록
+    seats: Object.fromEntries(use.filter(p => p.good.seat).map(p => [p.h.host, p.good.seat])),
+    pilots: Object.fromEntries(use.map(p => [p.h.host, p.good.pilot || p.good.seat?.pilot || null])),   // 자동 운영(설정·상태) — 실시간 패널   // 자리 관리 정보(컴퓨터마다) — '자리' 목록
     prizes: use.flatMap(p => (p.good.prizes || []).map(x => ({ ...x, acct: x.me || p.label }))).sort((x, y) => String(x.at).localeCompare(String(y.at))),   // 오늘 터진 피기·잭팟 (me = 받은 계정)
     accts: [
       ...use.map(p => ({ label: p.label, ...(p.label === p.h.label && p.nick ? { nick: p.nick } : {}), host: p.h.label, hk: p.h.host, gold: p.good.gold > 0 ? p.good.gold : null, chips: chipsOf(p.good), tables: p.good.tables?.length || 0,
@@ -295,6 +296,7 @@ function prizeInfo(s, label = null) {
   return { list, sum: list.reduce((a, x) => a + x.amount, 0), rows: list.map(x => `${hm(x.at)} ${String(x.table || '').replace(/^AoF\s+/, '')} 피기 ${won(x.amount)}${x.hands != null ? ` · ${x.hands}판${x.exact ? '' : ' 이상'} 만에` : ''}`) };
 }
 function render(mode, s) {
+if (mode === 'live') return { items: [], live: liveView(s) };
 if (mode === 'asset') {
   if (s.error) return ({ items: [problem(s)] });
   if (s.gold == null) return ({ items: [{ id: 'asset', title: '보유 코인을 아직 못 읽었어요', meta: ['로비나 테이블에서 잔고가 한 번 갱신되면 보여요', `${hm(s.at)} 기준`] }] });
@@ -488,6 +490,41 @@ function seatsView(s) {
   }
   return { items };
 }
+/* 실시간 패널(panels/실시간.html)에 넘기는 한 줄 — 목록(items)이 아니라 화면이 그릴 값만 가볍게 */
+function liveView(s) {
+  if (s.error) return { at: s.at, error: s.error, detail: s.detail || null, hosts: HOSTS.map(h => ({ host: h.host, label: h.label })) };
+  return {
+    at: s.at, gold: s.gold, down: s.down || [],
+    hosts: HOSTS.map(h => {
+      const a = (s.accts || []).find(a => a.hk === h.host) || null, seat = s.seats?.[h.host] || null;
+      return { host: h.host, label: a?.label || h.label, gold: a?.gold ?? null, chips: a?.chips ?? 0, at: a?.at || null, err: a?.err || null, pilot: s.pilots?.[h.host] || null,
+        leave: seat?.leave || {}, server: !!seat?.server };
+    }),
+    tables: (s.tables || []).map(t => { const raw = s.multi ? String(t.name).replace(/ · [^·]+$/, '') : t.name; return { raw, short: raw.replace(/^AoF\s+/, ''), b64: b64(raw), host: t.host, ev: t.ev?.ev ?? null, acct: t.acct, level: t.level || null, players: t.players ?? null,
+      headsUp: !!t.headsUp, chips: t.money?.chips ?? null, net: t.recent?.net ?? null, bb: t.recent?.bb ?? null, hands: t.recent?.hands ?? 0,
+      opponents: (t.opponents || []).slice(0, 8) }; }),
+  };
+}
+// 실시간 패널의 명령 — ctl set <JSON> · ctl leave|cancel <host> <base64 테이블>. 결과는 JSON 한 줄
+async function ctl() {
+  const pos = process.argv.slice(3).filter(a => !a.startsWith('--')), [cmd, a1, a2] = pos;
+  if (cmd === 'set') {
+    let o; try { o = JSON.parse(String(a1 || '')); } catch { return { ok: false, error: '설정 값이 JSON 이 아니에요' }; }
+    const b64 = Buffer.from(JSON.stringify(o), 'utf8').toString('base64');
+    const rs = await Promise.all(HOSTS.map(h => vmRun(h.host, `scripts\\pilot-ctl.mjs set ${b64}`)));
+    const out = Object.fromEntries(HOSTS.map((h, i) => { const r = rs[i]; let j = null; try { j = JSON.parse(String(r.out || '').split('\n').pop()); } catch {} return [h.host, r.error ? { ok: false, error: r.error } : j || { ok: false, error: '답을 못 읽었어요' }]; }));
+    const bad = Object.entries(out).filter(([, r]) => !r.ok);
+    return { ok: !bad.length, hosts: out, ...(bad.length ? { error: bad.map(([h, r]) => `${h}: ${r.error}`).join(' · ') } : {}) };
+  }
+  if (cmd === 'leave' || cmd === 'cancel') {
+    const h = HOSTS.find(h => h.host === a1), t = String(a2 || '');
+    if (!h) return { ok: false, error: '모르는 게임 컴퓨터예요' };
+    if (!/^[A-Za-z0-9+/=]+$/.test(t)) return { ok: false, error: '테이블 이름이 없어요' };
+    const r = await vmRun(h.host, `scripts\\table-leave.mjs ${cmd === 'cancel' ? '--cancel ' : '--now '}b64:${t}`);
+    return r.error ? { ok: false, error: r.error } : { ok: true };
+  }
+  return { ok: false, error: `모르는 명령이에요: ${cmd || '(없음)'}` };
+}
 // 버튼 단계: 나가기 요청·취소 (게임 컴퓨터의 aof/scripts/table-leave.mjs), 입장 채널·최대 테이블 수 (table-pick.mjs)
 function vmRun(host, cmd) {
   return new Promise(res => {
@@ -632,6 +669,7 @@ async function oppHistView() {
 if (mode === 'opphist') oppHistView().then(print);
 else if (mode === 'jp') jpView().then(print);
 else if (['leave', 'seatmax', 'seatch', 'macro', 'seat'].includes(mode)) action().then(print);
+else if (mode === 'ctl') ctl().then(print);
 else if (!STREAM) snapshot().then(s => print(render(mode, s)));
 else stream();
 
