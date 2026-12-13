@@ -529,6 +529,10 @@ async function ctl() {
   const OFF = /Host is down|No route|timed out|Connection refused|Could not resolve/i;
   // 한 대에 명령 하나: 열린 실시간 연결(실시간 패널을 보는 동안 늘 있음)로 보내 VM 이 같은 프로세스 안에서 처리 — 없거나 2.5초 안에 답이 없으면 ssh 로
   const one = async (h, args, sshCmd) => {
+    // 꺼진 컴퓨터는 기다리지 않음 — 1분 안에 꺼짐을 봤거나, 실시간 연결의 마지막 소식이 2분 안의 '접속 못 함'이면 바로 꺼짐으로(전엔 접속 시도 8초를 기다려 버튼이 8~13초 걸림)
+    const offF = path.join(CTL, `off.${h.host}`), mt = f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
+    const hc = readJ(hostFile(h)), e = hc.err;
+    if (Date.now() - mt(offF) < 60000 || (e && OFF.test(`${e.error} ${e.detail || ''}`) && Date.now() - Date.parse(e.at) < 120000)) return { ok: false, off: true, error: '게임 컴퓨터가 꺼져 있어요' };
     const id = `${process.pid}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, ack = path.join(CTL, `${id}.ack`);
     try {
       const lk = fs.statSync(path.join(CACHE, 'stream.lock'));
@@ -547,7 +551,9 @@ async function ctl() {
       }
     } catch {}
     const r = await vmRun(h.host, sshCmd);
-    if (r.error) return OFF.test(r.error) ? { ok: false, off: true, error: '게임 컴퓨터가 꺼져 있어요' } : { ok: false, error: r.error };
+    if (r.error && OFF.test(r.error)) { try { fs.mkdirSync(CTL, { recursive: true }); fs.writeFileSync(offF, ''); } catch {} return { ok: false, off: true, error: '게임 컴퓨터가 꺼져 있어요' }; }
+    try { fs.rmSync(offF, { force: true }); } catch {}
+    if (r.error) return { ok: false, error: r.error };
     try { return { ...JSON.parse(String(r.out || '').split('\n').pop() || '{}'), via: 'ssh' }; } catch { return r.out != null ? { ok: true, via: 'ssh' } : { ok: false, error: '답을 못 읽었어요' }; }
   };
   const sum = out => { const e = Object.entries(out), good = e.filter(([, r]) => r.ok), bad = e.filter(([, r]) => !r.ok && !r.off);
