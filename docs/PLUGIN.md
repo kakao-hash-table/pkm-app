@@ -445,7 +445,7 @@ settings:
 | 방향 | 메시지 |
 |---|---|
 | 앱 → 패널 | `{ pkm:'hello', theme:'light'·'dark' }` 처음 한 번 · `{ pkm:'live', data }` run이 낸 줄(글 그대로) · `{ pkm:'status', ok, error }` 연결 상태 · `{ pkm:'reply', id, ok, out, error }` 명령의 답 |
-| 패널 → 앱 | `{ pkm:'cmd', id, args:[글…] }` — 인자는 글 20개까지 |
+| 패널 → 앱 | `{ pkm:'cmd', id, args:[글…] }` — 인자는 글 20개까지 · `{ pkm:'size', height }` 내용 높이(px) — 앱이 iframe 높이를 맞춰 화면 하나로 스크롤돼요 |
 
 ## 채팅
 

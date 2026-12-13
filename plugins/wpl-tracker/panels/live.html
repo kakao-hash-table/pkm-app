@@ -8,6 +8,7 @@
 :root{--bg:#fff;--fg:#191f28;--mute:#6b7684;--line:#e5e8eb;--card:#f4f6f8;--acc:#3182f6;--on:#03a94d;--up:#d92d20;--down:#1b64da;--warn:#b54708;color-scheme:light}
 :root[data-theme=dark]{--bg:#17171c;--fg:#f2f4f6;--mute:#a3acb7;--line:#33333d;--card:#222229;--acc:#5a9cff;--on:#3ccf7a;--up:#ff6b5e;--down:#7ab0ff;--warn:#f5a524;color-scheme:dark}
 *{box-sizing:border-box}
+html,body{overflow-y:hidden}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Pretendard","Apple SD Gothic Neo",sans-serif}
 main{max-width:560px;margin:0 auto;padding:4px 2px 40px}
 h2,h3{margin:0;font-size:17px}
@@ -28,7 +29,7 @@ h3{font-size:15px;margin:24px 0 8px;display:flex;gap:8px;align-items:baseline}
 .up{color:var(--up)}.down{color:var(--down)}
 ul{list-style:none;margin:0;padding:0}
 .tables li{border-bottom:1px solid var(--line);padding:10px 2px;display:flex;align-items:center;gap:10px}
-.tables .t{flex:1;min-width:0}.tables .t b{display:block}.tables .t small{color:var(--mute);font-size:13px}
+.tables .t{flex:1;min-width:0}.tables .t b{display:block}.tables .t small{display:block;color:var(--mute);font-size:13px}
 .tag{display:inline-block;font-size:12px;border-radius:6px;padding:0 6px;background:var(--line);margin-left:6px;font-weight:600}
 .tag.warn{background:none;border:1px solid var(--warn);color:var(--warn)}
 button.b{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;min-height:40px;padding:0 14px;font:inherit;cursor:pointer;flex:none}
@@ -59,6 +60,7 @@ details{margin-top:20px}summary{cursor:pointer;font-weight:600;min-height:40px;d
       <button id="on" class="sw" role="switch" aria-checked="false" aria-labelledby="t-on" aria-describedby="phase"><span></span></button>
     </div>
     <div id="phase" class="phase" aria-live="polite">불러오는 중…</div>
+    <p class="st" id="st-on" aria-live="polite"></p>
     <p id="conn" class="conn" role="status">게임 컴퓨터에 연결하는 중…</p>
   </section>
 
@@ -122,14 +124,15 @@ details{margin-top:20px}summary{cursor:pointer;font-weight:600;min-height:40px;d
   const BI = [10, 20, 30, 50, 70, 100, 150, 200, 300, 500, 1000];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const won = n => { if (n == null || !isFinite(n)) return '—'; const a = Math.abs(n), s = n < 0 ? '−' : '';
-    if (a >= 1e8) return `${s}${(a / 1e8).toFixed(a >= 1e10 ? 0 : a >= 1e9 ? 1 : 2).replace(/\.?0+$/, '')}억`;
+    if (a >= 1e8) return `${s}${String(+(a / 1e8).toFixed(a >= 1e10 ? 0 : a >= 1e9 ? 1 : 2)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}억`;
     if (a >= 1e4) return `${s}${Math.round(a / 1e4).toLocaleString('ko-KR')}만`;
     return `${s}${Math.round(a).toLocaleString('ko-KR')}`; };
   const signed = n => n == null ? '—' : n > 0 ? `+${won(n)}` : n < 0 ? won(n) : '0';
   const tone = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
 
   let D = null, lastAt = 0, connOk = false, connErr = '';
-  const cfg = { on: false, from: '07:00', to: '24:00', maxTables: 4, bi: 100, blacklist: [] };
+  const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, blacklist: [] };
+  const hm = t => t === '24:00' ? '00:00' : t || '';
   const pend = {}, busyT = {}, acting = {};
 
   /* 앱과 주고받기 — 명령은 id로 답을 짝지음 */
@@ -211,8 +214,8 @@ details{margin-top:20px}summary{cursor:pointer;font-weight:600;min-height:40px;d
     if (first) for (const [k, keys] of [['on', ['on']], ['time', ['from', 'to']], ['max', ['maxTables']], ['bi', ['bi']], ['bl', ['blacklist']]])
       if (!pend[k]) for (const key of keys) if (first[key] != null) cfg[key] = first[key];
     drawOn();
-    if (document.activeElement !== $('#from') && !pend.time) $('#from').value = cfg.from || '';
-    if (document.activeElement !== $('#to') && !pend.time) $('#to').value = cfg.to || '';
+    if (document.activeElement !== $('#from') && !pend.time) $('#from').value = hm(cfg.from);
+    if (document.activeElement !== $('#to') && !pend.time) $('#to').value = hm(cfg.to);
     if (!pend.max) $('#max').textContent = cfg.maxTables ?? '—';
     if (!pend.bi) $('#bi').textContent = cfg.bi ?? '—';
     if (document.activeElement !== $('#bl') && !pend.bl) $('#bl').value = (cfg.blacklist || []).join('\n');
@@ -245,6 +248,7 @@ details{margin-top:20px}summary{cursor:pointer;font-weight:600;min-height:40px;d
     el.textContent = t; el.classList.toggle('bad', !!connErr || age > 20);
   }
   setInterval(conn, 1000);
+  new ResizeObserver(() => parent.postMessage({ pkm: 'size', height: document.documentElement.scrollHeight }, '*')).observe(document.body);
 })();
 </script>
 </body>

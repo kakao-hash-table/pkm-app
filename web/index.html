@@ -1100,7 +1100,7 @@ a.pl-stat{cursor:pointer;text-decoration:none}a.pl-stat:hover{background:var(--f
 .ch-ico .dot{position:absolute;top:-3px;right:-5px}
 .ch-ico .lbl{font-size:.75rem;font-weight:700;white-space:nowrap}
 .pl-head-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.pn-frame{display:block;width:100%;border:0;height:calc(100dvh - 150px);min-height:520px;background:transparent}
+.pn-frame{display:block;width:100%;border:0;height:calc(100dvh - 150px);background:transparent}
 .pl-ai{display:inline-flex;align-items:center;gap:6px}
 .pl-ai .i{position:relative;display:inline-flex}
 .pl-ai .dot{position:absolute;top:-3px;right:-5px;width:10px;height:10px;border-radius:50%;background:var(--s-review);box-shadow:0 0 0 2px var(--surface)}
@@ -5674,7 +5674,9 @@ async function pnMount(){
   let info; try { info = await papi(sub); } catch (e) { return status(e.message, true); }
   if (PN.key !== key) return;
   PN.onMsg = async e => {
-    if (e.source !== frame.contentWindow || !e.data || e.data.pkm !== 'cmd') return;
+    if (e.source !== frame.contentWindow || !e.data) return;
+    if (e.data.pkm === 'size'){ const h = Math.round(+e.data.height); if (h > 0) frame.style.height = `${Math.min(Math.max(h, 200), 20000)}px`; return; }
+    if (e.data.pkm !== 'cmd') return;
     const rid = e.data.id;
     try { const r = await papi(`${sub}/cmd`, { args:Array.isArray(e.data.args) ? e.data.args.map(String) : [] }); post({ pkm:'reply', id:rid, ok:r.ok, out:r.out, error:r.error }); }
     catch (x) { post({ pkm:'reply', id:rid, ok:false, error:x.message }); }
