@@ -31,10 +31,14 @@ h3{font-size:15px;margin:22px 0 8px;display:flex;gap:8px;align-items:baseline}
 .sum div{background:var(--card);border-radius:12px;padding:10px 12px;min-width:0}.sum span{display:block;font-size:12px}.sum b{font-size:17px;white-space:nowrap}
 .up{color:var(--up)}.down{color:var(--down)}
 ul,ol{list-style:none;margin:0;padding:0}
-.tables li{border-bottom:1px solid var(--line);padding:10px 2px;display:flex;align-items:center;gap:10px}
-.tables .t{flex:1;min-width:0}.tables .t b{display:block}.tables .t small{display:block;color:var(--mute);font-size:13px}
+.tables li{border-bottom:1px solid var(--line);padding:10px 2px;display:flex;align-items:flex-start;gap:10px}
+.tables .th{display:flex;align-items:baseline;gap:6px;min-width:0}.tables .th small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tables .side{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
+.last{margin-top:2px;font-size:13px;color:var(--mute);border-radius:6px;padding:1px 4px;margin-left:-4px;display:flex;flex-wrap:wrap;gap:0 8px}.last>span{white-space:nowrap}.tables .t .last b{display:inline}
+.last.new{background:color-mix(in srgb,var(--fg) 12%,transparent);color:var(--fg)}
+details.ppl{margin-top:2px;font-size:13px}details.ppl summary{color:var(--mute);cursor:pointer;min-height:24px;list-style-position:inside}details.ppl .pl{display:flex;flex-wrap:wrap;gap:2px 10px;padding:2px 0 0}
+.tables .t{flex:1;min-width:0}.tables .t .th b{display:inline}.tables .t small{display:block;color:var(--mute);font-size:13px}
 .hand{margin-top:3px;font-size:14px;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline}.hand>span{white-space:nowrap}.tables .t .hand b{display:inline;font-weight:700}.cd{font-variant-numeric:tabular-nums;letter-spacing:.5px}.cd .r{color:#d33}
-.ppl{margin-top:3px;font-size:13px;display:flex;flex-wrap:wrap;gap:2px 10px}
 .spark{width:72px;height:28px;flex:none}
 .spark polyline{fill:none;stroke:var(--mute);stroke-width:1.5;vector-effect:non-scaling-stroke}.spark line{stroke:var(--line);vector-effect:non-scaling-stroke}
 .tag{display:inline-block;font-size:12px;border-radius:6px;padding:0 6px;background:var(--line);margin-left:6px;font-weight:600}
@@ -315,6 +319,8 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${what} ${bb(last)}"><line x1="0" x2="${w}" y1="${y(0)}" y2="${y(0)}"/><polyline points="${pts}" style="stroke:var(--${last > 0 ? 'up' : last < 0 ? 'down' : 'mute'})"/></svg>`;
   };
 
+  const lastSeen = {}, lastNew = {}, pplOpen = new Set();
+  document.addEventListener('toggle', e => { const d = e.target; if (d.matches?.('details.ppl')) d.open ? pplOpen.add(d.dataset.k) : pplOpen.delete(d.dataset.k); }, true);
   function drawNow() {
     const tabs = D.tables || [], multi = (D.hosts || []).length > 1, total = (D.gold || 0) + tabs.reduce((a, t) => a + (t.chips || 0), 0);
     $('#gold').textContent = won(total);
@@ -324,23 +330,31 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     // 지금 판 진행: 내 상태·핸드 + 아직 판에 남은 상대(올인·차례·공개된 핸드)
     const cardsH = cs => cs ? `<span class="cd">${cs.map(c => { const r = c[0] === 'T' ? '10' : c[0], su = { s: '♠', h: '♥', d: '♦', c: '♣' }[c[1]] || ''; return /[hd]/.test(c[1]) ? `<span class="r">${r}${su}</span>` : `${r}${su}`; }).join('')}</span>` : '';
     const handLine = L => { if (!L?.seats?.length) return ''; const me = L.seats.find(x => x.me); if (!me) return '';
-      const live = L.seats.filter(x => x.play && !x.folded), folded = L.seats.filter(x => !x.me && x.play && x.folded).length;
+      const live = L.seats.filter(x => x.play && !x.folded);
       if (!me.play && live.length < 2) return '<div class="hand mute">판 기다리는 중</div>';
       const myS = !me.play ? '이번 판 빠짐' : me.folded ? '폴드' : me.allin ? '올인' : me.turn ? '내 차례' : '진행 중';
       const vs = live.filter(x => !x.me).map(x => `<span>${esc(x.name)}${x.allin ? ' <b>올인</b>' : x.turn ? ' <span class="mute">차례</span>' : ''}${x.cards ? ' ' + cardsH(x.cards) : ''}</span>`).join('');
-      return `<div class="hand" aria-label="지금 판">${L.showdown ? '<span class="tag">쇼다운</span>' : ''}<span><b>${myS}</b>${me.cards ? ' ' + cardsH(me.cards) : ''}</span>${vs ? `<span class="mute">vs</span>${vs}` : ''}${folded ? `<span class="mute">폴드 ${folded}명</span>` : ''}</div>`; };
+      return `<div class="hand" aria-label="지금 판">${L.showdown ? '<span class="tag">쇼다운</span>' : ''}<span><b>${myS}</b>${me.cards ? ' ' + cardsH(me.cards) : ''}</span>${vs ? `<span class="mute">vs</span>${vs}` : ''}</div>`; };
+    // 끝난 판 결과 — 새로 끝난 판이면 잠깐 밝게
+    const lastLine = (t, Lv) => { const x = Lv?.last; if (!x) return ''; const k = `${t.host}|${t.raw}`, fresh = lastSeen[k] && lastSeen[k] !== x.at; if (lastSeen[k] !== x.at) { lastSeen[k] = x.at; if (fresh) lastNew[k] = Date.now(); }
+      const nw = Date.now() - (lastNew[k] || 0) < 4000;
+      const vs = (x.vs || []).map(o => `<span>${esc(o.name)}${o.cards ? ' ' + cardsH(o.cards) : ''}</span>`).join('');
+      return `<div class="last${nw ? ' new' : ''}" aria-label="지난 판"><span>지난 판 <b class="num ${tone(x.bb)}">${bb(x.bb)}</b> ${esc(x.act)}${x.cards ? ' ' + cardsH(x.cards) : ''}</span>${vs ? `<span>vs</span>${vs}` : ''}</div>`; };
     const leaveOf = t => (D.hosts.find(h => h.host === t.host)?.leave || {})[t.raw];
     $('#tables').innerHTML = tabs.map(t => { const L = leaveOf(t), A = acting[`${t.host}|${t.b64}`], live = A && (A.busy || Date.now() < A.until) ? A : null;
       const state = L ? (L.reserved ? '나가기 예약됨' : L.ready ? '닫는 중' : '예약 거는 중') : '';
-      const ppl = (t.people || t.opponents?.map(name => ({ name })) || []).map(o => `<span>${esc(o.name)}${o.badge ? ` <span class="mute">${esc(o.badge)}</span>` : ''}${o.net ? ` <span class="num ${tone(o.net)}">${signed(o.net)}</span>` : ''}</span>`).join('');
-      return `<li><div class="t"><b>${esc(t.short)}${multi ? ` <span class="mute small">${esc(t.acct || '')}</span>` : ''}${t.headsUp ? '<span class="tag warn">1:1</span>' : ''}${state ? `<span class="tag">${state}</span>` : ''}</b>
-        <small class="num">칩 ${won(t.chips)} · <span class="${tone(t.sessBb)}">${bb(t.sessBb ?? 0)}</span> (${t.sessHands ?? t.hands ?? 0}판)</small>
+      const P = t.people || t.opponents?.map(name => ({ name })) || [], k = `${t.host}|${t.raw}`;
+      const ppl = P.map(o => `<span>${esc(o.name)}${o.badge ? ` <span class="mute">${esc(o.badge)}</span>` : ''}${o.net ? ` <span class="num ${tone(o.net)}">${signed(o.net)}</span>` : ''}</span>`).join('');
+      const msg = live?.text || L?.why || '';
+      return `<li><div class="t"><div class="th"><b>${esc(t.short)}</b>${multi ? ` <span class="mute small">${esc(t.acct || '')}</span>` : ''}${t.headsUp ? '<span class="tag warn">1:1</span>' : ''}${state ? `<span class="tag">${state}</span>` : ''}
+          <small class="num mute">칩 ${won(t.chips)} · <span class="${tone(t.sessBb)}">${bb(t.sessBb ?? 0)}</span> ${t.sessHands ?? t.hands ?? 0}판</small></div>
         ${handLine(t.live)}
-        ${ppl ? `<div class="ppl" aria-label="같은 테이블 사람 · 숫자는 그 사람과의 내 손익">${ppl}</div>` : ''}
-        <small aria-live="polite">${live?.text ? esc(live.text) : L?.why ? esc(L.why) : ''}</small></div>
-        ${spark(t.series)}
+        ${lastLine(t, t.live)}
+        ${ppl ? `<details class="ppl" data-k="${esc(k)}"${pplOpen.has(k) ? ' open' : ''}><summary>같은 방 ${P.length}명 · 나와의 손익</summary><div class="pl">${ppl}</div></details>` : ''}
+        ${msg ? `<small aria-live="polite">${esc(msg)}</small>` : ''}</div>
+        <div class="side">${spark(t.series)}
         ${L ? `<button class="b" type="button" data-act="cancel" data-host="${esc(t.host)}" data-t="${esc(t.b64)}"${live?.busy ? ' disabled' : ''}>예약 취소</button>`
-            : `<button class="b" type="button" data-act="leave" data-host="${esc(t.host)}" data-t="${esc(t.b64)}" aria-label="${esc(t.short)} 이번 판 끝나고 나가기"${live?.busy ? ' disabled' : ''}>나가기</button>`}</li>`; }).join('');
+            : `<button class="b" type="button" data-act="leave" data-host="${esc(t.host)}" data-t="${esc(t.b64)}" aria-label="${esc(t.short)} 이번 판 끝나고 나가기"${live?.busy ? ' disabled' : ''}>나가기</button>`}</div></li>`; }).join('');
     $('#tables-empty').hidden = !!tabs.length;
   }
 
