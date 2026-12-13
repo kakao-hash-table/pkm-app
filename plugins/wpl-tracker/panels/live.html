@@ -367,6 +367,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     const now = Date.now(), on = [];
     for (const t of tabs) { const L = t.live, me = L?.seats?.find(x => x.me); if (!me || !me.play || me.folded || !me.allin) continue;
       const vs = L.seats.filter(x => !x.me && x.play && !x.folded); if (!vs.length) continue;
+      if (L.showdown && now - (lastNew[`${t.host}|${t.raw}`] || 0) < 8000) continue;   // 방금 결과가 들어온 쇼다운 = 끝난 판 → 결과 줄만
       on.push(`<li class="on"><span class="tn">${esc(t.short)}</span>${L.showdown ? '<span class="tag">쇼다운</span>' : '<span class="mute">진행 중</span>'}<span>나 ${cardsH(me.cards)}</span><span class="mute">vs</span>${vs.map(x => `<span>${esc(x.name)}${x.cards ? ' ' + cardsH(x.cards) : x.allin ? ' <span class="mute">올인</span>' : ''}</span>`).join('')}</li>`); }
     for (const t of tabs) { const x = t.live?.last; if (!x || !/올인|콜/.test(x.act) || !(x.vs || []).length) continue; const k = `${t.host}|${t.raw}|${x.at}`;
       if (!aiDone.has(k) && now - (lastNew[`${t.host}|${t.raw}`] || 0) < 5000) aiDone.set(k, { at: now, html: `<li><span class="tn">${esc(t.short)}</span><span>나 ${cardsH(x.cards)}</span><span class="mute">vs</span>${x.vs.map(o => `<span>${esc(o.name)}${o.cards ? ' ' + cardsH(o.cards) : ''}</span>`).join('')}<span class="res num ${tone(x.bb)}">${bb(x.bb)}</span></li>` }); }
