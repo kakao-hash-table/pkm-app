@@ -521,7 +521,7 @@
         if (!PANEL_HTML.test(html) || !byPath[html]) err(`${where}: html(panels/…html)이 없어요`);
         for (const k of ['run', 'cmd']) if (d[k] != null){ const ref = String(d[k]).trim().split(/\s+/)[0]; if (!ref || !bundled.includes(ref)) err(`${where}: ${k}가 permissions.bundled에 선언하지 않은 스크립트 "${ref}"예요`); }
         if (panels.some(x => x.name === d.name)) err(`${where}: 실시간 패널 이름이 겹쳐요`);
-        panels.push({ name: d.name, file: f.path, description: d.description, html, run: d.run ? String(d.run).trim() : '', cmd: d.cmd ? String(d.cmd).trim() : '' });
+        panels.push({ name: d.name, file: f.path, description: d.description, html, run: d.run ? String(d.run).trim() : '', cmd: d.cmd ? String(d.cmd).trim() : '', home: /^(yes|true|예)$/i.test(String(d.home || '').trim()) });
       }
     }
     if (!workflows.length && !feeds.length && !searches.length && !editors.length && !chats.length && !links.length && !ranges.length && !tables.length && !panels.length) warn('워크플로우·피드·검색·편집기·채팅·퀵링크·레인지 표·홀덤 테이블이 하나도 없어요(workflows/ feeds/ searches/ editors/ chats/ links/ ranges/ tables/)');

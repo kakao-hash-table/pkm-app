@@ -5467,6 +5467,8 @@ function vPlugins(id){
   else if (!plRunner()) gate = `<div class="ai-state wait"><b>아직 목록을 가져오는 컴퓨터가 없어요</b><span>회사처럼 GitHub·Jira에 닿는 컴퓨터에서 켜 두면, 브라우저를 닫아도 그 컴퓨터가 가져와요.</span><div><a class="btn btn-primary btn-sm" href="#/plugins/${id}/setup">이 컴퓨터에서 돌리기</a></div></div>`;
   else if (plIsRunner() && m && m.at){ const left = plMissing(id); if (left.length) gate = `<div class="ai-state wait"><b>준비가 ${left.length}개 남았어요</b><span>${esc(left.join(' · '))}</span><div><a class="btn btn-primary btn-sm" href="#/plugins/${id}/setup">준비 마치기</a></div></div>`; }
   const tabs = plTabs(id);
+  const home = (x.panels || []).find(g => g.home);   // 패널이 첫 화면인 플러그인 — 목록(피드)은 뒤에서 계속 모으고 화면에는 패널만
+  if (home) return vPanel(id, home.name, `${tabs}${plUpdBanner(id)}${gate}`);
   const autoFeed = feeds.find(f => f.start && f.start_mode === 'auto');
   const autoLine = autoFeed ? `<p class="pl-auto">새로 들어오면 자동 시작 · <b>${plAuto(x) ? '켜짐' : '꺼짐'}</b> ${plIsRunner() ? `<button class="btn btn-text btn-sm" type="button" data-pl="auto" data-id="${id}" data-on="${plAuto(x) ? '' : '1'}" aria-label="새로 들어오면 자동 시작 ${plAuto(x) ? '끄기' : '켜기'}">${plAuto(x) ? '끄기' : '켜기'}</button>` : ''}</p>` : '';
   const extra = [
@@ -5653,21 +5655,22 @@ function vTable(id, name){
 const PN = { key:'', frame:null, es:null, onMsg:null, last:null };
 const pnHref = (id, name) => `#/plugins/${encodeURIComponent(id)}/panel/${encodeURIComponent(name)}`;
 const pnBtns = id => ((PL.st && PL.p === S.profile && PL.st.plugins[id] || {}).panels || []).map(g => `<a class="btn btn-primary btn-sm" href="${pnHref(id, g.name)}">${esc(g.name)}</a>`).join('');
-function vPanel(id, name){
+function vPanel(id, name, top){
   if (plOK() && !PL.st) plLoad();
+  const home = top != null, back = home ? `<a class="btn btn-ghost btn-sm" href="#/plugins/${encodeURIComponent(id)}/setup">설정</a>` : `<a class="btn btn-ghost btn-sm" href="#/plugins/${encodeURIComponent(id)}">${esc(plName(id))} 목록</a>`;
   return `<div class="page page-pn">
-    <header class="page-head"><h1 tabindex="-1">${esc(name)}</h1><div class="pl-head-acts"><a class="btn btn-ghost btn-sm" href="#/plugins/${encodeURIComponent(id)}">${esc(plName(id))} 목록</a></div></header>
-    <p class="faint" id="pn-status" role="status">불러오는 중…</p>
-    <iframe id="pn-frame" class="pn-frame" title="${esc(name)}" sandbox="allow-scripts allow-forms"></iframe>
+    <header class="page-head"><h1 tabindex="-1">${esc(home ? plName(id) : name)}</h1><div class="pl-head-acts">${back}${home ? '<a class="btn btn-ghost btn-sm" href="#/plugins/_manage">관리</a>' : ''}</div></header>
+    ${top || ''}<p class="faint" id="pn-status" role="status">불러오는 중…</p>
+    <iframe id="pn-frame" class="pn-frame" title="${esc(name)}" data-id="${esc(id)}" data-name="${esc(name)}" sandbox="allow-scripts allow-forms"></iframe>
   </div>`;
 }
 function pnClose(){ if (PN.es) PN.es.close(); if (PN.onMsg) window.removeEventListener('message', PN.onMsg); Object.assign(PN, { key:'', frame:null, es:null, onMsg:null, last:null }); }
 async function pnMount(){
-  const p = parse();
-  if (p[0] !== 'plugins' || p[2] !== 'panel'){ if (PN.key) pnClose(); return; }
-  const frame = $('#pn-frame'); if (!frame || frame === PN.frame) return;
+  const frame = $('#pn-frame');
+  if (!frame){ if (PN.key) pnClose(); return; }
+  if (frame === PN.frame) return;
   pnClose();
-  const id = p[1], name = p[3], key = location.hash, sub = `/plugins/${encodeURIComponent(id)}/panel/${encodeURIComponent(name)}`;
+  const id = frame.dataset.id, name = frame.dataset.name, key = location.hash, sub = `/plugins/${encodeURIComponent(id)}/panel/${encodeURIComponent(name)}`;
   Object.assign(PN, { key, frame });
   const status = (t, bad) => { const el = $('#pn-status'); if (el){ el.textContent = t; el.hidden = !t; el.classList.toggle('bad', !!bad); } };
   const post = m => { if (frame.contentWindow) frame.contentWindow.postMessage(m, '*'); };

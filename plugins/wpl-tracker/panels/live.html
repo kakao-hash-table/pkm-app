@@ -71,6 +71,13 @@ input[type=time]{font:inherit;padding:8px 10px;border:1px solid var(--line);bord
 textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);resize:vertical}
 .log li{font-size:13px;color:var(--mute);padding:3px 0}
 .empty{color:var(--mute);padding:8px 2px}
+.seg{display:inline-flex;background:var(--card);border-radius:10px;padding:3px;gap:2px}
+.seg button{border:0;background:none;color:var(--mute);font:inherit;font-size:14px;font-weight:600;min-height:36px;padding:0 14px;border-radius:8px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--bg);color:var(--fg);box-shadow:0 1px 2px #0002}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 4px}
+.foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:13px;color:var(--mute)}
+button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px;min-height:36px;padding:0 4px;cursor:pointer}
+.opp .spark{width:100%;height:48px;margin:6px 0}
 @media (prefers-reduced-motion:reduce){.sw span{transition:none}}
 </style>
 </head>
@@ -107,6 +114,9 @@ textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);borde
   <section id="p-rec" role="tabpanel" aria-labelledby="tab-rec" hidden>
     <h3>오늘 보유</h3>
     <div class="chart"><div id="chart"></div></div>
+    <h3>잭팟·피기</h3>
+    <ol id="prizes" class="hands"></ol>
+    <div id="jp"></div>
     <h3>등급별 오늘 <span class="mute small">실력 = 운·레이크 뺀 몫</span></h3>
     <div id="levels"></div>
     <h3>최근 올인</h3>
@@ -116,6 +126,7 @@ textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);borde
   </section>
 
   <section id="p-opp" role="tabpanel" aria-labelledby="tab-opp" hidden>
+    <div class="bar"><div class="seg" role="group" aria-label="상대 기간"><button type="button" data-ov="today" aria-pressed="true">오늘</button><button type="button" data-ov="life" aria-pressed="false">누적</button></div><div id="scope-opp"></div></div>
     <p id="opp-note" class="hint"></p>
     <div id="opps"></div>
   </section>
@@ -188,7 +199,8 @@ textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);borde
   const SUIT = { s: '♠', h: '♥', d: '♦', c: '♣' };
   const cards = c => c ? c.split(' ').map(x => `<span class="${x[1] === 'h' || x[1] === 'd' ? 'r' : ''}">${esc(x[0] + (SUIT[x[1]] || x[1] || ''))}</span>`).join('') : '패 안 보임';
 
-  let D = null, lastAt = 0, connErr = '', tab = 'now';
+  let D = null, lastAt = 0, connErr = '', tab = 'now', oppView = 'today', scope = 'me';
+  const ST = { jp: {}, opphist: {} };   // 수집 기록 통계 — 탭을 열 때 한 번 가져옴(게임 컴퓨터가 10분 캐시)
   const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, exitBi: 50, blacklist: [] };
   const hm = t => t === '24:00' ? '00:00' : t || '';
   const pend = {}, busyT = {}, acting = {}, openOpp = new Set();
@@ -259,6 +271,25 @@ textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);borde
     const r = await send([b.dataset.act, b.dataset.host, b.dataset.t]);
     acting[k] = r.ok ? { text: '', busy: false, until: Date.now() + 3000 } : { text: `못 했어요 — ${r.error}`, busy: false, until: Date.now() + 8000 }; draw();
   });
+  /* 수집 기록(잭팟·피기, 상대 누적) — 범위(이 계정·모든 계정)마다 따로 */
+  async function fetchStats(kind, force) {
+    const k = `${kind}|${scope}`, o = ST[kind][k] ||= {};
+    if (o.busy || (o.data && !force)) return;
+    o.busy = true; o.err = ''; draw();
+    const r = await send([kind, ...(scope === 'all' ? ['all'] : []), ...(force ? ['force'] : [])]);
+    o.busy = false;
+    if (r.ok && !r.out.error) o.data = r.out; else o.err = r.ok ? r.out.error : r.error;
+    draw();
+  }
+  const statOf = kind => ST[kind][`${kind}|${scope}`] || {};
+  const ago = at => { const m = Math.round((Date.now() - at) / 60000); return m < 1 ? '방금' : `${m}분 전`; };
+  const scopeBtns = d => d && (d.multi || scope === 'all') ? `<div class="seg" role="group" aria-label="계정 범위"><button type="button" data-scope="me" aria-pressed="${scope === 'me'}">이 계정</button><button type="button" data-scope="all" aria-pressed="${scope === 'all'}">모든 계정</button></div>` : '';
+  const statFoot = (kind, d) => `<div class="foot"><span>수집된 핸드 기록 · ${d?.at ? `${ago(d.at)} 가져옴` : ''}${d?.stale ? ` · 지금은 못 가져와 지난 값이에요` : ''}</span><button type="button" class="lnk" data-refresh="${kind}"${statOf(kind).busy ? ' disabled' : ''}>${statOf(kind).busy ? '가져오는 중…' : '새로 가져오기'}</button></div>`;
+  document.addEventListener('click', e => {
+    const sc = e.target.closest('button[data-scope]'); if (sc) { scope = sc.dataset.scope; draw(); return; }
+    const rf = e.target.closest('button[data-refresh]'); if (rf) { fetchStats(rf.dataset.refresh, true); return; }
+    const ov = e.target.closest('button[data-ov]'); if (ov) { oppView = ov.dataset.ov; document.querySelectorAll('[data-ov]').forEach(b => b.setAttribute('aria-pressed', b === ov)); draw(); }
+  });
   $('#opps').addEventListener('toggle', e => { const n = e.target.dataset?.name; if (n == null) return; e.target.open ? openOpp.add(n) : openOpp.delete(n); }, true);
 
   const pilots = () => (D?.hosts || []).map(h => ({ h, p: h.pilot })).filter(x => x.p);
@@ -275,11 +306,11 @@ textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);borde
       default: return st.phase ? `${st.phase} · ${seated}/${max}방` : '대기 중';
     }
   };
-  const spark = (a, w = 72, h = 28) => {
+  const spark = (a, w = 72, h = 28, what = '이 방 누적') => {
     if (!a || a.length < 2) return '';
     const lo = Math.min(0, ...a), hi = Math.max(0, ...a), sp = hi - lo || 1, y = v => (h - 2 - (v - lo) / sp * (h - 4)).toFixed(1);
     const pts = a.map((v, i) => `${(i / (a.length - 1) * w).toFixed(1)},${y(v)}`).join(' '), last = a[a.length - 1];
-    return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="이 방 누적 ${bb(last)}"><line x1="0" x2="${w}" y1="${y(0)}" y2="${y(0)}"/><polyline points="${pts}" style="stroke:var(--${last > 0 ? 'up' : last < 0 ? 'down' : 'mute'})"/></svg>`;
+    return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${what} ${bb(last)}"><line x1="0" x2="${w}" y1="${y(0)}" y2="${y(0)}"/><polyline points="${pts}" style="stroke:var(--${last > 0 ? 'up' : last < 0 ? 'down' : 'mute'})"/></svg>`;
   };
 
   function drawNow() {
@@ -313,6 +344,9 @@ textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);borde
         <line x1="0" x2="${W}" y1="${y(start)}" y2="${y(start)}"/><polyline points="${pts.map(p => `${x(p[0])},${y(p[1])}`).join(' ')}"/></svg>
         <div class="axis num"><span>${clock(t0).slice(0, 5)}</span><span>최저 ${won(lo)} · 최고 ${won(hi)}</span><span>${clock(t1).slice(0, 5)}</span></div>`;
     }
+    const P = D.prizes || [];
+    $('#prizes').innerHTML = P.length ? P.map(x => `<li><span class="num mute">${esc(x.at)}</span> ${esc(x.table)} · 피기 <b class="num up">+${won(x.amount)}</b>${x.hands != null ? ` <span class="mute">${x.hands}판${x.exact ? '' : ' 이상'} 만에</span>` : ''}</li>`).join('') : '<li class="empty">오늘 받은 피기는 아직 없어요</li>';
+    drawJp();
     const L = D.levels || [];
     $('#levels').innerHTML = L.length ? `<table class="g"><thead><tr><th scope="col">등급</th><th scope="col">판</th><th scope="col">결과</th><th scope="col">운</th><th scope="col">실력</th></tr></thead><tbody>${
       L.map(l => `<tr><td>${esc(l.name)}</td><td class="num">${l.hands.toLocaleString('ko-KR')}</td><td class="num ${tone(l.bb)}">${bb(l.bb)}</td><td class="num">${bb(l.luck)}</td><td class="num ${tone(l.skill)}">${bb(l.skill)}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">오늘 끝난 판이 아직 없어요</p>';
@@ -324,7 +358,39 @@ textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);borde
     $('#log').innerHTML = logs.length ? logs.map(l => `<li><span class="num">${clock(+l.at)}</span> ${l.who ? esc(l.who) + ' · ' : ''}${esc(l.text)}</li>`).join('') : '<li>아직 기록이 없어요</li>';
   }
 
+  function drawJp() {
+    const o = statOf('jp'), d = o.data;
+    if (!d && !o.busy && !o.err) { fetchStats('jp'); return; }
+    if (!d) { $('#jp').innerHTML = o.err ? `<p class="empty">잭팟·피기 기록을 못 가져왔어요 — ${esc(o.err)}</p>${statFoot('jp')}` : '<p class="empty" role="status">게임 컴퓨터에서 가져오는 중… 몇 초 걸려요</p>'; return; }
+    const row = (L, top) => { const net = L.pFair + L.jFair - L.pPaid - L.jPaid; return `<tr${top ? ' class="pick"' : ''}><td>${esc(L.name)}</td><td class="num">${L.n.toLocaleString('ko-KR')}</td><td class="num">${bb(L.pFair + L.jFair)}</td><td class="num">${bb(-(L.pPaid + L.jPaid))}</td><td class="num ${tone(net)}">${bb(net)}</td><td class="num">${bb(L.got)}</td></tr>`; };
+    const W = d.wins || [];
+    $('#jp').innerHTML = `${scopeBtns(d) ? `<div class="bar">${scopeBtns(d)}</div>` : ''}${d.all ? `<table class="g"><caption class="mute small" style="text-align:left">100판당 · 기대 = 터진 상금을 그 판 인원으로 나눈 몫 · 낸 몫 = 내가 이긴 팟에서 떼인 몫</caption><thead><tr><th scope="col">채널</th><th scope="col">판</th><th scope="col">기대</th><th scope="col">낸 몫</th><th scope="col">순</th><th scope="col">실제 받음</th></tr></thead><tbody>${
+      row(d.all, true)}${(d.lv || []).map(L => row(L)).join('')}</tbody></table>
+      <p class="hint num">${esc(d.all.from)} ~ ${esc(d.all.to)} · 피기 ${d.all.pPaidN}번 터짐(내가 ${d.all.pGotN}번) · 잭팟 ${d.all.jPaidN}번(내가 ${d.all.jGotN}번)${d.all.pPaidN + d.all.jPaidN < 30 ? ' · 터진 횟수가 적어 기대는 크게 흔들려요' : ''}</p>`
+      : `<p class="empty">${d.hero ? `이 계정(${esc(d.hero)})은` : ''} 잭팟·피기가 담긴 수집 판이 아직 없어요${d.multi && scope === 'me' ? ' — 위에서 모든 계정을 골라 보세요' : ''}</p>`}
+      ${W.length ? `<h3>내가 받은 ${W.length}번</h3><ol class="hands">${W.map(w => `<li><span class="num mute">${esc(w.d)}</span> ${esc(w.lv)} · ${w.jackpot ? `잭팟 <b class="num up">+${won(w.jackpot)}</b>${w.hand ? ' ' + esc(w.hand) : ''}` : `피기 <b class="num up">+${won(w.piggy)}</b>`}${w.bb ? ` <span class="mute num">(${bb((w.jackpot || w.piggy) / w.bb)})</span>` : ''}${w.after != null ? ` <span class="mute">${w.after}판${w.exact ? '' : ' 이상'} 만에</span>` : ''}</li>`).join('')}</ol>` : ''}
+      ${statFoot('jp', d)}`;
+  }
+
+  function drawLife() {
+    const o = statOf('opphist'), d = o.data;
+    $('#scope-opp').innerHTML = scopeBtns(d);
+    if (!d && !o.busy && !o.err) { fetchStats('opphist'); return; }
+    if (!d) { $('#opp-note').textContent = ''; $('#opps').innerHTML = o.err ? `<p class="empty">상대 누적 기록을 못 가져왔어요 — ${esc(o.err)}</p>${statFoot('opphist')}` : '<p class="empty" role="status">게임 컴퓨터에서 가져오는 중… 몇 초 걸려요</p>'; return; }
+    const O = d.opps || [], here = new Set((D.opps || []).filter(x => x.at).map(x => x.name));
+    $('#opp-note').textContent = O.length ? `${String(d.from || '').slice(0, 10)} ~ ${String(d.to || '').slice(0, 10)} 수집 판에서 같이 많이 친 ${O.length}명 · 금액은 그 사람과의 내 누적 bb` : '';
+    $('#opps').innerHTML = (O.length ? O.map(p => `<details class="opp" data-name="life:${esc(p.name)}"${openOpp.has('life:' + p.name) ? ' open' : ''}><summary>
+        <div class="n"><b>${esc(p.name)}</b>${here.has(p.name) ? '<span class="tag">동석</span>' : ''}<small class="num">${p.hands.toLocaleString('ko-KR')}판 · 100판당 ${bb(p.bb / p.hands * 100)}</small></div>
+        <b class="v num ${tone(p.bb)}">${bb(p.bb)}</b></summary>
+        <div class="body">${spark((p.pts || []).map(x => x[1]), 320, 48, `${p.name}과의 누적`)}
+        <p class="num mute">${esc(String(p.first).slice(0, 10))} ~ ${esc(String(p.last).slice(0, 10))} · ${(p.lv || []).map(([k, n, v]) => `${esc(k)} ${n.toLocaleString('ko-KR')}판 <span class="${tone(v)}">${bb(v)}</span>`).join(' · ')}</p>
+        ${(p.recent || []).length ? `<ol class="hands">${p.recent.map(r => `<li><span class="num mute">${esc(r.d)}</span> ${esc(r.lv)} ${esc(r.tb)} · ${r.n}명 · 이 사람 몫 <b class="num ${tone(r.vs)}">${bb(r.vs)}</b><br><span class="me">나 ${esc(r.me[0])} <span class="c">${cards(r.me[1])}</span> ${esc(r.me[2])}</span> · ${esc(p.name)} ${esc(r.them[0])} ${r.them[2] ? `<span class="c">${cards(r.them[2])}</span> ` : ''}${esc(r.them[1])}</li>`).join('')}</ol>` : ''}</div></details>`).join('')
+      : `<p class="empty">같이 친 판이 쌓인 상대가 아직 없어요${d.multi && scope === 'me' ? ' — 위에서 모든 계정을 골라 보세요' : ''}</p>`) + statFoot('opphist', d);
+  }
+
   function drawOpp() {
+    if (oppView === 'life') return drawLife();
+    $('#scope-opp').innerHTML = '';
     const O = D.opps || [];
     $('#opp-note').textContent = O.length ? '오늘 주고받은 상대 · 금액은 그 사람과의 내 손익 · 눌러서 자세히' : '';
     $('#opps').innerHTML = O.length ? O.map(o => `<details class="opp" data-name="${esc(o.name)}"${openOpp.has(o.name) ? ' open' : ''}><summary>

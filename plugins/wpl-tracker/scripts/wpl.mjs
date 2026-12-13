@@ -512,6 +512,7 @@ function liveView(s) {
     today: { from: today[0]?.t || null, start: today[0]?.total ?? null, pts: thin(today, 120).map(p => [Date.parse(p.t), p.total]) },
     levels: Object.entries(DAY.lv || {}).filter(([, L]) => L.hands).sort(([, a], [, b]) => b.hands - a.hands).map(([name, L]) => ({ name, hands: L.hands, bb: r1(L.bb), luck: r1(L.luck || 0), skill: r1(L.bb - (L.luck || 0) + rakeOf(L)) })),
     moved, opps, oppFrom: DAY.from || null,
+    prizes: prizeInfo(s).list.slice(0, 10).map(x => ({ at: clock(x.at), table: String(x.table || '').replace(/^AoF\s+/, ''), amount: x.amount, hands: x.hands ?? null, exact: !!x.exact })),
     hosts: HOSTS.map(h => {
       const a = (s.accts || []).find(a => a.hk === h.host) || null, seat = s.seats?.[h.host] || null;
       return { host: h.host, label: a?.label || h.label, gold: a?.gold ?? null, chips: a?.chips ?? 0, at: a?.at || null, err: a?.err || null, pilot: s.pilots?.[h.host] || null,
@@ -570,7 +571,48 @@ async function ctl() {
     if (!/^[A-Za-z0-9+/=]+$/.test(t)) return { ok: false, error: '테이블 이름이 없어요' };
     return sum({ [h.host]: await one(h, [cmd, `b64:${t}`], `scripts\\table-leave.mjs ${cmd === 'cancel' ? '--cancel ' : '--now '}b64:${t}`) });
   }
+  if (cmd === 'jp' || cmd === 'opphist') return { ok: true, ...await statsFor(cmd, pos.includes('force'), pos.includes('all')) };
   return { ok: false, error: `모르는 명령이에요: ${cmd || '(없음)'}` };
+}
+/* 패널의 기록·상대 탭 — 수집된 핸드 기록에서 잭팟·피기 통계와 상대 누적 기록. 게임 컴퓨터에서 몇 초 걸려서 10분 동안 캐시하고,
+   지금 접속한 계정(닉네임) 것만 줌. 컴퓨터가 여러 대면 붙어 있는 것 가운데 첫 계정 */
+async function statsFor(kind, force, everyone) {
+  const F = path.join(CACHE, `panel-${kind}${everyone ? '-all' : ''}.json`), old = readJ(F);
+  if (!force && old.at && Date.now() - old.at < 600000) return { ...old.data, at: old.at, cached: true };
+  const script = kind === 'jp' ? 'scripts\\jp-stats.mjs' : 'scripts\\opp-stats.mjs --top 30 --rows 8';
+  const snap = readJ(SNAP), errs = [];
+  for (const h of HOSTS) {
+    const nick = nickOf(readJ(hostFile(h)).good || {}) || (snap.accts || []).find(a => a.hk === h.host)?.nick || null;
+    const get = async extra => { const r = await vmRun(h.host, `${script}${extra}`); try { return r.error ? { error: r.error } : JSON.parse(r.out.split('\n').pop()); } catch { return { error: '게임 컴퓨터의 스크립트가 옛 버전이에요' }; } };
+    let d = await get(''); if (d.error) { errs.push(d.error); continue; }
+    const heroes = Object.entries(d.heroes || {}).filter(([, n]) => n >= 30).map(([n]) => n);
+    if (!everyone && heroes.length > 1 && nick && heroes.includes(nick)) d = await get(` --hero b64:${b64(nick)}`);
+    if (d.error) { errs.push(d.error); continue; }
+    const data = kind === 'jp' ? jpData(d) : oppData(d);
+    data.hero = !everyone && heroes.length > 1 ? nick : null; data.multi = heroes.length > 1;
+    try { fs.mkdirSync(CACHE, { recursive: true }); fs.writeFileSync(F, JSON.stringify({ at: Date.now(), data })); } catch {}
+    return { ...data, at: Date.now() };
+  }
+  if (old.at) return { ...old.data, at: old.at, cached: true, stale: errs[0] || '게임 컴퓨터에 닿지 않아요' };
+  return { error: errs[0] || '게임 컴퓨터에 닿지 않아요' };
+}
+function jpData(d) {
+  const r1 = x => Math.round(x * 100) / 100;
+  const row = (name, L) => { const n = L.known; return { name, n, from: L.from, to: L.to, pFair: r1(per100(L.pFair, n)), jFair: r1(per100(L.jFair, n)), pPaid: r1(per100(L.myPf, n)), jPaid: r1(per100(L.myJf, n)),
+    got: r1(per100(L.pGot + L.jGot, n)), pGot: r1(L.pGot), jGot: r1(L.jGot), pPaidN: L.pPaidN, pGotN: L.pGotN, jPaidN: L.jPaidN, jGotN: L.jGotN }; };
+  const ORDER = ['미니', '피쉬', '초보', '중수1', '중수2', '프로', '마스터'];
+  return { hands: d.all.hands, all: d.all.known ? row('전체', d.all) : null,
+    lv: Object.entries(d.lv || {}).filter(([, L]) => L.known).sort(([x], [y]) => (ORDER.indexOf(x) + 1 || 9) - (ORDER.indexOf(y) + 1 || 9)).map(([k, L]) => row(k, L)),
+    wins: (d.wins || []).slice(0, 20).map(w => ({ d: w.d, lv: w.lv, jackpot: w.jackpot || 0, piggy: w.piggy || 0, hand: w.hand || null, bb: w.bb || null, after: w.after ?? null, exact: !!w.exact, live: !!w.live })),
+    live: d.live?.n ? { n: d.live.n, coins: d.live.coins, bb: d.live.bb || null } : null };
+}
+function oppData(d) {
+  const r1 = x => Math.round(x * 10) / 10;
+  return { hands: d.hands || 0, from: d.from || null, to: d.to || null,
+    opps: (d.opps || []).slice().sort((a, b) => Math.abs(b.bb) - Math.abs(a.bb)).map(o => ({ name: o.name, bb: r1(o.bb), hands: o.hands, first: o.first, last: o.last,
+      lv: Object.entries(o.lv || {}).sort(([, a], [, b]) => b.hands - a.hands).slice(0, 3).map(([k, L]) => [k, L.hands, r1(L.bb)]),
+      pts: thin(o.pts || [], 30).map(([t, v]) => [String(t).slice(0, 16), r1(v)]),
+      recent: (o.recent || []).slice(0, 8).map(r => ({ d: String(r.d).slice(5, 16), lv: r.lv, tb: r.tb, n: r.n, me: r.me, them: r.them, vs: r1(r.vs), bb: r1(r.bb) })) })) };
 }
 // 버튼 단계: 나가기 요청·취소 (게임 컴퓨터의 aof/scripts/table-leave.mjs), 입장 채널·최대 테이블 수 (table-pick.mjs)
 function vmRun(host, cmd) {
