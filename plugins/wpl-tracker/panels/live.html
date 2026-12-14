@@ -46,7 +46,7 @@ details.ppl{margin-top:2px;font-size:13px}details.ppl summary{color:var(--mute);
 .spark{width:72px;height:28px;flex:none}
 .spark polyline{fill:none;stroke:var(--mute);stroke-width:1.5;vector-effect:non-scaling-stroke}.spark line{stroke:var(--line);vector-effect:non-scaling-stroke}
 .tag{display:inline-block;font-size:12px;border-radius:6px;padding:0 6px;background:var(--line);margin-left:6px;font-weight:600}
-.tag.ev{white-space:nowrap}.tag.ev.up{color:var(--up)}.tag.ev.down{color:var(--down)}
+.tag.ev{white-space:nowrap}.tables .side .tag.ev{margin-left:0}.tag.ev.up{color:var(--up)}.tag.ev.down{color:var(--down)}
 .tag.warn{background:none;border:1px solid var(--warn);color:var(--warn)}
 button.b{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;min-height:40px;padding:0 14px;font:inherit;cursor:pointer;flex:none}
 button.b:disabled{opacity:.5;cursor:default}
@@ -455,13 +455,13 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       const ppl = P.map(o => `<span>${esc(o.name)}${o.badge ? ` <span class="mute">${esc(o.badge)}</span>` : ''}${o.net ? ` <span class="num ${tone(o.net)}">${signed(o.net)}</span>` : ''}</span>`).join('');
       const msg = live?.text || L?.why || '';
       const meS = t.live?.seats?.find(x => x.me), aiOn = !!(meS && meS.play && !meS.folded && meS.allin);
-      return `<li${aiOn ? ' class="ai-on"' : ''}><div class="t"><div class="th"><b>${esc(t.short)}</b>${multi ? ` <span class="mute small">${esc(t.acct || '')}</span>` : ''}${t.headsUp ? '<span class="tag warn">1:1</span>' : ''}${state ? `<span class="tag">${state}</span>` : ''}${evTag(t.ev != null ? { ev: t.ev } : t.evPending ? { pending: true } : null)}
+      return `<li${aiOn ? ' class="ai-on"' : ''}><div class="t"><div class="th"><b>${esc(t.short)}</b>${multi ? ` <span class="mute small">${esc(t.acct || '')}</span>` : ''}${t.headsUp ? '<span class="tag warn">1:1</span>' : ''}${state ? `<span class="tag">${state}</span>` : ''}
           <small class="num mute">칩 ${won(t.chips)} · <span class="${tone(t.sessBb)}">${bb(t.sessBb ?? 0)}</span> ${t.sessHands ?? t.hands ?? 0}판</small></div>
         ${handLine(t.live)}
         ${lastLine(t, t.live)}
         ${ppl ? `<details class="ppl" data-k="${esc(k)}"${pplOpen.has(k) ? ' open' : ''}><summary>같은 방 ${P.length}명 · 나와의 손익</summary><div class="pl">${ppl}</div></details>` : ''}
         ${msg ? `<small aria-live="polite">${esc(msg)}</small>` : ''}</div>
-        <div class="side">${spark(t.series)}
+        <div class="side">${spark(t.series)}${evTag(t.ev != null ? { ev: t.ev } : t.evPending ? { pending: true } : null)}
         ${L ? `<button class="b" type="button" data-act="cancel" data-host="${esc(t.host)}" data-t="${esc(t.b64)}"${live?.busy ? ' disabled' : ''}>예약 취소</button>`
             : `<button class="b" type="button" data-act="leave" data-host="${esc(t.host)}" data-t="${esc(t.b64)}" aria-label="${esc(t.short)} 이번 판 끝나고 나가기"${live?.busy ? ' disabled' : ''}>나가기</button>`}</div></li>`; }).join('');
     $('#tables-empty').hidden = !!tabs.length;
