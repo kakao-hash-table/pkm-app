@@ -253,6 +253,22 @@ function personDetail(o, d) {
   }
   return { ...(stats.length ? { stats } : {}), lines: lines.slice(0, 10) };
 }
+// 이 상대를 어떻게 치는지 — 출발점(범위표·빈도·평생 기록·처음 보는 상대 평균) + 방 평균과 5%p 넘게 다른 곳에서 판단이 움직이는 방향 (최대 3개)
+const howOf = o => {
+  const n = o.hands || 0, L = o.life;
+  const base = o.style === '균형형' ? '균형형 — 범위표대로' : o.exploit ? `기록 ${n.toLocaleString('ko-KR')}판 — 이 사람 빈도로 맞춤` : L ? `기록 ${n}판 — 평생 기록 쪽으로 맞춤` : `기록 ${n}판 — 처음 보는 상대 평균으로`;
+  if (o.style === '균형형') return { base, moves: [] };
+  const moves = (o.read?.spots || []).filter(x => x[4] >= 10 && Math.abs(x[1] - x[2]) >= 5)
+    .sort((a, b) => Math.abs(b[1] - b[2]) * Math.sqrt(b[4]) - Math.abs(a[1] - a[2]) * Math.sqrt(a[4])).slice(0, 3)
+    .map(([k, f, pf]) => { const more = f > pf; if (!k.includes('→')) return { why: `${k} 올인 ${f}% (방 ${pf}%)`, act: more ? '받으면 넓게 콜' : '받으면 좁게 콜' };
+      const [from, to] = k.split('→'); return { why: `${to} 콜 ${f}% (방 ${pf}%)`, act: more ? `내 ${from} 올인 좁힘` : `내 ${from} 올인 넓힘` }; });
+  if (!moves.length && !o.exploit && L) {
+    if (L.allin >= 40 || L.allin <= 25) moves.push({ why: `평생 올인 ${L.allin}%`, act: L.allin >= 40 ? '받으면 넓게 콜' : '받으면 좁게 콜' });
+    if (L.fta >= 70 || L.fta <= 45) moves.push({ why: `올인 받고 접음 ${L.fta}%`, act: L.fta >= 70 ? '내 올인 넓힘' : '내 올인 좁힘' });
+  }
+  const by = new Map(); for (const m of moves) by.has(m.act) ? by.get(m.act).push(m.why) : by.set(m.act, [m.why]);   // 같은 대응은 한 줄로
+  return { base, moves: [...by].map(([act, w]) => ({ act, why: w.join(' · ') })) };
+};
 const peopleOf = (t, vs = {}, D = {}) => {
   const here = t.opps || (t.opponents || []).map(name => ({ name })), seated = new Set(here.map(o => o.name));
   const face = (name, v) => ({ name, initial: /^G_\d+$/.test(name) ? name.slice(-2) : Array.from(name)[0], ...(v ? { value: won(v, true), tone: v > 0 ? 'up' : 'down' } : { value: '0' }) });
@@ -522,6 +538,7 @@ function liveView(s) {
       headsUp: !!t.headsUp, chips: t.money?.chips ?? null, net: t.recent?.net ?? null, bb: t.recent?.bb ?? null, hands: t.recent?.hands ?? 0,
       opponents: (t.opponents || []).slice(0, 8),
       live: t.live || null,
+      vs: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), ...howOf(o), lines: personDetail(o, null).lines.slice(0, 6) })),
       ...(() => { const x = session(t.name); return x ? { series: thin(x.series, 40), sessBb: r1(x.bb), sessHands: x.hands, people: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), net: Math.round((x.vs || {})[o.name] || 0) })) } : {}; })() }; }),
   };
 }

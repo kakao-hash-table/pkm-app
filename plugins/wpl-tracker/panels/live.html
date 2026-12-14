@@ -89,6 +89,10 @@ textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);borde
 .bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 4px}
 .foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:13px;color:var(--mute)}
 button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px;min-height:36px;padding:0 4px;cursor:pointer}
+.opp .how{display:block;margin-top:2px;font-size:13px;color:var(--fg)}.opp .how i{font-style:normal;color:var(--mute)}
+.grp{margin:16px 0 0}.grp h3{margin:0 0 2px}.grp .solo{margin:0;padding:6px 2px;color:var(--mute);font-size:14px}
+.sort[hidden]{display:none}.sort{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--mute)}.sort select{font:inherit;color:var(--fg);background:var(--card);border:0;border-radius:8px;min-height:36px;padding:0 8px}
+.opp .acts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:6px}
 .opp .spark{width:100%;height:48px;margin:6px 0}
 @media (prefers-reduced-motion:reduce){.sw span{transition:none}}
 </style>
@@ -139,8 +143,9 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   </section>
 
   <section id="p-opp" role="tabpanel" aria-labelledby="tab-opp" hidden>
-    <div class="bar"><div class="seg" role="group" aria-label="상대 기간"><button type="button" data-ov="today" aria-pressed="true">오늘</button><button type="button" data-ov="life" aria-pressed="false">누적</button></div><div id="scope-opp"></div></div>
-    <p id="opp-note" class="hint"></p>
+    <div class="bar"><div class="seg" role="group" aria-label="상대 보기"><button type="button" data-ov="now" aria-pressed="true">지금 테이블</button><button type="button" data-ov="today" aria-pressed="false">오늘</button><button type="button" data-ov="life" aria-pressed="false">누적</button></div>
+      <label class="sort" id="sort-wrap" hidden>정렬 <select id="opp-sort"><option value="big">크게 오간 순</option><option value="win">내가 딴 순</option><option value="lose">내가 잃은 순</option><option value="hands">같이 친 판 많은 순</option></select></label><div id="scope-opp"></div></div>
+    <p id="opp-note" class="hint"></p><p id="opp-msg" class="hint" role="status"></p>
     <div id="opps"></div>
   </section>
 
@@ -212,7 +217,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const SUIT = { s: '♠', h: '♥', d: '♦', c: '♣' };
   const cards = c => c ? c.split(' ').map(x => `<span class="${x[1] === 'h' || x[1] === 'd' ? 'r' : ''}">${esc(x[0] + (SUIT[x[1]] || x[1] || ''))}</span>`).join('') : '패 안 보임';
 
-  let D = null, lastAt = 0, connErr = '', tab = 'now', oppView = 'today', scope = 'me';
+  let D = null, lastAt = 0, connErr = '', tab = 'now', oppView = 'now', scope = 'me';
   const ST = { jp: {}, opphist: {} };   // 수집 기록 통계 — 탭을 열 때 한 번 가져옴(게임 컴퓨터가 10분 캐시)
   const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, exitBi: 50, blacklist: [] };
   const hm = t => t === '24:00' ? '00:00' : t || '';
@@ -303,6 +308,17 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     const sc = e.target.closest('button[data-scope]'); if (sc) { scope = sc.dataset.scope; draw(); return; }
     const rf = e.target.closest('button[data-refresh]'); if (rf) { fetchStats(rf.dataset.refresh, true); return; }
     const ov = e.target.closest('button[data-ov]'); if (ov) { oppView = ov.dataset.ov; document.querySelectorAll('[data-ov]').forEach(b => b.setAttribute('aria-pressed', b === ov)); draw(); }
+  });
+  let oppSort = (() => { try { return localStorage.getItem('wpl-opp-sort') || 'big'; } catch { return 'big'; } })();
+  $('#opp-sort').value = oppSort;
+  $('#opp-sort').addEventListener('change', e => { oppSort = e.target.value; try { localStorage.setItem('wpl-opp-sort', oppSort); } catch {} draw(); });
+  // 블랙리스트 넣기·빼기 — 되돌릴 수 있어 묻지 않고, 같은 버튼으로 되돌림
+  $('#opps').addEventListener('click', e => {
+    const b = e.target.closest('button[data-bl]'); if (!b) return;
+    const n = b.dataset.bl, L = cfg.blacklist || [], on = L.includes(n);
+    save('bl', { blacklist: on ? L.filter(x => x !== n) : [...L, n].slice(0, 50) });
+    $('#opp-msg').textContent = on ? `${n} — 블랙리스트에서 뺐어요` : `${n} — 블랙리스트에 넣었어요. 이 사람이 있는 방은 나가기 예약돼요`;
+    draw();
   });
   $('#opps').addEventListener('toggle', e => { const n = e.target.dataset?.name; if (n == null) return; e.target.open ? openOpp.add(n) : openOpp.delete(n); }, true);
 
@@ -440,6 +456,24 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       ${statFoot('jp', d)}`;
   }
 
+  const SORTS = { big: (a, b) => Math.abs(b.v) - Math.abs(a.v), win: (a, b) => b.v - a.v, lose: (a, b) => a.v - b.v, hands: (a, b) => b.h - a.h };
+  const sorted = (list, v, h) => list.map(o => ({ o, v: v(o) || 0, h: h(o) || 0 })).sort((a, b) => SORTS[oppSort](a, b) || b.h - a.h).map(x => x.o);
+  const blBtn = n => { const on = (cfg.blacklist || []).includes(n); return `<button type="button" class="lnk" data-bl="${esc(n)}">${on ? '블랙리스트에서 빼기' : '블랙리스트에 넣기 — 이 방 나가기 예약'}</button>`; };
+
+  function drawOppNow() {
+    $('#scope-opp').innerHTML = '';
+    const T = D.tables || [], net = Object.fromEntries((D.opps || []).map(o => [o.name, o.net])), bl = new Set(cfg.blacklist || []);
+    if (!T.length) { $('#opp-note').textContent = ''; $('#opps').innerHTML = '<p class="empty">앉은 테이블이 없어요 — 자동 운영이 방에 앉으면 같은 테이블 상대가 여기 모여요</p>'; return; }
+    $('#opp-note').textContent = '같은 테이블 상대와 판단 서버가 맞추는 방향 · 금액은 오늘 그 사람과의 내 손익';
+    $('#opps').innerHTML = T.map(t => { const V = t.vs || [];
+      return `<section class="grp"><h3>${esc(t.short)} <span class="mute small">${V.length ? `상대 ${V.length}명` : ''}</span></h3>${V.length ? V.map(o => { const k = `now:${t.short}:${o.name}`, m = o.moves || [];
+        return `<details class="opp" data-name="${esc(k)}"${openOpp.has(k) ? ' open' : ''}><summary>
+        <div class="n"><b>${esc(o.name)}</b>${bl.has(o.name) ? '<span class="tag down">블랙리스트</span>' : ''}${o.badge ? `<span class="tag">${esc(o.badge)}</span>` : ''}<small>${esc(o.base || '')}</small>${m.map(x => `<span class="how">${esc(x.act)} <i>· ${esc(x.why)}</i></span>`).join('')}</div>
+        <b class="v num ${tone(net[o.name] || 0)}">${net[o.name] ? signed(net[o.name]) : '0'}</b></summary>
+        <div class="body">${(o.lines || []).map(l => `<p class="mute">${esc(l)}</p>`).join('')}<div class="acts">${blBtn(o.name)}</div></div></details>`; }).join('')
+        : '<p class="solo">같이 앉은 상대가 없어요 — 사람이 오길 기다리는 중</p>'}</section>`; }).join('');
+  }
+
   function drawLife() {
     const o = statOf('opphist'), d = o.data;
     $('#scope-opp').innerHTML = scopeBtns(d);
@@ -447,7 +481,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     if (!d) { $('#opp-note').textContent = ''; $('#opps').innerHTML = o.err ? `<p class="empty">상대 누적 기록을 못 가져왔어요 — ${esc(o.err)}</p>${statFoot('opphist')}` : '<p class="empty" role="status">게임 컴퓨터에서 가져오는 중… 몇 초 걸려요</p>'; return; }
     const O = d.opps || [], here = new Set((D.opps || []).filter(x => x.at).map(x => x.name));
     $('#opp-note').textContent = O.length ? `${String(d.from || '').slice(0, 10)} ~ ${String(d.to || '').slice(0, 10)} 수집 판에서 같이 많이 친 ${O.length}명 · 금액은 그 사람과의 내 누적 bb` : '';
-    $('#opps').innerHTML = (O.length ? O.map(p => `<details class="opp" data-name="life:${esc(p.name)}"${openOpp.has('life:' + p.name) ? ' open' : ''}><summary>
+    $('#opps').innerHTML = (O.length ? sorted(O, p => p.bb, p => p.hands).map(p => `<details class="opp" data-name="life:${esc(p.name)}"${openOpp.has('life:' + p.name) ? ' open' : ''}><summary>
         <div class="n"><b>${esc(p.name)}</b>${here.has(p.name) ? '<span class="tag">동석</span>' : ''}<small class="num">${p.hands.toLocaleString('ko-KR')}판 · 100판당 ${bb(p.bb / p.hands * 100)}</small></div>
         <b class="v num ${tone(p.bb)}">${bb(p.bb)}</b></summary>
         <div class="body">${spark((p.pts || []).map(x => x[1]), 320, 48, `${p.name}과의 누적`)}
@@ -457,14 +491,16 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   }
 
   function drawOpp() {
+    $('#sort-wrap').hidden = oppView === 'now';
+    if (oppView === 'now') return drawOppNow();
     if (oppView === 'life') return drawLife();
     $('#scope-opp').innerHTML = '';
-    const O = D.opps || [];
+    const O = sorted(D.opps || [], o => o.net, o => o.hands);
     $('#opp-note').textContent = O.length ? '오늘 주고받은 상대 · 금액은 그 사람과의 내 손익 · 눌러서 자세히' : '';
     $('#opps').innerHTML = O.length ? O.map(o => `<details class="opp" data-name="${esc(o.name)}"${openOpp.has(o.name) ? ' open' : ''}><summary>
         <div class="n"><b>${esc(o.name)}</b>${o.at ? '<span class="tag">동석</span>' : ''}${o.badge ? `<span class="tag">${esc(o.badge)}</span>` : ''}<small class="num">${o.hands}판${o.at ? ` · ${esc(o.at.join(', '))}` : ''}</small></div>
         <b class="v num ${tone(o.net)}">${signed(o.net)}</b></summary>
-        <div class="body"><p class="num">결과 ${bb(o.bb)} · 운 ${bb(o.luck ?? 0)} · 실력 <b class="${tone(o.skill)}">${bb(o.skill ?? 0)}</b></p>${(o.lines || []).map(l => `<p class="mute">${esc(l)}</p>`).join('')}${o.at ? '' : '<p class="mute">지금 같은 테이블에 없어요</p>'}</div></details>`).join('')
+        <div class="body"><p class="num">결과 ${bb(o.bb)} · 운 ${bb(o.luck ?? 0)} · 실력 <b class="${tone(o.skill)}">${bb(o.skill ?? 0)}</b></p>${(o.lines || []).map(l => `<p class="mute">${esc(l)}</p>`).join('')}${o.at ? '' : '<p class="mute">지금 같은 테이블에 없어요</p>'}<div class="acts">${blBtn(o.name)}</div></div></details>`).join('')
       : '<p class="empty">오늘 맞붙은 상대가 아직 없어요</p>';
   }
 
