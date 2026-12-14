@@ -87,6 +87,7 @@ function combine() {
     seats: Object.fromEntries(use.filter(p => p.good.seat).map(p => [p.h.host, p.good.seat])),
     pilots: Object.fromEntries(use.map(p => [p.h.host, p.good.pilot || p.good.seat?.pilot || null])),   // 자동 운영(설정·상태) — 실시간 패널   // 자리 관리 정보(컴퓨터마다) — '자리' 목록
     prizes: use.flatMap(p => (p.good.prizes || []).map(x => ({ ...x, acct: x.me || p.label }))).sort((x, y) => String(x.at).localeCompare(String(y.at))),   // 오늘 터진 피기·잭팟 (me = 받은 계정)
+    lobbies: use.filter(p => p.good.lobby).map(p => ({ ...p.good.lobby, host: p.h.host, label: p.label })),   // 로비 AoF 탭(채널·테이블·펼쳐 본 사람) — 실시간 패널 '로비'
     accts: [
       ...use.map(p => ({ label: p.label, ...(p.label === p.h.label && p.nick ? { nick: p.nick } : {}), host: p.h.label, hk: p.h.host, gold: p.good.gold > 0 ? p.good.gold : null, chips: chipsOf(p.good), tables: p.good.tables?.length || 0,
         at: p.good.at, inSum: sum.includes(p), err: errNewer(p) ? p.err.error : null, ...(unsure(p.label) ? { unsure: true } : {}) })),
@@ -508,6 +509,25 @@ function seatsView(s) {
   }
   return { items };
 }
+/* 로비 — 채널 전체와 로비에서 고른 채널의 테이블. 사람은 로비에서 펼쳐 본 테이블과 내가 앉은 테이블만 (서버가 펼친 테이블 것만 보냄) */
+function lobbyView(s) {
+  const L = (s.lobbies || [])[0]; if (!L) return null;
+  const short = n => String(n || '').replace(/^AoF\s+/, '');
+  const mine = new Map((s.tables || []).map(t => [String(t.name).replace(/ · [^·]+$/, ''), t]));
+  const badgeOf = p => p.type === '균형형' ? '균형형' : p.type ? (typeBadge(p.type) || null) : null;
+  const bbOf = n => (L.groups || []).find(g => n.startsWith(g.name + ' ') || n === g.name)?.bb || 0;
+  return {
+    host: L.host, label: L.label, channel: short(L.channel),
+    groups: (L.groups || []).map(g => ({ name: short(g.name), bb: g.bb, buyin: g.buyin, tables: g.tables, players: g.players, seats: g.seats })),
+    tables: (L.tables || []).map(r => {
+      const t = mine.get(r.name);
+      const people = t ? (t.opps || (t.opponents || []).map(name => ({ name }))).map(o => ({ name: o.name, hands: o.hands || 0, badge: o.style === '균형형' ? '균형형' : typeBadge(o.type) || null }))
+        : (r.people || []).map(p => ({ name: p.name, hands: p.hands || 0, badge: badgeOf(p), ...(bbOf(r.name) && p.chip ? { bb: Math.round(p.chip / bbOf(r.name) * 10) / 10 } : {}) }));
+      return { name: short(r.name), no: r.no, players: r.players, max: r.max || 4, watch: r.watch || 0, mine: !!t, last: !!r.last,
+        seen: t ? 'now' : r.seenAt || null, people: t || r.people ? people : null };
+    }).sort((x, y) => (+(/\[(\d+)\]/.exec(x.name) || [])[1] || 0) - (+(/\[(\d+)\]/.exec(y.name) || [])[1] || 0)),
+  };
+}
 /* 실시간 패널(panels/실시간.html)에 넘기는 한 줄 — 목록(items)이 아니라 화면이 그릴 값만 가볍게 */
 // 실시간 패널 한 벌 — 지금(테이블·사람) · 기록(오늘 보유 그래프·등급별·최근 올인) · 상대(오늘 주고받은 사람). 휴대폰이 0.3초마다 받으니 작게
 function liveView(s) {
@@ -528,6 +548,7 @@ function liveView(s) {
     today: { from: today[0]?.t || null, start: today[0]?.total ?? null, pts: thin(today, 120).map(p => [Date.parse(p.t), p.total]) },
     levels: Object.entries(DAY.lv || {}).filter(([, L]) => L.hands).sort(([, a], [, b]) => b.hands - a.hands).map(([name, L]) => ({ name, hands: L.hands, bb: r1(L.bb), luck: r1(L.luck || 0), skill: r1(L.bb - (L.luck || 0) + rakeOf(L)) })),
     moved, opps, oppFrom: DAY.from || null,
+    lobby: lobbyView(s),
     prizes: prizeInfo(s).list.slice(0, 10).map(x => ({ at: clock(x.at), table: String(x.table || '').replace(/^AoF\s+/, ''), amount: x.amount, hands: x.hands ?? null, exact: !!x.exact })),
     hosts: HOSTS.map(h => {
       const a = (s.accts || []).find(a => a.hk === h.host) || null, seat = s.seats?.[h.host] || null;

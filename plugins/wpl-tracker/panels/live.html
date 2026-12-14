@@ -24,7 +24,7 @@ h3{font-size:15px;margin:22px 0 8px;display:flex;gap:8px;align-items:baseline}
 .phase{margin:10px 0 0;font-weight:600}.phase div+div{margin-top:2px}
 .why{margin:2px 0 0;font-size:13px;color:var(--mute);font-weight:400}
 .conn{margin:8px 0 0;font-size:13px;color:var(--mute)}.conn.bad{color:var(--warn)}
-.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:14px 0 4px;background:var(--card);border-radius:12px;padding:4px;position:sticky;top:0;z-index:2}
+.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;margin:14px 0 4px;background:var(--card);border-radius:12px;padding:4px;position:sticky;top:0;z-index:2}
 .tabs button{border:0;background:none;color:var(--mute);font:inherit;font-weight:600;min-height:40px;border-radius:9px;cursor:pointer}
 .tabs button[aria-selected=true]{background:var(--bg);color:var(--fg);box-shadow:0 1px 2px #0002}
 .sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
@@ -97,6 +97,11 @@ textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);borde
 .foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:13px;color:var(--mute)}
 button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px;min-height:36px;padding:0 4px;cursor:pointer}
 .opp .how{display:block;margin-top:2px;font-size:13px;color:var(--fg)}.opp .how i{font-style:normal;color:var(--mute)}
+.lobch th[scope=row]{font-weight:600;text-align:left;white-space:nowrap}.lobch .rt{text-align:right}.lobch tr.cur{background:var(--card)}
+.lobt{list-style:none;margin:0;padding:0}.lobt li{padding:10px 2px;border-bottom:1px solid var(--line)}.lobt li.mine{box-shadow:inset 3px 0 0 var(--acc);padding-left:8px}
+.lobt .lh{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}.lobt .lh .tag{margin-left:0}
+.dots{display:inline-flex;gap:3px}.dots i{width:8px;height:8px;border-radius:50%;border:1px solid var(--mute)}.dots i.on{background:var(--fg);border-color:var(--fg)}
+.lp{margin:4px 0 0;font-size:14px;display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}.lp>span{white-space:nowrap}
 .grp{margin:16px 0 0}.grp h3{margin:0 0 2px}.grp .solo{margin:0;padding:6px 2px;color:var(--mute);font-size:14px}
 .sort[hidden]{display:none}.sort{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--mute)}.sort select{font:inherit;color:var(--fg);background:var(--card);border:0;border-radius:8px;min-height:36px;padding:0 8px}
 .opp .acts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:6px}
@@ -118,6 +123,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   <div class="tabs" role="tablist" aria-label="보기">
     <button role="tab" id="tab-now" aria-controls="p-now" aria-selected="true">지금</button>
+    <button role="tab" id="tab-lob" aria-controls="p-lob" aria-selected="false" tabindex="-1">로비</button>
     <button role="tab" id="tab-rec" aria-controls="p-rec" aria-selected="false" tabindex="-1">기록</button>
     <button role="tab" id="tab-opp" aria-controls="p-opp" aria-selected="false" tabindex="-1">상대</button>
     <button role="tab" id="tab-set" aria-controls="p-set" aria-selected="false" tabindex="-1">설정</button>
@@ -133,6 +139,14 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     <h3>테이블 <span class="mute small">그래프는 이 방에서의 누적 bb</span></h3>
     <ul id="tables" class="tables"></ul>
     <p id="tables-empty" class="empty">앉은 테이블이 없어요</p>
+  </section>
+
+  <section id="p-lob" role="tabpanel" aria-labelledby="tab-lob" hidden>
+    <p id="lob-note" class="hint"></p>
+    <h3>채널</h3>
+    <table class="g lobch"><thead><tr><th scope="col">채널</th><th scope="col">블라인드</th><th scope="col" class="rt">테이블</th><th scope="col" class="rt">인원</th><th scope="col">입장</th></tr></thead><tbody id="lob-ch"></tbody></table>
+    <h3 id="lob-th">테이블</h3>
+    <ul id="lob-t" class="lobt"></ul>
   </section>
 
   <section id="p-rec" role="tabpanel" aria-labelledby="tab-rec" hidden>
@@ -232,7 +246,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const pend = {}, busyT = {}, acting = {}, openOpp = new Set();
 
   /* 탭 — 화살표로도 옮김 */
-  const TABS = ['now', 'rec', 'opp', 'set'];
+  const TABS = ['now', 'lob', 'rec', 'opp', 'set'];
   function show(k, focus) {
     tab = k;
     for (const x of TABS) { const b = $(`#tab-${x}`), on = x === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $(`#p-${x}`).hidden = !on; }
@@ -241,7 +255,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   }
   for (const x of TABS) $(`#tab-${x}`).addEventListener('click', () => show(x));
   $('.tabs').addEventListener('keydown', e => {
-    const i = TABS.indexOf(tab), j = e.key === 'ArrowRight' ? (i + 1) % 4 : e.key === 'ArrowLeft' ? (i + 3) % 4 : e.key === 'Home' ? 0 : e.key === 'End' ? 3 : -1;
+    const i = TABS.indexOf(tab), j = e.key === 'ArrowRight' ? (i + 1) % TABS.length : e.key === 'ArrowLeft' ? (i + TABS.length - 1) % TABS.length : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : -1;
     if (j >= 0) { e.preventDefault(); show(TABS[j], true); }
   });
 
@@ -481,6 +495,34 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     return `<span class="mute small">블랙리스트</span><span class="blb" role="group" aria-label="${esc(n)} 블랙리스트"><button type="button" data-bl="${esc(n)}" data-kind="all" aria-pressed="${a}">무조건 피하기</button><button type="button" data-bl="${esc(n)}" data-kind="1" aria-pressed="${o}">1:1만 피하기</button></span>`; };
   const blTag = n => (cfg.blacklist || []).includes(n) ? '<span class="tag down">블랙리스트</span>' : (cfg.blacklist1v1 || []).includes(n) ? '<span class="tag">1:1 피함</span>' : '';
 
+  /* 로비 — 채널 전체 + 로비에서 고른 채널의 테이블. 사람은 펼쳐 본 테이블과 앉은 테이블만 (서버가 펼친 테이블 것만 보냄) */
+  const short = n => { const a = Math.abs(n); return a >= 1e8 ? `${+(a / 1e8).toFixed(a >= 1e9 ? 0 : 1)}억` : a >= 1e4 ? `${+(a / 1e4).toFixed(0)}만` : String(a); };
+  function drawLob() {
+    const L = D.lobby;
+    if (!L) { $('#lob-note').textContent = '로비를 읽는 중이에요 — 게임이 로비 AoF 탭에 있어야 보여요. 처음엔 20~40초 걸려요'; $('#lob-ch').innerHTML = ''; $('#lob-th').textContent = '테이블'; $('#lob-t').innerHTML = ''; return; }
+    const bi = buyins(), gold = Math.max(0, ...(D.hosts || []).map(h => (h.gold || 0) + (h.chips || 0))), n = cfg.bi || 100, P = cfg.perCh || {};
+    const order = c => { const i = CH.indexOf(c); return i < 0 ? 99 : i; };
+    const G = (L.groups || []).filter(g => CH.includes(g.name)).sort((a, b) => order(b.name) - order(a.name));
+    $('#lob-note').textContent = `WPL 로비에서 ${L.channel || '채널'}을 보는 중 · 사람 이름은 로비에서 펼쳐 본 테이블과 내가 앉은 테이블만 보여요`;
+    $('#lob-ch').innerHTML = G.map(g => { const b = bi[g.name] || g.buyin, can = b && gold >= b * n, cur = g.name === L.channel;
+      return `<tr${cur ? ' class="cur"' : ''}><th scope="row">${esc(g.name)}${cur ? '<span class="tag">보는 중</span>' : ''}</th><td class="num">${short(g.bb / 2)}/${short(g.bb)}</td><td class="num rt">${g.tables}</td><td class="num rt">${g.players}명</td>
+        <td>${!can ? '<span class="mute">보유 부족</span>' : P[g.name] > 0 ? `${P[g.name]}방까지` : '<span class="mute">안 감</span>'}</td></tr>`; }).join('');
+    const T = L.tables || [];
+    $('#lob-th').innerHTML = `${esc(L.channel || '')} 테이블 <span class="mute small">${T.length}개 · ${T.reduce((a, t) => a + (t.players || 0), 0)}명</span>`;
+    const black = new Set(cfg.blacklist || []), black1 = new Set(cfg.blacklist1v1 || []);
+    const verdict = t => { const ps = t.people || []; if (!ps.length) return '';
+      if (ps.some(p => black.has(p.name))) return '<span class="tag down">블랙리스트 있음</span>';
+      if (ps.length === 1 && black1.has(ps[0].name)) return '<span class="tag">1:1 피함</span>';
+      if (ps.length >= t.max - (t.mine ? 0 : 1) && ps.every(p => p.badge === '균형형')) return '<span class="tag">균형형만</span>';
+      return ''; };
+    $('#lob-t').innerHTML = T.length ? T.map(t => { const full = t.players >= t.max, seenM = t.seen && t.seen !== 'now' ? Math.round((Date.now() - Date.parse(t.seen)) / 60000) : null;
+      const dots = Array.from({ length: t.max }, (_, i) => `<i class="${i < t.players ? 'on' : ''}"></i>`).join('');
+      return `<li class="${t.mine ? 'mine' : ''}${full ? ' full' : ''}"><div class="lh"><b>${esc(t.name)}</b><span class="dots" aria-hidden="true">${dots}</span><span class="num">${t.players}/${t.max}${t.watch ? ` · 관전 ${t.watch}` : ''}</span>
+        ${t.mine ? '<span class="tag">앉음</span>' : full ? '<span class="tag">가득</span>' : !t.players ? '<span class="tag">빈 방</span>' : ''}${verdict(t)}</div>
+        ${t.people ? `<p class="lp">${t.people.length ? t.people.map(p => `<span><b>${esc(p.name)}</b>${blTag(p.name)}${p.badge ? `<span class="tag">${esc(p.badge)}</span>` : p.hands ? '' : '<span class="mute small"> 처음 봄</span>'}${p.bb != null ? ` <span class="num mute small">${p.bb}bb</span>` : ''}</span>`).join('') : (t.mine ? '<span class="mute">나 혼자 — 상대를 기다리는 중</span>' : '<span class="mute">아무도 없음</span>')}${seenM != null ? `<span class="mute small">${seenM < 1 ? '방금' : seenM + '분 전'} 본 사람${t.last ? ' · 로비에서 펼친 테이블' : ''}</span>` : ''}</p>` : ''}</li>`; }).join('')
+      : '<li class="empty">이 채널에 테이블이 없어요</li>';
+  }
+
   function drawOppNow() {
     $('#scope-opp').innerHTML = '';
     const T = D.tables || [], net = Object.fromEntries((D.opps || []).map(o => [o.name, o.net]));
@@ -555,7 +597,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       : ps.length ? ps.map(({ h, p }) => `<div>${multi ? esc(h.label) + ' · ' : ''}${esc(PHASE(p, p.cfg || {}))}</div>${p.status?.plan?.length ? `<p class="why num">${p.status.plan.map(x => `${esc(x.ch)} ${x.n}/${x.max}${!x.ok ? ' 보유 부족' : x.skip ? ` 자리 없어 ${Math.ceil(x.skip / 60)}분 건너뜀` : ''}`).join(' · ')}</p>` : ''}${p.status?.reason ? `<p class="why">${esc(p.status.reason)}</p>` : ''}`).join('')
       : '<div>게임 컴퓨터에 자동 운영이 아직 없어요</div><p class="why">게임 컴퓨터의 aof 스크립트를 업데이트하면 켤 수 있어요</p>';
     if (D.error) return;
-    ({ now: drawNow, rec: drawRec, opp: drawOpp, set: drawSet })[tab]();
+    ({ now: drawNow, lob: drawLob, rec: drawRec, opp: drawOpp, set: drawSet })[tab]();
   }
   function conn() {
     const el = $('#conn'), age = lastAt ? (Date.now() - lastAt) / 1000 : 0;
