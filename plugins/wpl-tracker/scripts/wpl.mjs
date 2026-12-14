@@ -625,7 +625,9 @@ function trades(cmd, arg) {
   if (cmd === 'trades') return out(list);
   if (cmd === 'trade-del') {
     const i = list.findIndex(t => t.id === String(arg || '')); if (i < 0) return { ok: false, error: '그 거래를 찾지 못했어요' };
-    const [gone] = list.splice(i, 1); save(list); return { ...out(list), removed: gone };
+    const [gone] = list.splice(i, 1);
+    try { const G = path.join(DATA, 'trades-deleted.json'), g = readJ(G, { list: [] }); (g.list ||= []).push({ ...gone, deletedAt: Date.now() }); fs.writeFileSync(G, JSON.stringify(g)); } catch {}   // 지운 것도 남겨 둠 — 잘못 지웠을 때 되살리기
+    save(list); return { ...out(list), removed: gone };
   }
   let o; try { o = JSON.parse(String(arg || '')); } catch { return { ok: false, error: '거래 값을 읽지 못했어요' }; }
   const side = o.side === 'sell' ? 'sell' : o.side === 'buy' ? 'buy' : null, coin = Number(o.coin), cash = Number(o.cash), date = String(o.date || '');
