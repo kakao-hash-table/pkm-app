@@ -524,7 +524,8 @@ function lobbyView(s) {
       const t = mine.get(r.name);
       const people = t ? (t.opps || (t.opponents || []).map(name => ({ name }))).map(o => ({ name: o.name, hands: o.hands || 0, badge: o.style === '균형형' ? '균형형' : typeBadge(o.type) || null }))
         : (r.people || []).map(p => ({ name: p.name, hands: p.hands || 0, badge: badgeOf(p), ...(bbOf(r.name) && p.chip ? { bb: Math.round(p.chip / bbOf(r.name) * 10) / 10 } : {}) }));
-      return { name: short(r.name), no: r.no, players: r.players, max: r.max || 4, watch: r.watch || 0, mine: !!t, last: !!r.last,
+      const ev = t ? (t.ev?.ev != null ? { ev: t.ev.ev } : t.ev?.pending ? { pending: true } : null) : r.ev ? { ...(r.ev.ev != null ? { ev: r.ev.ev, seat: r.ev.seat } : {}), ...(r.ev.pending ? { pending: true } : {}) } : null;
+      return { name: short(r.name), no: r.no, players: r.players, max: r.max || 4, watch: r.watch || 0, mine: !!t, last: !!r.last, ev,
         seen: t ? 'now' : r.seenAt || null, people: t || r.people ? people : null };
     }).sort((x, y) => (+(/\[(\d+)\]/.exec(x.name) || [])[1] || 0) - (+(/\[(\d+)\]/.exec(y.name) || [])[1] || 0)),
   };
@@ -556,7 +557,7 @@ function liveView(s) {
       return { host: h.host, label: a?.label || h.label, gold: a?.gold ?? null, chips: a?.chips ?? 0, at: a?.at || null, err: a?.err || null, pilot: s.pilots?.[h.host] || null,
         leave: seat?.leave || {}, server: !!seat?.server };
     }),
-    tables: (s.tables || []).map(t => { const raw = s.multi ? String(t.name).replace(/ · [^·]+$/, '') : t.name; return { raw, short: raw.replace(/^AoF\s+/, ''), b64: b64(raw), host: t.host, ev: t.ev?.ev ?? null, acct: t.acct, level: t.level || null, players: t.players ?? null,
+    tables: (s.tables || []).map(t => { const raw = s.multi ? String(t.name).replace(/ · [^·]+$/, '') : t.name; return { raw, short: raw.replace(/^AoF\s+/, ''), b64: b64(raw), host: t.host, ev: t.ev?.ev ?? null, evPending: !!t.ev?.pending, acct: t.acct, level: t.level || null, players: t.players ?? null,
       headsUp: !!t.headsUp, chips: t.money?.chips ?? null, net: t.recent?.net ?? null, bb: t.recent?.bb ?? null, hands: t.recent?.hands ?? 0,
       opponents: (t.opponents || []).slice(0, 8),
       live: t.live || null,

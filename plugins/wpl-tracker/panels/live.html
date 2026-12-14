@@ -235,6 +235,8 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const signed = n => n == null ? '—' : n > 0 ? `+${won(n)}` : n < 0 ? won(n) : '0';
   const bb = n => n == null ? '—' : `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(Math.round(n * 10) / 10).toLocaleString('ko-KR')}bb`;
   const tone = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
+  // 테이블 기대값 (bb/100) — 판단 서버와 같은 계산, 사람 구성이 처음이면 VM 에서 20~45초 계산
+  const evTag = e => !e ? '' : e.ev != null ? `<span class="tag ev num ${tone(e.ev)}" title="100판당 기대 bb">기대 ${e.ev >= 0 ? '+' : ''}${(+e.ev).toFixed(1)}</span>` : e.pending ? '<span class="tag ev mute">기대 계산 중</span>' : '';
   const clock = ms => { const d = new Date(ms); return isNaN(d) ? '' : d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }); };
   const SUIT = { s: '♠', h: '♥', d: '♦', c: '♣' };
   const cards = c => c ? c.split(' ').map(x => `<span class="${x[1] === 'h' || x[1] === 'd' ? 'r' : ''}">${esc(x[0] + (SUIT[x[1]] || x[1] || ''))}</span>`).join('') : '패 안 보임';
@@ -406,7 +408,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       const msg = live?.text || L?.why || '';
       const meS = t.live?.seats?.find(x => x.me), aiOn = !!(meS && meS.play && !meS.folded && meS.allin);
       return `<li${aiOn ? ' class="ai-on"' : ''}><div class="t"><div class="th"><b>${esc(t.short)}</b>${multi ? ` <span class="mute small">${esc(t.acct || '')}</span>` : ''}${t.headsUp ? '<span class="tag warn">1:1</span>' : ''}${state ? `<span class="tag">${state}</span>` : ''}
-          <small class="num mute">칩 ${won(t.chips)} · <span class="${tone(t.sessBb)}">${bb(t.sessBb ?? 0)}</span> ${t.sessHands ?? t.hands ?? 0}판</small></div>
+          <small class="num mute">칩 ${won(t.chips)} · <span class="${tone(t.sessBb)}">${bb(t.sessBb ?? 0)}</span> ${t.sessHands ?? t.hands ?? 0}판</small>${evTag(t.ev != null ? { ev: t.ev } : t.evPending ? { pending: true } : null)}</div>
         ${handLine(t.live)}
         ${lastLine(t, t.live)}
         ${ppl ? `<details class="ppl" data-k="${esc(k)}"${pplOpen.has(k) ? ' open' : ''}><summary>같은 방 ${P.length}명 · 나와의 손익</summary><div class="pl">${ppl}</div></details>` : ''}
@@ -516,7 +518,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     const bi = buyins(), gold = Math.max(0, ...(D.hosts || []).map(h => (h.gold || 0) + (h.chips || 0))), n = cfg.bi || 100, P = cfg.perCh || {};
     const order = c => { const i = CH.indexOf(c); return i < 0 ? 99 : i; };
     const G = (L.groups || []).filter(g => CH.includes(g.name)).sort((a, b) => order(b.name) - order(a.name));
-    $('#lob-note').textContent = `WPL 로비에서 ${L.channel || '채널'}을 보는 중 · 사람 이름은 로비에서 펼쳐 본 테이블과 내가 앉은 테이블만 보여요`;
+    $('#lob-note').textContent = `WPL 로비에서 ${L.channel || '채널'}을 보는 중 · 사람 이름은 로비에서 펼쳐 본 테이블과 내가 앉은 테이블만 보여요 · 기대 = 100판당 bb (앉지 않은 방은 가장 좋은 빈자리 기준)`;
     $('#lob-ch').innerHTML = G.map(g => { const b = bi[g.name] || g.buyin, can = b && gold >= b * n, cur = g.name === L.channel;
       return `<tr${cur ? ' class="cur"' : ''}><th scope="row">${esc(g.name)}${cur ? '<span class="tag">보는 중</span>' : ''}</th><td class="num">${short(g.bb / 2)}/${short(g.bb)}</td><td class="num rt">${g.tables}</td><td class="num rt">${g.players}명</td>
         <td>${!can ? '<span class="mute">보유 부족</span>' : P[g.name] > 0 ? `${P[g.name]}방까지` : '<span class="mute">안 감</span>'}</td></tr>`; }).join('');
@@ -531,7 +533,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     $('#lob-t').innerHTML = T.length ? T.map(t => { const full = t.players >= t.max, seenM = t.seen && t.seen !== 'now' ? Math.round((Date.now() - Date.parse(t.seen)) / 60000) : null;
       const dots = Array.from({ length: t.max }, (_, i) => `<i class="${i < t.players ? 'on' : ''}"></i>`).join('');
       return `<li class="${t.mine ? 'mine' : ''}${full ? ' full' : ''}"><div class="lh"><b>${esc(t.name)}</b><span class="dots" aria-hidden="true">${dots}</span><span class="num">${t.players}/${t.max}${t.watch ? ` · 관전 ${t.watch}` : ''}</span>
-        ${t.mine ? '<span class="tag">앉음</span>' : full ? '<span class="tag">가득</span>' : !t.players ? '<span class="tag">빈 방</span>' : ''}${verdict(t)}</div>
+        ${t.mine ? '<span class="tag">앉음</span>' : full ? '<span class="tag">가득</span>' : !t.players ? '<span class="tag">빈 방</span>' : ''}${verdict(t)}${full && !t.mine ? '' : evTag(t.ev)}</div>
         ${t.people ? `<p class="lp">${t.people.length ? t.people.map(p => `<span><b>${esc(p.name)}</b>${blTag(p.name)}${p.badge ? `<span class="tag">${esc(p.badge)}</span>` : p.hands ? '' : '<span class="mute small"> 처음 봄</span>'}${p.bb != null ? ` <span class="num mute small">${p.bb}bb</span>` : ''}</span>`).join('') : (t.mine ? '<span class="mute">나 혼자 — 상대를 기다리는 중</span>' : '<span class="mute">아무도 없음</span>')}${seenM != null ? `<span class="mute small">${seenM < 1 ? '방금' : seenM + '분 전'} 본 사람${t.last ? ' · 로비에서 펼친 테이블' : ''}</span>` : ''}</p>` : ''}</li>`; }).join('')
       : '<li class="empty">이 채널에 테이블이 없어요</li>';
   }
