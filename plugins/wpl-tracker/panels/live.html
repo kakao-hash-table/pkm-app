@@ -257,7 +257,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
         <output id="minev" class="num" aria-labelledby="l-ev" aria-live="polite">—</output>
         <button type="button" data-evd="1" aria-label="기대값 퇴장 기준 높이기">+</button>
       </div>
-      <p class="hint" id="ev-hint">앉은 테이블의 기대값(100판당 bb)이 이 값 이하가 되면 이번 판 끝나고 나가요. 계산 중일 땐 기다려요</p>
+      <p class="hint" id="ev-hint">앉은 테이블의 기대값(100판당 bb)이 이 값 이하로 10판 넘게 이어지면 나가요. 그렇게 나간 상대 조합은 6시간 동안 기억해, 다시 만나면 바로 나가고 로비 훑기에서도 빼요</p>
       <p class="st" id="st-ev" aria-live="polite"></p>
     </div>
     <div class="field">
@@ -674,7 +674,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     const multi = (D.hosts || []).length > 1, L = pilots().flatMap(({ h, p }) => (p.status?.evLeaves || []).map(x => ({ ...x, who: multi ? h.label : '' }))).sort((a, b) => b.at - a.at);
     $('#opp-note').textContent = cfg.minEv == null ? '기대값 퇴장이 꺼져 있어요 — 설정 탭에서 기준을 정하면 켜져요' : `테이블 기대값이 ${cfg.minEv}bb 이하라 나간 기록 · 그때 같이 앉아 있던 사람`;
     const day = ms => { const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()} ${clock(ms).slice(0, 5)}`; };
-    $('#opps').innerHTML = L.length ? `<ul class="cand">${L.map(x => `<li><div class="ch"><div class="n"><b>${esc(String(x.table).replace(/^AoF\s+/, ''))}</b>${x.who ? ` <span class="mute small">${esc(x.who)}</span>` : ''}<small class="num">${day(x.at)} · 기준 ${x.min}bb</small></div>
+    $('#opps').innerHTML = L.length ? `<ul class="cand">${L.map(x => `<li><div class="ch"><div class="n"><b>${esc(String(x.table).replace(/^AoF\s+/, ''))}</b>${x.who ? ` <span class="mute small">${esc(x.who)}</span>` : ''}<small class="num">${day(x.at)} · 기준 ${x.min}bb · ${x.known ? '나갔던 조합이라 바로' : x.hands != null ? `${x.hands}판 이어짐` : ''}</small></div>
         <b class="v num ${tone(x.ev)}">기대 ${bb(x.ev)}</b></div>
         ${(x.opps || []).map(n => `<div class="acts"><b>${esc(n)}</b>${blTag(n)}${blBtn(n)}</div>`).join('')}</li>`).join('')}</ul>`
       : '<p class="empty">아직 기대값으로 나간 테이블이 없어요</p>';
