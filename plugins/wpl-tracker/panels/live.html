@@ -114,7 +114,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 .rad input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}.rad label:has(input:checked){background:var(--fg);color:var(--bg)}.rad label:has(input:focus-visible){outline:3px solid var(--acc);outline-offset:2px}
 .tf .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .tf .in{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);min-width:0}
-.tf .in span.u{display:flex;align-items:center;gap:6px;color:var(--fg);white-space:nowrap}
+.tf .in span.u{display:flex;align-items:center;gap:6px;color:var(--fg);white-space:nowrap}.tf .in span.u input{flex:1}
 .tf input{font:inherit;width:100%;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);min-height:44px}
 .tf .go{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}
 .tf button.add{border:0;background:var(--acc);color:#fff;border-radius:10px;min-height:44px;padding:0 20px;font:inherit;font-weight:700;cursor:pointer}
@@ -657,9 +657,9 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const cashU = v => { const a = Math.abs(v); return a >= 10000 ? `${n2(a / 10000)}억` : `${n2(a)}만`; };
   const trMsg = (t, bad) => { const el = $('#st-tr'); el.textContent = t; el.classList.toggle('bad', !!bad); };
   async function loadTr() {
-    if (TR.list || TR.busy) return;
+    if (TR.busy) return;   // 탭을 열 때마다 새로 — 다른 기기에서 넣은 것도 보이게
     TR.busy = true; const r = await send(['trades']); TR.busy = false;
-    if (r.ok) { TR.list = r.out.trades || []; TR.ver++; TR.err = ''; } else TR.err = r.error;
+    if (r.ok) { const L = r.out.trades || []; if (JSON.stringify(L) !== JSON.stringify(TR.list)) { TR.list = L; TR.ver++; } TR.err = ''; } else if (!TR.list) TR.err = r.error;
     drawTr();
   }
   function drawTr() {
