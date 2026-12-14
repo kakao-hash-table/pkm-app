@@ -376,7 +376,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${what} ${bb(last)}"><line x1="0" x2="${w}" y1="${y(0)}" y2="${y(0)}"/><polyline points="${pts}" style="stroke:var(--${last > 0 ? 'up' : last < 0 ? 'down' : 'mute'})"/></svg>`;
   };
 
-  const lastSeen = {}, lastNew = {}, pplOpen = new Set(), aiDone = new Map();   // 방금 끝난 내 올인 승부: 키 → { 처음 본 시각, 줄 }
+  const lastSeen = {}, lastNew = {}, pplOpen = new Set(), aiDone = new Map(), aiLive = new Map();   // aiDone: 방금 끝난 내 올인 승부 · aiLive: 진행 중이던 승부 — 결과가 올 때까지 남김
   document.addEventListener('toggle', e => { const d = e.target; if (d.matches?.('details.ppl')) d.open ? pplOpen.add(d.dataset.k) : pplOpen.delete(d.dataset.k); }, true);
   function drawNow() {
     const tabs = D.tables || [], multi = new Set(tabs.map(t => t.host)).size > 1, total = (D.gold || 0) + tabs.reduce((a, t) => a + (t.chips || 0), 0);
@@ -394,7 +394,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       const vs = live.filter(x => !x.me).map(x => `<span>${esc(x.name)}${x.allin ? ' <b>올인</b>' : x.turn ? ' <span class="mute">차례</span>' : ''}${x.cards ? ' ' + cardsH(x.cards) : ''}</span>`).join('');
       return `<div class="hand" aria-label="지금 판">${L.showdown ? '<span class="tag">쇼다운</span>' : ''}<span><b>${myS}</b>${me.cards ? ' ' + cardsH(me.cards) : ''}</span>${vs ? `<span class="mute">vs</span>${vs}` : ''}</div>`; };
     // 끝난 판 결과 — 새로 끝난 판이면 잠깐 밝게
-    const lastLine = (t, Lv) => { const x = Lv?.last; if (!x) return ''; const k = `${t.host}|${t.raw}`, fresh = lastSeen[k] && lastSeen[k] !== x.at; if (lastSeen[k] !== x.at) { lastSeen[k] = x.at; if (fresh) lastNew[k] = Date.now(); }
+    const lastLine = (t, Lv) => { const x = Lv?.last, k = `${t.host}|${t.raw}`; if (!(k in lastSeen)) lastSeen[k] = x ? x.at : null; if (!x) return ''; const fresh = lastSeen[k] !== x.at; if (lastSeen[k] !== x.at) { lastSeen[k] = x.at; if (fresh) lastNew[k] = Date.now(); }
       const nw = Date.now() - (lastNew[k] || 0) < 4000;
       const vs = (/올인|콜/.test(x.act) ? x.vs || [] : []).map(o => `<span>${esc(o.name)}${o.cards ? ' ' + cardsH(o.cards) : ''}</span>`).join('');
       return `<div class="last${nw ? ' new' : ''}" aria-label="지난 판"><span>지난 판 <b class="num ${tone(x.bb)}">${bb(x.bb)}</b> ${esc(x.act)}${x.cards ? ' ' + cardsH(x.cards) : ''}</span>${vs ? `<span>vs</span>${vs}` : ''}</div>`; };
@@ -416,15 +416,28 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
             : `<button class="b" type="button" data-act="leave" data-host="${esc(t.host)}" data-t="${esc(t.b64)}" aria-label="${esc(t.short)} 이번 판 끝나고 나가기"${live?.busy ? ' disabled' : ''}>나가기</button>`}</div></li>`; }).join('');
     $('#tables-empty').hidden = !!tabs.length;
     // 내 올인 승부: 진행 중(내가 올인·콜하고 상대도 남음) + 방금 끝난 것(90초, 최대 4개)
-    const now = Date.now(), on = [];
+    const now = Date.now(), on = [], onK = new Set();
+    const aiRow = (tn, tag, me, vs, tail = '') => `<li${tag ? ' class="on"' : ''}><span class="tn">${esc(tn)}</span>${tag}<span>나 ${cardsH(me)}</span><span class="mute">vs</span>${vs.map(x => `<span>${esc(x.name)}${x.cards ? ' ' + cardsH(x.cards) : x.allin ? ' <span class="mute">올인</span>' : ''}</span>`).join('')}${tail}</li>`;
     for (const t of tabs) { const L = t.live, me = L?.seats?.find(x => x.me); if (!me || !me.play || me.folded || !me.allin) continue;
       const vs = L.seats.filter(x => !x.me && x.play && !x.folded); if (!vs.length) continue;
-      if (L.showdown && now - (lastNew[`${t.host}|${t.raw}`] || 0) < 8000) continue;   // 방금 결과가 들어온 쇼다운 = 끝난 판 → 결과 줄만
-      on.push(`<li class="on"><span class="tn">${esc(t.short)}</span>${L.showdown ? '<span class="tag">쇼다운</span>' : '<span class="mute">진행 중</span>'}<span>나 ${cardsH(me.cards)}</span><span class="mute">vs</span>${vs.map(x => `<span>${esc(x.name)}${x.cards ? ' ' + cardsH(x.cards) : x.allin ? ' <span class="mute">올인</span>' : ''}</span>`).join('')}</li>`); }
-    for (const t of tabs) { const x = t.live?.last; if (!x || !/올인|콜/.test(x.act) || !(x.vs || []).length) continue; const k = `${t.host}|${t.raw}|${x.at}`;
-      if (!aiDone.has(k) && now - (lastNew[`${t.host}|${t.raw}`] || 0) < 5000) aiDone.set(k, { at: now, html: `<li><span class="tn">${esc(t.short)}</span><span>나 ${cardsH(x.cards)}</span><span class="mute">vs</span>${x.vs.map(o => `<span>${esc(o.name)}${o.cards ? ' ' + cardsH(o.cards) : ''}</span>`).join('')}<span class="res num ${tone(x.bb)}">${bb(x.bb)}</span></li>` }); }
+      const tk = `${t.host}|${t.raw}`;
+      if (L.showdown && now - (lastNew[tk] || 0) < 8000) continue;   // 방금 결과가 들어온 쇼다운 = 끝난 판 → 결과 줄만
+      onK.add(tk); const prev = aiLive.get(tk);
+      aiLive.set(tk, { at: prev?.at || now, seen: now, tn: t.short, me: me.cards, vs: vs.map(x => ({ name: x.name, cards: x.cards || prev?.vs?.find(o => o.name === x.name)?.cards || null, allin: x.allin })), lastAt: prev ? prev.lastAt : t.live?.last?.at });
+      on.push(aiRow(t.short, L.showdown ? '<span class="tag">쇼다운</span>' : '<span class="mute">진행 중</span>', me.cards, vs)); }
+    for (const t of tabs) { const x = t.live?.last; if (!x) continue; const tk = `${t.host}|${t.raw}`, k = `${tk}|${x.at}`;
+      const wait = aiLive.get(tk), mine = wait && !onK.has(tk) && x.at !== wait.lastAt;   // 진행 중으로 보던 승부의 결과 — 판 기록의 행동 구분과 상관없이 받음
+      const vs = (x.vs || []).length ? x.vs : mine ? wait.vs : [];
+      if (!mine && (!/올인|콜/.test(x.act) || !vs.length)) continue;
+      if (!aiDone.has(k) && (mine || now - (lastNew[tk] || 0) < 5000)) { aiDone.set(k, { at: now, html: aiRow(t.short, '', x.cards || wait?.me, vs, `<span class="res num ${tone(x.bb)}">${bb(x.bb)}</span>`) }); }
+      if (mine) aiLive.delete(tk); }
+    // 진행 중이던 승부가 끝났는데 결과가 아직 없음(판 기록을 맞추는 중이거나, 져서 테이블이 먼저 닫힘) → 마지막 모습 그대로 남김
+    const pend = [];
+    for (const [tk, v] of aiLive) { if (onK.has(tk)) continue; const age = now - v.seen;
+      if (age > 90000) { aiLive.delete(tk); continue; }
+      pend.push(aiRow(v.tn, '', v.me, v.vs, `<span class="res mute">${age < 20000 ? '결과 확인 중' : '결과 못 받음'}</span>`)); }
     for (const [k, v] of aiDone) if (now - v.at > 90000) aiDone.delete(k);
-    const done = [...aiDone.values()].sort((a, b) => b.at - a.at).slice(0, 4).map(v => v.html);
+    const done = [...pend, ...[...aiDone.values()].sort((a, b) => b.at - a.at).slice(0, 4).map(v => v.html)];
     $('#ai-list').innerHTML = on.join('') + done.join('');
     $('#ai-empty').hidden = !!(on.length || done.length);
   }
