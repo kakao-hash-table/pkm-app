@@ -613,7 +613,28 @@ async function ctl() {
     return sum({ [h.host]: await one(h, [cmd, `b64:${t}`], `scripts\\table-leave.mjs ${cmd === 'cancel' ? '--cancel ' : '--now '}b64:${t}`) });
   }
   if (cmd === 'jp' || cmd === 'opphist') return { ok: true, ...await statsFor(cmd, pos.includes('force'), pos.includes('all')) };
+  if (cmd === 'trades' || cmd === 'trade-add' || cmd === 'trade-del') return trades(cmd, a1);
   return { ok: false, error: `모르는 명령이에요: ${cmd || '(없음)'}` };
+}
+/* 거래 탭 — 코인 사고판 기록(이 컴퓨터에만, 게임 컴퓨터와 상관없음). 코인은 억, 현금은 만원 단위 그대로 저장 */
+const TRADES = path.join(DATA, 'trades.json');
+function trades(cmd, arg) {
+  const list = Array.isArray(readJ(TRADES).list) ? readJ(TRADES).list : [];
+  const save = l => { fs.mkdirSync(DATA, { recursive: true }); const tmp = TRADES + '.tmp'; fs.writeFileSync(tmp, JSON.stringify({ list: l })); fs.renameSync(tmp, TRADES); };
+  const out = l => ({ ok: true, trades: l.slice().sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at) });
+  if (cmd === 'trades') return out(list);
+  if (cmd === 'trade-del') {
+    const i = list.findIndex(t => t.id === String(arg || '')); if (i < 0) return { ok: false, error: '그 거래를 찾지 못했어요' };
+    const [gone] = list.splice(i, 1); save(list); return { ...out(list), removed: gone };
+  }
+  let o; try { o = JSON.parse(String(arg || '')); } catch { return { ok: false, error: '거래 값을 읽지 못했어요' }; }
+  const side = o.side === 'sell' ? 'sell' : o.side === 'buy' ? 'buy' : null, coin = Number(o.coin), cash = Number(o.cash), date = String(o.date || '');
+  if (!side) return { ok: false, error: '구매인지 판매인지 골라 주세요' };
+  if (!(coin > 0) || coin > 1e6) return { ok: false, error: '코인 양을 억 단위 숫자로 적어 주세요' };
+  if (!(cash >= 0) || cash > 1e9) return { ok: false, error: '현금 양을 만원 단위 숫자로 적어 주세요' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date))) return { ok: false, error: '날짜를 골라 주세요' };
+  const t = { id: o.id && /^[\w-]{4,40}$/.test(o.id) ? o.id : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, side, coin: Math.round(coin * 100) / 100, cash: Math.round(cash * 100) / 100, date, at: Number(o.at) || Date.now() };
+  list.push(t); save(list); return { ...out(list), added: t };
 }
 /* 패널의 기록·상대 탭 — 수집된 핸드 기록에서 잭팟·피기 통계와 상대 누적 기록. 게임 컴퓨터에서 몇 초 걸려서 10분 동안 캐시하고,
    지금 접속한 계정(닉네임) 것만 줌. 컴퓨터가 여러 대면 붙어 있는 것 가운데 첫 계정 */

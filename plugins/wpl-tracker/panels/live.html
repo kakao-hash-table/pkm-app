@@ -24,7 +24,7 @@ h3{font-size:15px;margin:22px 0 8px;display:flex;gap:8px;align-items:baseline}
 .phase{margin:10px 0 0;font-weight:600}.phase div+div{margin-top:2px}
 .why{margin:2px 0 0;font-size:13px;color:var(--mute);font-weight:400}
 .conn{margin:8px 0 0;font-size:13px;color:var(--mute)}.conn.bad{color:var(--warn)}
-.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;margin:14px 0 4px;background:var(--card);border-radius:12px;padding:4px;position:sticky;top:0;z-index:2}
+.tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;margin:14px 0 4px;background:var(--card);border-radius:12px;padding:4px;position:sticky;top:0;z-index:2}
 .tabs button{border:0;background:none;color:var(--mute);font:inherit;font-weight:600;min-height:40px;border-radius:9px;cursor:pointer}
 .tabs button[aria-selected=true]{background:var(--bg);color:var(--fg);box-shadow:0 1px 2px #0002}
 .sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
@@ -107,6 +107,23 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 .sort[hidden]{display:none}.sort{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--mute)}.sort select{font:inherit;color:var(--fg);background:var(--card);border:0;border-radius:8px;min-height:36px;padding:0 8px}
 .opp .acts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:6px}
 .opp .spark{width:100%;height:48px;margin:6px 0}
+.tf{background:var(--card);border-radius:12px;padding:12px;margin-top:12px;display:grid;gap:10px}
+.tf fieldset{border:0;margin:0;padding:0}.tf legend{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.rad{display:grid;grid-template-columns:1fr 1fr;background:var(--bg);border-radius:10px;padding:3px;gap:3px}
+.rad label{position:relative;display:flex;align-items:center;justify-content:center;min-height:40px;border-radius:8px;font-weight:600;color:var(--mute);cursor:pointer}
+.rad input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}.rad label:has(input:checked){background:var(--fg);color:var(--bg)}.rad label:has(input:focus-visible){outline:3px solid var(--acc);outline-offset:2px}
+.tf .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tf .in{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);min-width:0}
+.tf .in span.u{display:flex;align-items:center;gap:6px;color:var(--fg)}
+.tf input{font:inherit;width:100%;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);min-height:44px}
+.tf .go{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}
+.tf button.add{border:0;background:var(--acc);color:#fff;border-radius:10px;min-height:44px;padding:0 20px;font:inherit;font-weight:700;cursor:pointer}
+.tf button.add:disabled{opacity:.5;cursor:default}
+.tl li{display:flex;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px solid var(--line);font-size:14px}
+.tl .d{color:var(--mute);width:44px;flex:none}.tl .s{font-weight:700;width:34px;flex:none}.tl .s.buy{color:var(--up)}.tl .s.sell{color:var(--down)}
+.tl .v{flex:1;min-width:0}.tl .v small{color:var(--mute);font-size:12px;margin-left:4px}
+.tl button{border:0;background:none;color:var(--mute);font:inherit;font-size:13px;min-height:40px;min-width:44px;cursor:pointer}
+.tchart svg circle{fill:var(--acc)}
 @media (prefers-reduced-motion:reduce){.sw span{transition:none}}
 </style>
 </head>
@@ -127,6 +144,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     <button role="tab" id="tab-lob" aria-controls="p-lob" aria-selected="false" tabindex="-1">로비</button>
     <button role="tab" id="tab-rec" aria-controls="p-rec" aria-selected="false" tabindex="-1">기록</button>
     <button role="tab" id="tab-opp" aria-controls="p-opp" aria-selected="false" tabindex="-1">상대</button>
+    <button role="tab" id="tab-tr" aria-controls="p-tr" aria-selected="false" tabindex="-1">거래</button>
     <button role="tab" id="tab-set" aria-controls="p-set" aria-selected="false" tabindex="-1">설정</button>
   </div>
 
@@ -169,6 +187,34 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <label class="sort" id="sort-wrap" hidden>정렬 <select id="opp-sort"><option value="big">크게 오간 순</option><option value="win">내가 딴 순</option><option value="lose">내가 잃은 순</option><option value="hands">같이 친 판 많은 순</option></select></label><div id="scope-opp"></div></div>
     <p id="opp-note" class="hint"></p><p id="opp-msg" class="hint" role="status"></p>
     <div id="opps"></div>
+  </section>
+
+  <section id="p-tr" role="tabpanel" aria-labelledby="tab-tr" hidden>
+    <div class="sum">
+      <div><span class="mute">코인 합계</span><b id="tr-coin" class="num">—</b></div>
+      <div><span class="mute">현금 합계</span><b id="tr-cash" class="num">—</b></div>
+      <div><span class="mute">거래</span><b id="tr-n" class="num">—</b></div>
+    </div>
+    <p class="hint">구매는 코인 +·현금 −, 판매는 코인 −·현금 +로 더해요</p>
+    <form class="tf" id="tr-form" novalidate>
+      <fieldset><legend>구매 또는 판매</legend><div class="rad">
+        <label><input type="radio" name="side" value="buy" checked>구매</label>
+        <label><input type="radio" name="side" value="sell">판매</label>
+      </div></fieldset>
+      <div class="two">
+        <label class="in">코인<span class="u"><input id="tr-c" type="number" inputmode="decimal" step="any" min="0" placeholder="0" autocomplete="off">억</span></label>
+        <label class="in">현금<span class="u"><input id="tr-m" type="number" inputmode="decimal" step="any" min="0" placeholder="0" autocomplete="off">만원</span></label>
+      </div>
+      <div class="go">
+        <label class="in">날짜<input id="tr-d" type="date"></label>
+        <button type="submit" class="add" id="tr-add">추가</button>
+      </div>
+      <p class="st" id="st-tr" role="status"></p>
+    </form>
+    <h3>현금 합계 <span class="mute small">날짜별 누적 · 만원</span></h3>
+    <div class="chart tchart"><div id="tr-chart"></div></div>
+    <h3>거래 내역</h3>
+    <ul id="tr-list" class="tl"></ul>
   </section>
 
   <section id="p-set" role="tabpanel" aria-labelledby="tab-set" hidden>
@@ -249,12 +295,13 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const pend = {}, busyT = {}, acting = {}, openOpp = new Set();
 
   /* 탭 — 화살표로도 옮김 */
-  const TABS = ['now', 'lob', 'rec', 'opp', 'set'];
+  const TABS = ['now', 'lob', 'rec', 'opp', 'tr', 'set'];
   function show(k, focus) {
     tab = k;
     for (const x of TABS) { const b = $(`#tab-${x}`), on = x === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $(`#p-${x}`).hidden = !on; }
     if (focus) $(`#tab-${k}`).focus();
-    draw();
+    if (k === 'tr') loadTr();
+    draw(); if (k === 'tr') drawTr();
   }
   for (const x of TABS) $(`#tab-${x}`).addEventListener('click', () => show(x));
   $('.tabs').addEventListener('keydown', e => {
@@ -602,6 +649,75 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       : go.map((c, i) => i ? `자리 없으면 ${c}로 채워 합계 ${P[c]}방까지` : `${c} ${P[c]}방까지`).join(' → ');
   }
 
+  /* 거래 — 코인(억)·현금(만원) 사고판 기록. 이 컴퓨터(pkm)에만 저장 */
+  const TR = { list: null, ver: 0, drawn: -1, busy: false, undo: null, err: '' };
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const n2 = v => (+v.toFixed(2)).toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+  const sgn = (v, u) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${n2(Math.abs(v))}${u}`;
+  const cashU = v => { const a = Math.abs(v); return a >= 10000 ? `${n2(a / 10000)}억` : `${n2(a)}만`; };
+  const trMsg = (t, bad) => { const el = $('#st-tr'); el.textContent = t; el.classList.toggle('bad', !!bad); };
+  async function loadTr() {
+    if (TR.list || TR.busy) return;
+    TR.busy = true; const r = await send(['trades']); TR.busy = false;
+    if (r.ok) { TR.list = r.out.trades || []; TR.ver++; TR.err = ''; } else TR.err = r.error;
+    drawTr();
+  }
+  function drawTr() {
+    if (tab !== 'tr' || TR.drawn === TR.ver && !TR.err) return;
+    TR.drawn = TR.ver;
+    if (!TR.list) { $('#tr-list').innerHTML = `<li class="empty">${TR.err ? `거래 내역을 못 불러왔어요 — ${esc(TR.err)}` : '불러오는 중…'}</li>`; return; }
+    const L = TR.list, coin = L.reduce((a, t) => a + (t.side === 'buy' ? t.coin : -t.coin), 0), cash = L.reduce((a, t) => a + (t.side === 'sell' ? t.cash : -t.cash), 0);
+    $('#tr-coin').textContent = L.length ? sgn(coin, '억') : '—'; $('#tr-coin').className = `num ${tone(coin)}`;
+    $('#tr-cash').textContent = L.length ? `${cash > 0 ? '+' : cash < 0 ? '−' : ''}${cashU(cash)}` : '—'; $('#tr-cash').className = `num ${tone(cash)}`;
+    $('#tr-n').textContent = `${L.length}건`;
+    // 날짜별 누적 현금
+    const by = new Map(); for (const t of L.slice().sort((a, b) => a.date.localeCompare(b.date))) by.set(t.date, (by.get(t.date) || 0) + (t.side === 'sell' ? t.cash : -t.cash));
+    const pts = []; let acc = 0; for (const [d, v] of by) { acc += v; pts.push([d, acc]); }
+    if (pts.length < 2) $('#tr-chart').innerHTML = `<p class="empty">${pts.length ? '날짜가 이틀 이상 쌓이면 그래프가 보여요' : '거래를 추가하면 날짜별 현금 합계가 그려져요'}</p>`;
+    else {
+      const W = 320, H = 120, vs = pts.map(p => p[1]), lo = Math.min(0, ...vs), hi = Math.max(0, ...vs), sp = hi - lo || 1;
+      const day = d => Date.parse(d), t0 = day(pts[0][0]), t1 = day(pts[pts.length - 1][0]);
+      const x = d => ((day(d) - t0) / ((t1 - t0) || 1) * (W - 8) + 4).toFixed(1), y = v => (H - 6 - (v - lo) / sp * (H - 12)).toFixed(1), md = d => d.slice(5).replace('-', '/');
+      $('#tr-chart').innerHTML = `<div class="row"><b class="num ${tone(acc)}">${acc > 0 ? '+' : acc < 0 ? '−' : ''}${cashU(acc)}</b><span class="mute small num">최저 ${lo < 0 ? '−' : ''}${cashU(Math.min(...vs))} · 최고 ${cashU(Math.max(...vs))}</span></div>
+        <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="날짜별 현금 합계. ${pts.map(p => `${md(p[0])} ${p[1] < 0 ? '마이너스 ' : ''}${cashU(p[1])}`).join(', ')}">
+        <line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}"/><polyline points="${pts.map(p => `${x(p[0])},${y(p[1])}`).join(' ')}"/></svg>
+        <div class="axis num"><span>${md(pts[0][0])}</span><span>${md(pts[pts.length - 1][0])}</span></div>`;
+    }
+    $('#tr-list').innerHTML = L.length ? L.map(t => `<li><span class="d num">${esc(t.date.slice(5).replace('-', '/'))}</span><span class="s ${t.side}">${t.side === 'buy' ? '구매' : '판매'}</span>
+      <span class="v num">코인 ${n2(t.coin)}억 · 현금 ${cashU(t.cash)}<small>${t.coin ? `1억당 ${n2(t.cash / t.coin)}만` : ''}</small></span>
+      <button type="button" data-trdel="${esc(t.id)}" aria-label="${esc(t.date)} ${t.side === 'buy' ? '구매' : '판매'} 코인 ${n2(t.coin)}억 지우기">지우기</button></li>`).join('')
+      : '<li class="empty">아직 거래가 없어요 — 위에서 바로 추가해요</li>';
+  }
+  $('#tr-d').value = today();
+  $('#tr-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const side = document.querySelector('#tr-form input[name=side]:checked').value, c = $('#tr-c').value.trim(), m = $('#tr-m').value.trim(), date = $('#tr-d').value;
+    if (!(+c > 0)) { trMsg('코인 양을 억 단위로 적어 주세요', true); $('#tr-c').focus(); return; }
+    if (m === '' || !(+m >= 0)) { trMsg('현금 양을 만원 단위로 적어 주세요', true); $('#tr-m').focus(); return; }
+    if (!date) { trMsg('날짜를 골라 주세요', true); $('#tr-d').focus(); return; }
+    $('#tr-add').disabled = true; trMsg('추가하는 중…');
+    const r = await send(['trade-add', JSON.stringify({ side, coin: +c, cash: +m, date })]);
+    $('#tr-add').disabled = false;
+    if (!r.ok) { trMsg(`추가하지 못했어요 — ${r.error}`, true); return; }
+    TR.list = r.out.trades; TR.ver++; TR.undo = null;
+    $('#tr-c').value = ''; $('#tr-m').value = '';
+    trMsg(`${side === 'buy' ? '구매' : '판매'} ${n2(+c)}억 · ${cashU(+m)} 추가했어요`); drawTr(); $('#tr-c').focus();
+  });
+  document.addEventListener('click', async e => {
+    const del = e.target.closest('[data-trdel]'), un = e.target.closest('[data-trundo]');
+    if (del) {
+      del.disabled = true;
+      const r = await send(['trade-del', del.dataset.trdel]);
+      if (!r.ok) { del.disabled = false; trMsg(`지우지 못했어요 — ${r.error}`, true); return; }
+      TR.list = r.out.trades; TR.ver++; TR.undo = r.out.removed; drawTr();
+      const el = $('#st-tr'); el.classList.remove('bad'); el.innerHTML = `${esc(TR.undo.date.slice(5).replace('-', '/'))} ${TR.undo.side === 'buy' ? '구매' : '판매'} ${n2(TR.undo.coin)}억을 지웠어요 <button type="button" class="lnk" data-trundo>되돌리기</button>`;
+    } else if (un && TR.undo) {
+      un.disabled = true;
+      const r = await send(['trade-add', JSON.stringify(TR.undo)]);
+      if (!r.ok) { un.disabled = false; trMsg(`되돌리지 못했어요 — ${r.error}`, true); return; }
+      TR.list = r.out.trades; TR.ver++; TR.undo = null; trMsg('되돌렸어요'); drawTr();
+    }
+  });
   function draw() {
     if (!D) return;
     const ps = pilots(), first = ps[0]?.p?.cfg;
@@ -613,7 +729,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       : ps.length ? ps.map(({ h, p }) => `<div>${multi ? esc(h.label) + ' · ' : ''}${esc(PHASE(p, p.cfg || {}))}</div>${p.status?.plan?.length ? `<p class="why num">${p.status.plan.map(x => `${esc(x.ch)} ${x.n}/${x.max}${!x.ok ? ' 보유 부족' : x.skip ? ` 자리 없어 ${Math.ceil(x.skip / 60)}분 건너뜀` : ''}`).join(' · ')}</p>` : ''}${p.status?.reason ? `<p class="why">${esc(p.status.reason)}</p>` : ''}`).join('')
       : '<div>게임 컴퓨터에 자동 운영이 아직 없어요</div><p class="why">게임 컴퓨터의 aof 스크립트를 업데이트하면 켤 수 있어요</p>';
     if (D.error) return;
-    ({ now: drawNow, lob: drawLob, rec: drawRec, opp: drawOpp, set: drawSet })[tab]();
+    ({ now: drawNow, lob: drawLob, rec: drawRec, opp: drawOpp, tr: drawTr, set: drawSet })[tab]();
   }
   function conn() {
     const el = $('#conn'), age = lastAt ? (Date.now() - lastAt) / 1000 : 0;
