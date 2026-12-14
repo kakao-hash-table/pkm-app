@@ -77,6 +77,13 @@ table.g tr.pick td{font-weight:700}table.g tr.no td{color:var(--mute)}
 .time{display:flex;align-items:center;gap:8px}
 input[type=time]{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);min-height:44px}
 .step{display:flex;align-items:center;gap:6px}
+.per{list-style:none;margin:0;padding:0}.per li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}.per li:last-child{border-bottom:0}
+.per .n{flex:1;min-width:0}.per .n b{display:block}.per .n small{display:block;color:var(--mute);font-size:13px}
+.per li.no .n{opacity:.6}.per .step button{width:44px;height:44px;font-size:20px}.per .step output{min-width:48px;font-size:17px}
+.per li.zero .step output{color:var(--mute);font-weight:600;font-size:15px}
+.persum{margin:8px 0 0;font-size:14px;font-weight:600;max-width:none}
+.blb{display:flex;flex-wrap:wrap;gap:6px}.blb button{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:8px;min-height:44px;padding:0 12px;font:inherit;font-size:13px;cursor:pointer}
+.blb button[aria-pressed=true]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 .step button{width:48px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);font-size:22px;cursor:pointer}
 .step button:disabled{opacity:.4;cursor:default}
 .step output{min-width:64px;text-align:center;font-size:20px;font-weight:700}
@@ -160,23 +167,13 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <p class="st" id="st-time" aria-live="polite"></p>
     </div>
     <div class="field">
-      <span class="lab" id="l-max">최대 방</span>
-      <div class="step">
-        <button type="button" data-step="max" data-d="-1" aria-label="최대 방 하나 줄이기">−</button>
-        <output id="max" class="num" aria-labelledby="l-max" aria-live="polite">—</output>
-        <button type="button" data-step="max" data-d="1" aria-label="최대 방 하나 늘리기">+</button>
-      </div>
-      <p class="hint">1~12개. 줄이면 더 들어가지 않고, 넘친 방은 그대로 둬요</p>
-      <p class="st" id="st-max" aria-live="polite"></p>
-    </div>
-    <div class="field">
       <span class="lab" id="l-bi">입장 BI</span>
       <div class="step">
         <button type="button" data-step="bi" data-d="-1" aria-label="입장 BI 낮추기">−</button>
         <output id="bi" class="num" aria-labelledby="l-bi" aria-live="polite">—</output>
         <button type="button" data-step="bi" data-d="1" aria-label="입장 BI 높이기">+</button>
       </div>
-      <p class="hint">보유가 바이인 × 입장 BI 이상인 채널 중 가장 높은 곳으로 들어가요</p>
+      <p class="hint">보유가 바이인 × 입장 BI 이상인 채널만 들어가요</p>
       <p class="st" id="st-bi" aria-live="polite"></p>
     </div>
     <div class="field">
@@ -189,13 +186,24 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <p class="hint">보유가 바이인 × 퇴장 BI 아래로 내려가야 그 채널에서 나와 아래 채널로 옮겨요. 입장 BI보다 클 수 없어요</p>
       <p class="st" id="st-exit" aria-live="polite"></p>
     </div>
-    <p class="hint" id="bi-pick"></p>
-    <table class="g" id="chans"><caption class="mute small" style="text-align:left">채널별 기준 보유</caption><thead><tr><th scope="col">채널</th><th scope="col">바이인</th><th scope="col">입장</th><th scope="col">퇴장</th></tr></thead><tbody></tbody></table>
     <div class="field">
-      <label for="bl">블랙리스트</label>
+      <span class="lab" id="l-per">채널별 최대 방</span>
+      <p class="hint" style="margin:0 0 4px">위 채널부터 채우고, 자리가 없으면 아래 채널로 모자란 만큼 채워요. 0이면 안 가요</p>
+      <ul class="per" id="per" aria-labelledby="l-per"></ul>
+      <p class="persum" id="per-sum" aria-live="polite"></p>
+      <p class="st" id="st-per" aria-live="polite"></p>
+    </div>
+    <div class="field">
+      <label for="bl">블랙리스트 · 무조건 피하기</label>
       <textarea id="bl" rows="3" placeholder="닉네임을 한 줄에 하나씩" autocomplete="off" spellcheck="false"></textarea>
-      <p class="hint">이 닉네임이 앉은 테이블은 이번 판 끝나고 나가요</p>
+      <p class="hint">이 사람이 있는 방은 앉지 않고, 앉은 방에 들어오면 이번 판 끝나고 나가요</p>
       <p class="st" id="st-bl" aria-live="polite"></p>
+    </div>
+    <div class="field">
+      <label for="bl1">블랙리스트 · 1:1일 때만 피하기</label>
+      <textarea id="bl1" rows="3" placeholder="닉네임을 한 줄에 하나씩" autocomplete="off" spellcheck="false"></textarea>
+      <p class="hint">나와 이 사람 단둘이 될 때만 피해요. 다른 사람이 같이 있는 방은 그대로 쳐요</p>
+      <p class="st" id="st-bl1" aria-live="polite"></p>
     </div>
   </section>
 </main>
@@ -219,7 +227,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   let D = null, lastAt = 0, connErr = '', tab = 'now', oppView = 'now', scope = 'me';
   const ST = { jp: {}, opphist: {} };   // 수집 기록 통계 — 탭을 열 때 한 번 가져옴(게임 컴퓨터가 10분 캐시)
-  const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, exitBi: 50, blacklist: [] };
+  const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, exitBi: 50, blacklist: [], blacklist1v1: [], perCh: {} };
   const hm = t => t === '24:00' ? '00:00' : t || '';
   const pend = {}, busyT = {}, acting = {}, openOpp = new Set();
 
@@ -270,16 +278,24 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const stepBI = (cur, d, max) => { const j = d > 0 ? BI.findIndex(x => x > cur) : BI.map(x => x < cur).lastIndexOf(true); const v = j < 0 ? null : BI[j]; return v != null && (max == null || v <= max) ? v : null; };
   document.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => {
     const k = b.dataset.step, d = +b.dataset.d;
-    if (k === 'max') { cfg.maxTables = Math.min(12, Math.max(1, (cfg.maxTables || 1) + d)); pend.max = Date.now(); stat('max', ''); later('max', () => save('max', { maxTables: cfg.maxTables }), 450); }
-    else if (k === 'bi') { const v = stepBI(cfg.bi || 100, d); if (v == null) return; cfg.bi = v; const patch = { bi: v };
+    if (k === 'bi') { const v = stepBI(cfg.bi || 100, d); if (v == null) return; cfg.bi = v; const patch = { bi: v };
       if ((cfg.exitBi || 0) > v) { cfg.exitBi = v; patch.exitBi = v; pend.exit = Date.now(); }   // 퇴장은 입장보다 클 수 없음 — 함께 내림
       pend.bi = Date.now(); stat('bi', ''); later('bi', () => save('bi', patch), 450); }
     else { const v = stepBI(cfg.exitBi || 50, d, cfg.bi); if (v == null) return; cfg.exitBi = v; pend.exit = Date.now(); stat('exit', ''); later('exit', () => save('exit', { exitBi: v }), 450); }
     draw();
   }));
-  const blOf = () => [...new Set($('#bl').value.split(/\n|,/).map(x => x.trim()).filter(Boolean))].slice(0, 50);
-  $('#bl').addEventListener('input', () => { pend.bl = Date.now(); later('bl', () => save('bl', { blacklist: blOf() }), 1200); });
-  $('#bl').addEventListener('change', () => { clearTimeout(busyT.bl); save('bl', { blacklist: blOf() }); });
+  // 채널별 최대 방 — 버튼은 그려질 때마다 새로 생겨서 위임으로 받음
+  $('#per').addEventListener('click', e => {
+    const b = e.target.closest('button[data-ch]'); if (!b) return;
+    const c = b.dataset.ch, v = Math.min(12, Math.max(0, (cfg.perCh[c] || 0) + +b.dataset.d));
+    cfg.perCh = { ...cfg.perCh, [c]: v }; if (!v) delete cfg.perCh[c];
+    pend.per = Date.now(); stat('per', ''); later('per', () => save('per', { perCh: cfg.perCh }), 450); draw();
+  });
+  const listOf = el => [...new Set(el.value.split(/\n|,/).map(x => x.trim()).filter(Boolean))].slice(0, 50);
+  for (const [k, key] of [['bl', 'blacklist'], ['bl1', 'blacklist1v1']]) {
+    $(`#${k}`).addEventListener('input', () => { pend[k] = Date.now(); later(k, () => save(k, { [key]: listOf($(`#${k}`)) }), 1200); });
+    $(`#${k}`).addEventListener('change', () => { clearTimeout(busyT[k]); save(k, { [key]: listOf($(`#${k}`)) }); });
+  }
 
   /* 테이블마다 나가기 예약·취소 */
   $('#tables').addEventListener('click', async e => {
@@ -315,9 +331,12 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   // 블랙리스트 넣기·빼기 — 되돌릴 수 있어 묻지 않고, 같은 버튼으로 되돌림
   $('#opps').addEventListener('click', e => {
     const b = e.target.closest('button[data-bl]'); if (!b) return;
-    const n = b.dataset.bl, L = cfg.blacklist || [], on = L.includes(n);
-    save('bl', { blacklist: on ? L.filter(x => x !== n) : [...L, n].slice(0, 50) });
-    $('#opp-msg').textContent = on ? `${n} — 블랙리스트에서 뺐어요` : `${n} — 블랙리스트에 넣었어요. 이 사람이 있는 방은 나가기 예약돼요`;
+    const n = b.dataset.bl, one = b.dataset.kind === '1', A = cfg.blacklist || [], B = cfg.blacklist1v1 || [], on = (one ? B : A).includes(n);
+    // 한 사람은 한 종류에만 — 고른 쪽에 넣으면 다른 쪽에서 빠짐, 이미 들어 있는 쪽을 다시 누르면 뺌
+    const patch = { blacklist: A.filter(x => x !== n), blacklist1v1: B.filter(x => x !== n) };
+    if (!on) (one ? patch.blacklist1v1 : patch.blacklist).push(n);
+    save('bl', patch);
+    $('#opp-msg').textContent = on ? `${n} — 블랙리스트에서 뺐어요` : one ? `${n} — 1:1일 때만 피해요. 다른 사람이 있으면 그대로 쳐요` : `${n} — 무조건 피해요. 이 사람이 있는 방은 이번 판 끝나고 나가요`;
     draw();
   });
   $('#opps').addEventListener('toggle', e => { const n = e.target.dataset?.name; if (n == null) return; e.target.open ? openOpp.add(n) : openOpp.delete(n); }, true);
@@ -325,12 +344,12 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const pilots = () => (D?.hosts || []).map(h => ({ h, p: h.pilot })).filter(x => x.p);
   function buyins() { const o = { ...BUYIN0 }; for (const { p } of pilots()) Object.assign(o, p.status?.buyins || {}, p.cfg?.buyins || {}); return o; }
   const PHASE = (p, c) => {
-    const st = p.status || {}, seated = st.seated ?? 0, max = c.maxTables ?? cfg.maxTables;
+    const st = p.status || {}, seated = st.seated ?? 0, max = st.maxTables ?? c.maxTables ?? cfg.maxTables;
     switch (st.phase) {
       case 'off': return seated ? `꺼짐 · 이번 판 끝나고 ${seated}개 방에서 나가는 중` : '꺼짐';
       case 'outside': return seated ? '시간대 밖 · 이번 판 끝나고 나가는 중' : `시간대 밖 · ${c.from || cfg.from}에 다시 시작해요`;
-      case 'joining': return `${st.channel || ''} 입장 중 · ${seated}/${max}방`;
-      case 'full': return `${st.channel ? st.channel + ' · ' : ''}${seated}/${max}방에서 치는 중`;
+      case 'joining': return `${st.channel || ''} 입장 중 · ${st.plan?.length || seated > max ? `${seated}방` : `${seated}/${max}방`}`;
+      case 'full': return `${st.channel ? st.channel + ' · ' : ''}${st.plan?.length || seated > max ? `${seated}방` : `${seated}/${max}방`}에서 치는 중`;
       case 'leaving': return `나가는 중 · ${seated}방 남음`;
       case 'nochannel': return '들어갈 채널이 없어요';
       default: return st.phase ? `${st.phase} · ${seated}/${max}방` : '대기 중';
@@ -350,7 +369,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     $('#gold').textContent = won(total);
     const st = D.today?.start, delta = st != null && D.gold != null ? total - st : null;
     $('#today').textContent = delta == null ? '—' : signed(delta); $('#today').className = `num ${tone(delta)}`;
-    $('#seated').textContent = `${tabs.length}${cfg.maxTables ? ` / ${cfg.maxTables}` : ''}`;
+    { const m = pilots().map(({ p }) => p.status?.maxTables).find(x => x != null) ?? cfg.maxTables; $('#seated').textContent = `${tabs.length}${m && tabs.length <= m ? ` / ${m}` : ''}`; }
     // 지금 판 진행: 내 상태·핸드 + 아직 판에 남은 상대(올인·차례·공개된 핸드)
     const cardsH = cs => cs ? `<span class="cd">${cs.map(c => { const r = c[0] === 'T' ? '10' : c[0], su = { s: '♠', h: '♥', d: '♦', c: '♣' }[c[1]] || ''; return /[hd]/.test(c[1]) ? `<span class="r">${r}${su}</span>` : `${r}${su}`; }).join('')}</span>` : '';
     const handLine = L => { if (!L?.seats?.length) return ''; const me = L.seats.find(x => x.me); if (!me) return '';
@@ -458,17 +477,19 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   const SORTS = { big: (a, b) => Math.abs(b.v) - Math.abs(a.v), win: (a, b) => b.v - a.v, lose: (a, b) => a.v - b.v, hands: (a, b) => b.h - a.h };
   const sorted = (list, v, h) => list.map(o => ({ o, v: v(o) || 0, h: h(o) || 0 })).sort((a, b) => SORTS[oppSort](a, b) || b.h - a.h).map(x => x.o);
-  const blBtn = n => { const on = (cfg.blacklist || []).includes(n); return `<button type="button" class="lnk" data-bl="${esc(n)}">${on ? '블랙리스트에서 빼기' : '블랙리스트에 넣기 — 이 방 나가기 예약'}</button>`; };
+  const blBtn = n => { const a = (cfg.blacklist || []).includes(n), o = (cfg.blacklist1v1 || []).includes(n);
+    return `<span class="mute small">블랙리스트</span><span class="blb" role="group" aria-label="${esc(n)} 블랙리스트"><button type="button" data-bl="${esc(n)}" data-kind="all" aria-pressed="${a}">무조건 피하기</button><button type="button" data-bl="${esc(n)}" data-kind="1" aria-pressed="${o}">1:1만 피하기</button></span>`; };
+  const blTag = n => (cfg.blacklist || []).includes(n) ? '<span class="tag down">블랙리스트</span>' : (cfg.blacklist1v1 || []).includes(n) ? '<span class="tag">1:1 피함</span>' : '';
 
   function drawOppNow() {
     $('#scope-opp').innerHTML = '';
-    const T = D.tables || [], net = Object.fromEntries((D.opps || []).map(o => [o.name, o.net])), bl = new Set(cfg.blacklist || []);
+    const T = D.tables || [], net = Object.fromEntries((D.opps || []).map(o => [o.name, o.net]));
     if (!T.length) { $('#opp-note').textContent = ''; $('#opps').innerHTML = '<p class="empty">앉은 테이블이 없어요 — 자동 운영이 방에 앉으면 같은 테이블 상대가 여기 모여요</p>'; return; }
     $('#opp-note').textContent = '같은 테이블 상대와 판단 서버가 맞추는 방향 · 금액은 오늘 그 사람과의 내 손익';
     $('#opps').innerHTML = T.map(t => { const V = t.vs || [];
       return `<section class="grp"><h3>${esc(t.short)} <span class="mute small">${V.length ? `상대 ${V.length}명` : ''}</span></h3>${V.length ? V.map(o => { const k = `now:${t.short}:${o.name}`, m = o.moves || [];
         return `<details class="opp" data-name="${esc(k)}"${openOpp.has(k) ? ' open' : ''}><summary>
-        <div class="n"><b>${esc(o.name)}</b>${bl.has(o.name) ? '<span class="tag down">블랙리스트</span>' : ''}${o.badge ? `<span class="tag">${esc(o.badge)}</span>` : ''}<small>${esc(o.base || '')}</small>${m.map(x => `<span class="how">${esc(x.act)} <i>· ${esc(x.why)}</i></span>`).join('')}</div>
+        <div class="n"><b>${esc(o.name)}</b>${blTag(o.name)}${o.badge ? `<span class="tag">${esc(o.badge)}</span>` : ''}<small>${esc(o.base || '')}</small>${m.map(x => `<span class="how">${esc(x.act)} <i>· ${esc(x.why)}</i></span>`).join('')}</div>
         <b class="v num ${tone(net[o.name] || 0)}">${net[o.name] ? signed(net[o.name]) : '0'}</b></summary>
         <div class="body">${(o.lines || []).map(l => `<p class="mute">${esc(l)}</p>`).join('')}<div class="acts">${blBtn(o.name)}</div></div></details>`; }).join('')
         : '<p class="solo">같이 앉은 상대가 없어요 — 사람이 오길 기다리는 중</p>'}</section>`; }).join('');
@@ -507,25 +528,31 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   function drawSet() {
     if (document.activeElement !== $('#from') && !pend.time) $('#from').value = hm(cfg.from);
     if (document.activeElement !== $('#to') && !pend.time) $('#to').value = hm(cfg.to);
-    $('#max').textContent = cfg.maxTables ?? '—'; $('#bi').textContent = cfg.bi ?? '—'; $('#exit').textContent = cfg.exitBi ?? '—';
+    $('#bi').textContent = cfg.bi ?? '—'; $('#exit').textContent = cfg.exitBi ?? '—';
     if (document.activeElement !== $('#bl') && !pend.bl) $('#bl').value = (cfg.blacklist || []).join('\n');
+    if (document.activeElement !== $('#bl1') && !pend.bl1 && !pend.bl) $('#bl1').value = (cfg.blacklist1v1 || []).join('\n');
     const bi = buyins(), gold = Math.max(0, ...(D?.hosts || []).map(h => (h.gold || 0) + (h.chips || 0))), n = cfg.bi || 100, x = cfg.exitBi || 50;
-    const pick = [...CH].reverse().find(c => bi[c] && gold >= bi[c] * n);
-    $('#chans tbody').innerHTML = CH.map(c => { const b = bi[c];
-      return `<tr class="${c === pick ? 'pick' : b && gold < b * n ? 'no' : ''}"><td>${esc(c)}${c === pick ? ' <span class="tag">들어갈 곳</span>' : ''}</td><td class="num">${b ? won(b) : '모름'}</td><td class="num">${b ? won(b * n) : '—'}</td><td class="num">${b ? won(b * x) : '—'}</td></tr>`; }).join('');
-    const ch = pilots().map(({ p }) => p.cfg?.channel).find(Boolean);
-    $('#bi-pick').textContent = ch ? `지금은 ${ch} 채널로 고정돼 있어 BI 기준을 쓰지 않아요` : pick ? `보유 ${won(gold)} — ${pick}에 들어가요` : '보유로 들어갈 수 있는 채널이 없어요 — 입장 BI를 낮춰 보세요';
+    const fixed = pilots().map(({ p }) => p.cfg?.channel).find(Boolean), P = cfg.perCh || {}, plan = pilots().map(({ p }) => p.status?.plan).find(Boolean) || [];
+    const sat = c => (D?.tables || []).filter(t => String(t.short || '').split(' ')[0] === c).length;
+    $('#per').innerHTML = [...CH].reverse().map(c => { const b = bi[c], v = P[c] || 0, can = b && gold >= b * n, k = sat(c);
+      return `<li class="${can ? '' : 'no'}${v ? '' : ' zero'}"><div class="n"><b>${esc(c)}</b><small class="num">${b ? `입장 ${won(b * n)} · 퇴장 ${won(b * x)}` : '바이인 모름'}${can ? '' : ' · 보유 부족'}${k ? ` · 지금 ${k}방` : ''}</small></div>
+        <div class="step"><button type="button" data-ch="${esc(c)}" data-d="-1" aria-label="${esc(c)} 최대 방 줄이기"${v ? '' : ' disabled'}>−</button><output class="num" aria-label="${esc(c)} 최대 방">${v ? `${v}방` : '안 감'}</output><button type="button" data-ch="${esc(c)}" data-d="1" aria-label="${esc(c)} 최대 방 늘리기"${v >= 12 ? ' disabled' : ''}>+</button></div></li>`; }).join('');
+    const on = [...CH].reverse().filter(c => P[c] > 0), go = on.filter(c => bi[c] && gold >= bi[c] * n);
+    $('#per-sum').textContent = fixed ? `지금은 ${fixed} 채널로 고정돼 있어 이 목록을 쓰지 않아요`
+      : !on.length ? `채널을 하나도 고르지 않아 예전 방식(최대 ${cfg.maxTables}방, 보유로 고른 채널)으로 돌아요`
+      : !go.length ? `보유 ${won(gold)} — 고른 채널 중 들어갈 수 있는 곳이 없어요. 입장 BI를 낮춰 보세요`
+      : go.map((c, i) => i ? `자리 없으면 ${c}로 채워 합계 ${P[c]}방까지` : `${c} ${P[c]}방까지`).join(' → ');
   }
 
   function draw() {
     if (!D) return;
     const ps = pilots(), first = ps[0]?.p?.cfg;
-    if (first) for (const [k, keys] of [['on', ['on']], ['time', ['from', 'to']], ['max', ['maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['bl', ['blacklist']]])
+    if (first) for (const [k, keys] of [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']]])
       if (!pend[k]) for (const key of keys) if (first[key] != null) cfg[key] = first[key];
     drawOn();
     const multi = (D.hosts || []).length > 1;
     $('#phase').innerHTML = D.error ? `<div>게임 컴퓨터 값을 읽지 못했어요</div><p class="why">${esc(D.detail || D.error)}</p>`
-      : ps.length ? ps.map(({ h, p }) => `<div>${multi ? esc(h.label) + ' · ' : ''}${esc(PHASE(p, p.cfg || {}))}</div>${p.status?.reason ? `<p class="why">${esc(p.status.reason)}</p>` : ''}`).join('')
+      : ps.length ? ps.map(({ h, p }) => `<div>${multi ? esc(h.label) + ' · ' : ''}${esc(PHASE(p, p.cfg || {}))}</div>${p.status?.plan?.length ? `<p class="why num">${p.status.plan.map(x => `${esc(x.ch)} ${x.n}/${x.max}${!x.ok ? ' 보유 부족' : x.skip ? ` 자리 없어 ${Math.ceil(x.skip / 60)}분 건너뜀` : ''}`).join(' · ')}</p>` : ''}${p.status?.reason ? `<p class="why">${esc(p.status.reason)}</p>` : ''}`).join('')
       : '<div>게임 컴퓨터에 자동 운영이 아직 없어요</div><p class="why">게임 컴퓨터의 aof 스크립트를 업데이트하면 켤 수 있어요</p>';
     if (D.error) return;
     ({ now: drawNow, rec: drawRec, opp: drawOpp, set: drawSet })[tab]();
