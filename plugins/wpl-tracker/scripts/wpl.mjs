@@ -515,10 +515,11 @@ function lobbyView(s) {
   const short = n => String(n || '').replace(/^AoF\s+/, '');
   const mine = new Map((s.tables || []).map(t => [String(t.name).replace(/ · [^·]+$/, ''), t]));
   const badgeOf = p => p.type === '균형형' ? '균형형' : p.type ? (typeBadge(p.type) || null) : null;
+  // 로비 메모리의 블라인드·바이인·칩은 화면 금액의 100배(초보 1억 = 100만) — 칩/bb 비율은 그대로라 bb 계산엔 영향 없음
   const bbOf = n => (L.groups || []).find(g => n.startsWith(g.name + ' ') || n === g.name)?.bb || 0;
   return {
     host: L.host, label: L.label, channel: short(L.channel),
-    groups: (L.groups || []).map(g => ({ name: short(g.name), bb: g.bb, buyin: g.buyin, tables: g.tables, players: g.players, seats: g.seats })),
+    groups: (L.groups || []).map(g => ({ name: short(g.name), bb: g.bb / 100, buyin: g.buyin / 100, tables: g.tables, players: g.players, seats: g.seats })),
     tables: (L.tables || []).map(r => {
       const t = mine.get(r.name);
       const people = t ? (t.opps || (t.opponents || []).map(name => ({ name }))).map(o => ({ name: o.name, hands: o.hands || 0, badge: o.style === '균형형' ? '균형형' : typeBadge(o.type) || null }))
