@@ -614,6 +614,17 @@ async function ctl() {
   }
   if (cmd === 'jp' || cmd === 'opphist') return { ok: true, ...await statsFor(cmd, pos.includes('force'), pos.includes('all')) };
   if (cmd === 'trades' || cmd === 'trade-add' || cmd === 'trade-del') return trades(cmd, a1);
+  if (cmd === 'oppev') {   // 상대 탭 '후보' — 이름 목록 → 게임 컴퓨터가 1:1 기대값(캐시에 없으면 계산 줄에 넣고 pending)
+    let names; try { names = JSON.parse(String(a1 || '[]')); } catch { return { ok: false, error: '이름 목록을 읽지 못했어요' }; }
+    if (!Array.isArray(names)) return { ok: false, error: '이름 목록을 읽지 못했어요' };
+    const b = Buffer.from(JSON.stringify(names.filter(n => typeof n === 'string').slice(0, 120)), 'utf8').toString('base64');
+    for (const h of HOSTS) {
+      const r = await vmRun(h.host, `scripts\\opp-ev.mjs b64:${b}`);
+      if (r.error) continue;
+      try { const d = JSON.parse(r.out.split('\n').pop()); return d.error ? { ok: false, error: d.error } : { ok: true, ...d, at: Date.now() }; } catch {}
+    }
+    return { ok: false, error: '게임 컴퓨터에 닿지 않아요' };
+  }
   return { ok: false, error: `모르는 명령이에요: ${cmd || '(없음)'}` };
 }
 /* 거래 탭 — 코인 사고판 기록(이 컴퓨터에만, 게임 컴퓨터와 상관없음). 코인은 억, 현금은 만원 단위 그대로 저장 */

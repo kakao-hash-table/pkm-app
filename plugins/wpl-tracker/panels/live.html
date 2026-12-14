@@ -124,6 +124,9 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 .tl .v{flex:1;min-width:0}.tl .v small{color:var(--mute);font-size:12px;margin-left:4px;white-space:nowrap;display:inline-block}
 .tl button{border:0;background:none;color:var(--mute);font:inherit;font-size:13px;min-height:40px;min-width:44px;cursor:pointer}
 .tchart svg circle{fill:var(--acc)}
+.cand li{border-bottom:1px solid var(--line);padding:10px 2px}
+.cand .ch{display:flex;align-items:baseline;gap:8px}.cand .ch .n{flex:1;min-width:0}.cand .ch small{display:block;color:var(--mute);font-size:13px}
+.cand .ch b.v{white-space:nowrap}.cand .acts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:6px}
 @media (prefers-reduced-motion:reduce){.sw span{transition:none}}
 </style>
 </head>
@@ -183,7 +186,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   </section>
 
   <section id="p-opp" role="tabpanel" aria-labelledby="tab-opp" hidden>
-    <div class="bar"><div class="seg" role="group" aria-label="상대 보기"><button type="button" data-ov="now" aria-pressed="true">지금 테이블</button><button type="button" data-ov="today" aria-pressed="false">오늘</button><button type="button" data-ov="life" aria-pressed="false">누적</button></div>
+    <div class="bar"><div class="seg" role="group" aria-label="상대 보기"><button type="button" data-ov="now" aria-pressed="true">지금 테이블</button><button type="button" data-ov="today" aria-pressed="false">오늘</button><button type="button" data-ov="life" aria-pressed="false">누적</button><button type="button" data-ov="cand" aria-pressed="false">후보</button></div>
       <label class="sort" id="sort-wrap" hidden>정렬 <select id="opp-sort"><option value="big">크게 오간 순</option><option value="win">내가 딴 순</option><option value="lose">내가 잃은 순</option><option value="hands">같이 친 판 많은 순</option></select></label><div id="scope-opp"></div></div>
     <p id="opp-note" class="hint"></p><p id="opp-msg" class="hint" role="status"></p>
     <div id="opps"></div>
@@ -616,9 +619,43 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       : `<p class="empty">같이 친 판이 쌓인 상대가 아직 없어요${many(d) && scope === 'me' ? ' — 위에서 모든 계정을 골라 보세요' : ''}</p>`) + statFoot('opphist', d);
   }
 
+  /* 후보 — 1:1 기대값이 마이너스인 상대(레이크 낸 뒤). 이름은 오늘·지금 테이블·로비·누적에서 모으고, 계산은 게임 컴퓨터가 함 */
+  const CAND = { d: null, busy: false, err: '', at: 0, key: '' };
+  const candNames = () => { const n = new Set();
+    for (const o of D.opps || []) n.add(o.name);
+    for (const t of D.tables || []) for (const o of t.vs || []) n.add(o.name);
+    for (const t of D.lobby?.tables || []) for (const p of t.people || []) n.add(p.name);
+    for (const o of statOf('opphist').data?.opps || []) n.add(o.name);
+    return [...n].filter(Boolean); };
+  async function fetchCand() {
+    const names = candNames(); if (CAND.busy || !names.length) return;
+    CAND.busy = true; CAND.key = names.join('|');
+    const r = await send(['oppev', JSON.stringify(names)]);
+    CAND.busy = false; CAND.at = Date.now();
+    if (r.ok) { CAND.d = r.out; CAND.err = ''; } else CAND.err = r.error;
+    if (tab === 'opp' && oppView === 'cand') drawCand();
+  }
+  function drawCand() {
+    $('#scope-opp').innerHTML = '';
+    const life = statOf('opphist'); if (!life.data && !life.busy && !life.err) fetchStats('opphist');
+    const d = CAND.d, pend = (d?.opps || []).filter(o => o.pending).length;
+    if (!CAND.busy && (!CAND.at || Date.now() - CAND.at > (pend ? 15000 : 60000) || candNames().join('|') !== CAND.key && Date.now() - CAND.at > 5000)) fetchCand();
+    if (!d) { $('#opp-note').textContent = ''; $('#opps').innerHTML = CAND.err ? `<p class="empty">후보를 못 가져왔어요 — ${esc(CAND.err)}</p>` : '<p class="empty" role="status">게임 컴퓨터에서 상대별 1:1 기대값을 가져오는 중…</p>'; return; }
+    const L = Object.fromEntries((life.data?.opps || []).map(o => [o.name, o])), today = Object.fromEntries((D.opps || []).map(o => [o.name, o]));
+    const base = Object.entries(d.base || {}).map(([k, v]) => `${k} ${bb(v)}`).join(' · ');
+    $('#opp-note').textContent = `1:1로 붙었을 때 100판당 기대 bb(레이크 낸 뒤) · 마이너스인 상대만 모았어요${base ? ` · 평균 상대와 1:1: ${base}` : ''}`;
+    const O = d.opps || [], bad = O.filter(o => o.ev != null && o.ev < 0).sort((a, b) => a.ev - b.ev), good = O.filter(o => o.ev != null && o.ev >= 0).length, few = O.filter(o => !o.pending && o.ev == null).length;
+    const row = o => { const l = L[o.name], t = today[o.name];
+      const real = [l ? `누적 나와 <span class="${tone(l.bb)}">${bb(l.bb)}</span> (${l.hands.toLocaleString('ko-KR')}판)` : '', t ? `오늘 <span class="${tone(t.net)}">${signed(t.net)}</span>` : ''].filter(Boolean).join(' · ');
+      return `<li><div class="ch"><div class="n"><b>${esc(o.name)}</b>${blTag(o.name)}<small class="num">${esc(o.level)} 기록 ${o.hands.toLocaleString('ko-KR')}판${real ? ` · ${real}` : ''}</small></div>
+        <b class="v num down">1:1 ${bb(o.ev)}</b></div><div class="acts">${blBtn(o.name)}</div></li>`; };
+    $('#opps').innerHTML = `<ul class="cand">${bad.length ? bad.map(row).join('') : `<li class="empty">${pend ? '아직 계산이 끝난 마이너스 상대가 없어요' : '1:1 기대가 마이너스인 상대가 없어요'}</li>`}</ul>
+      <p class="hint" role="status">${[pend ? `${pend}명 계산 중 — 끝나는 대로 채워져요` : '', good ? `1:1 기대가 플러스인 ${good}명은 뺐어요` : '', few ? `기록 ${d.minHands || 30}판 미만 ${few}명은 계산하지 않아요` : ''].filter(Boolean).join(' · ')}</p>`;
+  }
   function drawOpp() {
-    $('#sort-wrap').hidden = oppView === 'now';
+    $('#sort-wrap').hidden = oppView === 'now' || oppView === 'cand';
     if (oppView === 'now') return drawOppNow();
+    if (oppView === 'cand') return drawCand();
     if (oppView === 'life') return drawLife();
     $('#scope-opp').innerHTML = '';
     const O = sorted(D.opps || [], o => o.net, o => o.hands);
