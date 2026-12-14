@@ -186,7 +186,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   </section>
 
   <section id="p-opp" role="tabpanel" aria-labelledby="tab-opp" hidden>
-    <div class="bar"><div class="seg" role="group" aria-label="상대 보기"><button type="button" data-ov="now" aria-pressed="true">지금 테이블</button><button type="button" data-ov="today" aria-pressed="false">오늘</button><button type="button" data-ov="life" aria-pressed="false">누적</button><button type="button" data-ov="cand" aria-pressed="false">후보</button></div>
+    <div class="bar"><div class="seg" role="group" aria-label="상대 보기"><button type="button" data-ov="now" aria-pressed="true">지금 테이블</button><button type="button" data-ov="today" aria-pressed="false">오늘</button><button type="button" data-ov="life" aria-pressed="false">누적</button><button type="button" data-ov="cand" aria-pressed="false">후보</button><button type="button" data-ov="evl" aria-pressed="false">퇴장</button></div>
       <label class="sort" id="sort-wrap" hidden>정렬 <select id="opp-sort"><option value="big">크게 오간 순</option><option value="win">내가 딴 순</option><option value="lose">내가 잃은 순</option><option value="hands">같이 친 판 많은 순</option></select></label><div id="scope-opp"></div></div>
     <p id="opp-note" class="hint"></p><p id="opp-msg" class="hint" role="status"></p>
     <div id="opps"></div>
@@ -251,6 +251,16 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <p class="st" id="st-exit" aria-live="polite"></p>
     </div>
     <div class="field">
+      <span class="lab" id="l-ev">기대값 퇴장</span>
+      <div class="step">
+        <button type="button" data-evd="-1" aria-label="기대값 퇴장 기준 낮추기">−</button>
+        <output id="minev" class="num" aria-labelledby="l-ev" aria-live="polite">—</output>
+        <button type="button" data-evd="1" aria-label="기대값 퇴장 기준 높이기">+</button>
+      </div>
+      <p class="hint" id="ev-hint">앉은 테이블의 기대값(100판당 bb)이 이 값 이하가 되면 이번 판 끝나고 나가요. 계산 중일 땐 기다려요</p>
+      <p class="st" id="st-ev" aria-live="polite"></p>
+    </div>
+    <div class="field">
       <span class="lab" id="l-per">채널별 최대 방</span>
       <p class="hint" style="margin:0 0 4px">위 채널부터 채우고, 자리가 없으면 아래 채널로 모자란 만큼 채워요. 0이면 안 가요</p>
       <ul class="per" id="per" aria-labelledby="l-per"></ul>
@@ -293,7 +303,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   let D = null, lastAt = 0, connErr = '', tab = 'now', oppView = 'now', scope = 'me';
   const ST = { jp: {}, opphist: {} };   // 수집 기록 통계 — 탭을 열 때 한 번 가져옴(게임 컴퓨터가 10분 캐시)
-  const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, exitBi: 50, blacklist: [], blacklist1v1: [], perCh: {} };
+  const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, exitBi: 50, blacklist: [], blacklist1v1: [], perCh: {}, minEv: null };
   const hm = t => t === '24:00' ? '00:00' : t || '';
   const pend = {}, busyT = {}, acting = {}, openOpp = new Set();
 
@@ -350,6 +360,12 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       pend.bi = Date.now(); stat('bi', ''); later('bi', () => save('bi', patch), 450); }
     else { const v = stepBI(cfg.exitBi || 50, d, cfg.bi); if (v == null) return; cfg.exitBi = v; pend.exit = Date.now(); stat('exit', ''); later('exit', () => save('exit', { exitBi: v }), 450); }
     draw();
+  }));
+  // 기대값 퇴장 기준: 끔 ↔ −10 … +2 (0.5 단위). 맨 아래에서 더 내리면 끔
+  const EVS = [null, ...Array.from({ length: 25 }, (_, i) => -10 + i * 0.5)];
+  document.querySelectorAll('[data-evd]').forEach(b => b.addEventListener('click', () => {
+    const i = EVS.indexOf(cfg.minEv ?? null), j = Math.max(0, Math.min(EVS.length - 1, (i < 0 ? EVS.indexOf(-2) : i) + +b.dataset.evd));
+    cfg.minEv = EVS[j]; pend.ev = Date.now(); stat('ev', ''); later('ev', () => save('ev', { minEv: cfg.minEv }), 450); draw();
   }));
   // 채널별 최대 방 — 버튼은 그려질 때마다 새로 생겨서 위임으로 받음
   $('#per').addEventListener('click', e => {
@@ -652,9 +668,21 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     $('#opps').innerHTML = `<ul class="cand">${bad.length ? bad.map(row).join('') : `<li class="empty">${pend ? '아직 계산이 끝난 마이너스 상대가 없어요' : '1:1 기대가 마이너스인 상대가 없어요'}</li>`}</ul>
       <p class="hint" role="status">${[pend ? `${pend}명 계산 중 — 끝나는 대로 채워져요` : '', good ? `1:1 기대가 플러스인 ${good}명은 뺐어요` : '', few ? `기록 ${d.minHands || 30}판 미만 ${few}명은 계산하지 않아요` : ''].filter(Boolean).join(' · ')}</p>`;
   }
+  /* 퇴장 — 자동 운영이 기대값 기준으로 나간 테이블과 그때 같이 앉아 있던 사람 */
+  function drawEvl() {
+    $('#scope-opp').innerHTML = '';
+    const multi = (D.hosts || []).length > 1, L = pilots().flatMap(({ h, p }) => (p.status?.evLeaves || []).map(x => ({ ...x, who: multi ? h.label : '' }))).sort((a, b) => b.at - a.at);
+    $('#opp-note').textContent = cfg.minEv == null ? '기대값 퇴장이 꺼져 있어요 — 설정 탭에서 기준을 정하면 켜져요' : `테이블 기대값이 ${cfg.minEv}bb 이하라 나간 기록 · 그때 같이 앉아 있던 사람`;
+    const day = ms => { const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()} ${clock(ms).slice(0, 5)}`; };
+    $('#opps').innerHTML = L.length ? `<ul class="cand">${L.map(x => `<li><div class="ch"><div class="n"><b>${esc(String(x.table).replace(/^AoF\s+/, ''))}</b>${x.who ? ` <span class="mute small">${esc(x.who)}</span>` : ''}<small class="num">${day(x.at)} · 기준 ${x.min}bb</small></div>
+        <b class="v num ${tone(x.ev)}">기대 ${bb(x.ev)}</b></div>
+        ${(x.opps || []).map(n => `<div class="acts"><b>${esc(n)}</b>${blTag(n)}${blBtn(n)}</div>`).join('')}</li>`).join('')}</ul>`
+      : '<p class="empty">아직 기대값으로 나간 테이블이 없어요</p>';
+  }
   function drawOpp() {
-    $('#sort-wrap').hidden = oppView === 'now' || oppView === 'cand';
+    $('#sort-wrap').hidden = oppView === 'now' || oppView === 'cand' || oppView === 'evl';
     if (oppView === 'now') return drawOppNow();
+    if (oppView === 'evl') return drawEvl();
     if (oppView === 'cand') return drawCand();
     if (oppView === 'life') return drawLife();
     $('#scope-opp').innerHTML = '';
@@ -671,6 +699,8 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     if (document.activeElement !== $('#from') && !pend.time) $('#from').value = hm(cfg.from);
     if (document.activeElement !== $('#to') && !pend.time) $('#to').value = hm(cfg.to);
     $('#bi').textContent = cfg.bi ?? '—'; $('#exit').textContent = cfg.exitBi ?? '—';
+    $('#minev').textContent = cfg.minEv == null ? '끔' : `${cfg.minEv > 0 ? '+' : cfg.minEv < 0 ? '−' : ''}${Math.abs(cfg.minEv).toFixed(1)}`;
+    document.querySelector('[data-evd="-1"]').disabled = cfg.minEv == null; document.querySelector('[data-evd="1"]').disabled = cfg.minEv === EVS[EVS.length - 1];
     if (document.activeElement !== $('#bl') && !pend.bl) $('#bl').value = (cfg.blacklist || []).join('\n');
     if (document.activeElement !== $('#bl1') && !pend.bl1 && !pend.bl) $('#bl1').value = (cfg.blacklist1v1 || []).join('\n');
     const bi = buyins(), gold = Math.max(0, ...(D?.hosts || []).map(h => (h.gold || 0) + (h.chips || 0))), n = cfg.bi || 100, x = cfg.exitBi || 50;
@@ -758,7 +788,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   function draw() {
     if (!D) return;
     const ps = pilots(), first = ps[0]?.p?.cfg;
-    if (first) for (const [k, keys] of [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']]])
+    if (first) for (const [k, keys] of [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['ev', ['minEv']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']]])
       if (!pend[k]) for (const key of keys) if (first[key] != null) cfg[key] = first[key];
     drawOn();
     const multi = (D.hosts || []).length > 1;
