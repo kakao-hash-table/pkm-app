@@ -140,8 +140,8 @@ function keep(s) {   // 판 결과를 테이블별로 쌓는다 (같은 판은 �
       const x = ss[t.name] ||= { since: s.at, room: t.room, hands: {} };
       x.room ||= t.room; x.last = s.at;
       const lvName = levelOf(t);
-      for (const [at, net, bb, vs, luck, st, rk] of t.recent?.list || []) {
-        if (at && (!(at in x.hands) || (vs && !x.hands[at][2]) || (luck !== undefined && x.hands[at][3] === undefined) || (st !== undefined && x.hands[at][4] === undefined) || (rk !== undefined && x.hands[at][5] === undefined))) x.hands[at] = [net, bb, vs || null, luck, st, rk];
+      for (const [at, net, bb, vs, luck, st, rk, ev] of t.recent?.list || []) {
+        if (at && (!(at in x.hands) || (vs && !x.hands[at][2]) || (luck !== undefined && x.hands[at][3] === undefined) || (st !== undefined && x.hands[at][4] === undefined) || (rk !== undefined && x.hands[at][5] === undefined) || (ev != null && x.hands[at][6] == null))) x.hands[at] = [net, bb, vs || null, luck, st, rk, ev ?? null];
         if (!at || !bb) continue;
         const F = op[gameDay(at)] ||= {}, key = `${t.name}|${at}`;
         if (F.hseen?.[key]) continue;   // 계정별로 나누기 전(옛 기록)에 이미 센 판
@@ -204,12 +204,15 @@ function dayData(op, day, label) {
 function dayTiles(D) {
   const stAll = Object.values(D.steal || {}).reduce((a, x) => ({ s: a.s + x.s, sN: a.sN + x.sN, t: a.t + x.t, tN: a.tN + x.tN }), { s: 0, sN: 0, t: 0, tN: 0 });
   const lvs = Object.entries(D.lv || {}).filter(([, L]) => L.hands).sort(([, a], [, b]) => b.hands - a.hands).slice(0, 3), lsc = scaleOf(...lvs.map(([, L]) => L.bb - L.luck + rakeOf(L)), stAll.s + stAll.t);
-  return [...lvs.map(([name, L]) => tile(`${name} 실력`, L.bb - L.luck + rakeOf(L), `레이크 ${bbt(-rakeOf(L))} · 결과 ${bbt(L.bb)}`, lsc)),
+  return [...lvs.map(([name, L]) => tile(`${name} 실력`, L.bb - L.luck + rakeOf(L), `${pmt(ci95(L.hands))} · 레이크 ${bbt(-rakeOf(L))} · 결과 ${bbt(L.bb)}`, lsc)),
     ...(stAll.sN || stAll.tN ? [tile('오늘 스틸', stAll.s + stAll.t, `뺏음${stAll.sN} 뺏김${stAll.tN}`, lsc)] : [])];
 }
 const RAKE_HU = 0.5;   // 1:1 올인 팟(20bb)의 레이크 2.5% = 0.5bb — 레이크 몫을 안 적던 판의 어림값(× 내 승률)
 const rakeOf = x => (x.rake || 0) + Math.max(0, (x.sd || 0) - (x.rsd || 0)) * 0.5 * RAKE_HU;   // 하루·상대 합: 적은 몫 + 안 적은 1:1 쇼다운은 승률 50% 로 어림
 // 숫자 칸(pkm stats): bb 값은 같은 항목 안에서 가장 큰 값을 기준으로 막대 길이를 맞춤
+// 실력의 95% 범위: 판당 표준편차 SD_HAND(12-09~14 95,800판, 1:1 쇼다운 운 뺀 뒤 2.55bb) × √판 × 2 — 이 폭 안의 차이는 운만으로도 나옴
+const SD_HAND = 2.55, ci95 = n => 2 * SD_HAND * Math.sqrt(n), pmt = v => `±${Math.round(v * 10) / 10 >= 100 ? Math.round(v) : Math.round(v * 10) / 10}`;
+const perCi = (v, n) => n >= 30 ? `/100판 ${bbs(v / n * 100)} ${pmt(ci95(n) / n * 100)}` : `${pmt(ci95(n))}bb`;
 const bbt = v => Math.abs(v) >= 100 ? `${v > 0 ? '+' : ''}${Math.round(v).toLocaleString('ko-KR')}bb` : bbs(v);   // 칸 안은 좁아서 100bb 넘으면 소수점 뺌
 const tile = (label, v, sub, scale) => ({ label, value: typeof v === 'number' ? bbt(v) : v, ...(sub ? { sub } : {}), ...(typeof v === 'number' && scale ? { bar: +(v / scale).toFixed(3) } : {}) });
 const scaleOf = (...xs) => Math.max(10, ...xs.filter(Number.isFinite).map(Math.abs));
@@ -238,7 +241,7 @@ const GRP = [['A', 'A'], ['K', 'K'], ['pair', '페어'], ['bw', '브로드웨이
 function personDetail(o, d) {
   const stats = [];
   if (d) { const lk = d.luck || 0, rk = rakeOf(d), sk = d.bb - lk + rk, stl = d.sOkN || d.sByN ? (d.sOk || 0) + (d.sBy || 0) : null, sc = scaleOf(d.bb, lk, rk, sk, stl);
-    stats.push(tile('오늘 결과', d.bb, `${d.hands}판`, sc), ...(d.sd ? [tile('운', lk, `올인 ${d.sd}판`, sc), tile('레이크', -rk, null, sc)] : []), tile('레이크 전 실력', sk, d.hands >= 30 ? `/100판 ${bbs(sk / d.hands * 100)}` : null, sc), ...(stl != null ? [tile('스틸', stl, `뺏음${d.sOkN || 0} 뺏김${d.sByN || 0}`, sc)] : [])); }
+    stats.push(tile('오늘 결과', d.bb, `${d.hands}판`, sc), ...(d.sd ? [tile('운', lk, `올인 ${d.sd}판`, sc), tile('레이크', -rk, null, sc)] : []), tile('레이크 전 실력', sk, perCi(sk, d.hands), sc), ...(stl != null ? [tile('스틸', stl, `뺏음${d.sOkN || 0} 뺏김${d.sByN || 0}`, sc)] : [])); }
   const lines = [];
   if (!o) lines.push('자리를 떠났어요 — 위 숫자는 오늘 이 상대와 주고받은 것이에요');
   else {
@@ -419,7 +422,7 @@ if (mode === 'tables') {
       r?.hands ? tile('결과', r.bb, `${r.hands}판`, sc) : null,
       r?.sd ? tile('운', r.luck, `올인 ${r.sd}판`, sc) : null,
       r?.hands ? tile('레이크', -(r.rake || 0), per(-(r.rake || 0)), sc) : null,
-      r?.hands ? tile('레이크 전 실력', skill, per(skill), sc) : null,
+      r?.hands ? tile('레이크 전 실력', skill, perCi(skill, r.hands), sc) : null,
       stl != null ? tile('스틸', stl, `뺏음${r.st.sN} 뺏김${r.st.tN}`, sc) : null,
     ].filter(Boolean);
     const meta = [`${r?.hands ? `${clock(r.from)}부터` : '아직 끝난 판이 없어요'}${evNo != null ? ' · 기대는 100판당' : ''}`], people = peopleOf(t, r?.vs, OPD(t));
@@ -447,7 +450,7 @@ if (mode === 'opps') {
       return { id: idp + name, ...T, drill: true, title: `${name} · ${won(o.net, true)}`, ...(read.length ? { fold: { label: '읽기 · 익스', open: true, rows: read.map(text => ({ text })) } } : {}), tone: o.net > 0 ? 'up' : o.net < 0 ? 'down' : undefined,
         tags: [...(now?.o.exploit ? ['익스 대상'] : []), ...(now?.o.style ? [now.o.style] : [])],
         stats: (() => { const lk = o.luck || 0, rk = rakeOf(o), sk = o.bb - lk + rk, stl = o.sOkN || o.sByN ? (o.sOk || 0) + (o.sBy || 0) : null, sc = scaleOf(o.bb, lk, rk, sk, stl);
-          return [tile('결과', o.bb, `${o.hands}판`, sc), ...(o.sd ? [tile('운', lk, `올인 ${o.sd}판`, sc), tile('레이크', -rk, '둘이 올인한 판', sc)] : []), tile('레이크 전 실력', sk, o.hands >= 30 ? `/100판 ${bbs(sk / o.hands * 100)}` : null, sc),
+          return [tile('결과', o.bb, `${o.hands}판`, sc), ...(o.sd ? [tile('운', lk, `올인 ${o.sd}판`, sc), tile('레이크', -rk, '둘이 올인한 판', sc)] : []), tile('레이크 전 실력', sk, perCi(sk, o.hands), sc),
             ...(stl != null ? [tile('스틸', stl, `뺏음${o.sOkN || 0} 뺏김${o.sByN || 0}`, sc)] : [])]; })(),
         meta: [
           now ? `지금 같은 테이블: ${now.tables.join(', ')}` : '지금 같은 테이블에 없음', ...(HIST_OPP[name] ? [`수집 기록 누적 ${bbs(HIST_OPP[name].bb)} · ${HIST_OPP[name].hands.toLocaleString('ko-KR')}판 (${String(HIST_OPP[name].to).slice(5, 10)}까지 · '상대 기록'에서 자세히)`] : [])] };
@@ -548,7 +551,7 @@ function liveView(s) {
   return {
     at: s.at, gold: s.gold, down: s.down || [],
     today: { from: today[0]?.t || null, start: today[0]?.total ?? null, pts: thin(today, 120).map(p => [Date.parse(p.t), p.total]) },
-    levels: Object.entries(DAY.lv || {}).filter(([, L]) => L.hands).sort(([, a], [, b]) => b.hands - a.hands).map(([name, L]) => ({ name, hands: L.hands, bb: r1(L.bb), luck: r1(L.luck || 0), skill: r1(L.bb - (L.luck || 0) + rakeOf(L)) })),
+    levels: Object.entries(DAY.lv || {}).filter(([, L]) => L.hands).sort(([, a], [, b]) => b.hands - a.hands).map(([name, L]) => ({ name, hands: L.hands, bb: r1(L.bb), luck: r1(L.luck || 0), skill: r1(L.bb - (L.luck || 0) + rakeOf(L)), ci: r1(ci95(L.hands)) })),
     moved, opps, oppFrom: DAY.from || null,
     lobby: lobbyView(s),
     prizes: prizeInfo(s).list.slice(0, 10).map(x => ({ at: clock(x.at), table: String(x.table || '').replace(/^AoF\s+/, ''), amount: x.amount, hands: x.hands ?? null, exact: !!x.exact })),

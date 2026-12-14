@@ -177,7 +177,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     <h3>잭팟·피기</h3>
     <ol id="prizes" class="hands"></ol>
     <div id="jp"></div>
-    <h3>등급별 오늘 <span class="mute small">실력 = 운·레이크 뺀 몫</span></h3>
+    <h3>등급별 오늘 <span class="mute small">실력 = 운·레이크 뺀 몫 · ±는 운만으로도 생기는 폭(95%)</span></h3>
     <div id="levels"></div>
     <h3>최근 올인</h3>
     <ol id="moved" class="hands"></ol>
@@ -553,7 +553,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     drawJp();
     const L = D.levels || [];
     $('#levels').innerHTML = L.length ? `<table class="g"><thead><tr><th scope="col">등급</th><th scope="col">판</th><th scope="col">결과</th><th scope="col">운</th><th scope="col">실력</th></tr></thead><tbody>${
-      L.map(l => `<tr><td>${esc(l.name)}</td><td class="num">${l.hands.toLocaleString('ko-KR')}</td><td class="num ${tone(l.bb)}">${bb(l.bb)}</td><td class="num">${bb(l.luck)}</td><td class="num ${tone(l.skill)}">${bb(l.skill)}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">오늘 끝난 판이 아직 없어요</p>';
+      L.map(l => `<tr><td>${esc(l.name)}</td><td class="num">${l.hands.toLocaleString('ko-KR')}</td><td class="num ${tone(l.bb)}">${bb(l.bb)}</td><td class="num">${bb(l.luck)}</td><td class="num ${tone(l.skill)}">${bb(l.skill)}${l.ci != null ? ` <span class="mute">±${Math.round(l.ci)}</span>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">오늘 끝난 판이 아직 없어요</p>';
     const M = D.moved || [];
     $('#moved').innerHTML = M.length ? M.map(a => `<li><span class="num mute">${esc(a.at)}</span> ${esc(a.table)} · <b class="num ${tone(a.net)}">${bb(a.net)}</b>${a.eq != null ? ` <span class="mute">내 승률 ${Math.round(a.eq * 100)}%</span>` : ''}<br>${
       a.seats.map(o => `<span class="${o.me ? 'me' : ''}">${esc(o.name)} <span class="c">${cards(o.cards)}</span> ${esc(o.act)}</span>`).join(' → ')}</li>`).join('') : '<li class="empty">올인 판이 아직 없어요</li>';
