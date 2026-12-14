@@ -194,11 +194,11 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   <section id="p-tr" role="tabpanel" aria-labelledby="tab-tr" hidden>
     <div class="sum">
-      <div><span class="mute">코인 합계</span><b id="tr-coin" class="num">—</b></div>
+      <div><span class="mute">판매한 코인</span><b id="tr-coin" class="num">—</b></div>
       <div><span class="mute">현금 합계</span><b id="tr-cash" class="num">—</b></div>
       <div><span class="mute">거래</span><b id="tr-n" class="num">—</b></div>
     </div>
-    <p class="hint">구매는 코인 +·현금 −, 판매는 코인 −·현금 +로 더해요</p>
+    <p class="hint">판매한 코인 = 판매 − 구매 · 현금 합계 = 판매로 받은 돈 − 구매에 쓴 돈</p>
     <form class="tf" id="tr-form" novalidate>
       <fieldset><legend>구매 또는 판매</legend><div class="rad">
         <label><input type="radio" name="side" value="buy" checked>구매</label>
@@ -257,7 +257,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
         <output id="minev" class="num" aria-labelledby="l-ev" aria-live="polite">—</output>
         <button type="button" data-evd="1" aria-label="기대값 퇴장 기준 높이기">+</button>
       </div>
-      <p class="hint" id="ev-hint">앉은 테이블의 기대값(100판당 bb)이 이 값 이하로 10판 넘게 이어지면 나가요. 그렇게 나간 상대 조합은 6시간 동안 기억해, 다시 만나면 바로 나가고 로비 훑기에서도 빼요</p>
+      <p class="hint" id="ev-hint">3명 이상 앉은 테이블의 기대값(100판당 bb)이 이 값 이하로 10판 넘게 이어지면 나가요. 1:1은 빼요. 그렇게 나간 상대 조합은 6시간 동안 기억해, 다시 만나면 바로 나가고 로비 훑기에서도 빼요</p>
       <p class="st" id="st-ev" aria-live="polite"></p>
     </div>
     <div class="field">
@@ -733,8 +733,8 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     if (tab !== 'tr' || TR.drawn === TR.ver && !TR.err) return;
     TR.drawn = TR.ver;
     if (!TR.list) { $('#tr-list').innerHTML = `<li class="empty">${TR.err ? `거래 내역을 못 불러왔어요 — ${esc(TR.err)}` : '불러오는 중…'}</li>`; return; }
-    const L = TR.list, coin = L.reduce((a, t) => a + (t.side === 'buy' ? t.coin : -t.coin), 0), cash = L.reduce((a, t) => a + (t.side === 'sell' ? t.cash : -t.cash), 0);
-    $('#tr-coin').textContent = L.length ? sgn(coin, '억') : '—'; $('#tr-coin').className = `num ${tone(coin)}`;
+    const L = TR.list, coin = L.reduce((a, t) => a + (t.side === 'sell' ? t.coin : -t.coin), 0), cash = L.reduce((a, t) => a + (t.side === 'sell' ? t.cash : -t.cash), 0);
+    $('#tr-coin').textContent = L.length ? `${coin < 0 ? '−' : ''}${n2(Math.abs(coin))}억` : '—'; $('#tr-coin').className = 'num';
     $('#tr-cash').textContent = L.length ? `${cash > 0 ? '+' : cash < 0 ? '−' : ''}${cashU(cash)}` : '—'; $('#tr-cash').className = `num ${tone(cash)}`;
     $('#tr-n').textContent = `${L.length}건`;
     // 날짜별 누적 현금
