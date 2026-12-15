@@ -292,6 +292,12 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <p class="hint">나와 이 사람 단둘이 될 때만 피해요. 다른 사람이 같이 있는 방은 그대로 쳐요</p>
       <p class="st" id="st-bl1" aria-live="polite"></p>
     </div>
+    <div class="field">
+      <label for="nash">내시 표대로 상대할 사람</label>
+      <textarea id="nash" rows="3" placeholder="닉네임을 한 줄에 하나씩" autocomplete="off" spellcheck="false"></textarea>
+      <p class="hint">이 사람이 걸린 판은 내시 표 그대로 쳐요. 상대 맞춤도 1:1 단계도 쓰지 않아요. 균형형·정규로 읽힌 사람은 적지 않아도 자동으로 이렇게 쳐요</p>
+      <p class="st" id="st-nash" aria-live="polite"></p>
+    </div>
   </section>
 </main>
 <script>
@@ -316,7 +322,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   let D = null, lastGold = null, lastAt = 0, connErr = '', tab = 'now', oppView = 'now', scope = 'me';
   const ST = { jp: {}, opphist: {} };   // 수집 기록 통계 — 탭을 열 때 한 번 가져옴(게임 컴퓨터가 10분 캐시)
-  const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, exitBi: 50, blacklist: [], blacklist1v1: [], perCh: {}, minEv: null, minEv4: null, watch: {} };
+  const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, exitBi: 50, blacklist: [], blacklist1v1: [], nashList: [], perCh: {}, minEv: null, minEv4: null, watch: {} };
   const hm = t => t === '24:00' ? '00:00' : t || '';
   const pend = {}, busyT = {}, acting = {}, openOpp = new Set();
 
@@ -395,7 +401,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     pend.watch = Date.now(); stat('watch', ''); later('watch', () => save('watch', { watch: cfg.watch }), 450); draw();
   });
   const listOf = el => [...new Set(el.value.split(/\n|,/).map(x => x.trim()).filter(Boolean))].slice(0, 50);
-  for (const [k, key] of [['bl', 'blacklist'], ['bl1', 'blacklist1v1']]) {
+  for (const [k, key] of [['bl', 'blacklist'], ['bl1', 'blacklist1v1'], ['nash', 'nashList']]) {
     $(`#${k}`).addEventListener('input', () => { pend[k] = Date.now(); later(k, () => save(k, { [key]: listOf($(`#${k}`)) }), 1200); });
     $(`#${k}`).addEventListener('change', () => { clearTimeout(busyT[k]); save(k, { [key]: listOf($(`#${k}`)) }); });
   }
@@ -433,6 +439,11 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   $('#opp-sort').addEventListener('change', e => { oppSort = e.target.value; try { localStorage.setItem('wpl-opp-sort', oppSort); } catch {} draw(); });
   // 블랙리스트 넣기·빼기 — 되돌릴 수 있어 묻지 않고, 같은 버튼으로 되돌림
   $('#opps').addEventListener('click', e => {
+    const nb = e.target.closest('button[data-nash]');
+    if (nb) { const n = nb.dataset.nash, N = cfg.nashList || [], on = N.includes(n);
+      save('nash', { nashList: on ? N.filter(x => x !== n) : [...N, n] });
+      $('#opp-msg').textContent = on ? `${n} — 내시 고정에서 뺐어요. 다시 상대 맞춤으로 쳐요` : `${n} — 이 사람이 걸린 판은 내시 표 그대로 쳐요`;
+      draw(); return; }
     const b = e.target.closest('button[data-bl]'); if (!b) return;
     const n = b.dataset.bl, one = b.dataset.kind === '1', A = cfg.blacklist || [], B = cfg.blacklist1v1 || [], on = (one ? B : A).includes(n);
     // 한 사람은 한 종류에만 — 고른 쪽에 넣으면 다른 쪽에서 빠짐, 이미 들어 있는 쪽을 다시 누르면 뺌
@@ -595,8 +606,8 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const SORTS = { big: (a, b) => Math.abs(b.v) - Math.abs(a.v), win: (a, b) => b.v - a.v, lose: (a, b) => a.v - b.v, hands: (a, b) => b.h - a.h };
   const sorted = (list, v, h) => list.map(o => ({ o, v: v(o) || 0, h: h(o) || 0 })).sort((a, b) => SORTS[oppSort](a, b) || b.h - a.h).map(x => x.o);
   const blBtn = n => { const a = (cfg.blacklist || []).includes(n), o = (cfg.blacklist1v1 || []).includes(n);
-    return `<span class="mute small">블랙리스트</span><span class="blb" role="group" aria-label="${esc(n)} 블랙리스트"><button type="button" data-bl="${esc(n)}" data-kind="all" aria-pressed="${a}">무조건 피하기</button><button type="button" data-bl="${esc(n)}" data-kind="1" aria-pressed="${o}">1:1만 피하기</button></span>`; };
-  const blTag = n => (cfg.blacklist || []).includes(n) ? '<span class="tag down">블랙리스트</span>' : (cfg.blacklist1v1 || []).includes(n) ? '<span class="tag">1:1 피함</span>' : '';
+    return `<span class="mute small">블랙리스트</span><span class="blb" role="group" aria-label="${esc(n)} 블랙리스트"><button type="button" data-bl="${esc(n)}" data-kind="all" aria-pressed="${a}">무조건 피하기</button><button type="button" data-bl="${esc(n)}" data-kind="1" aria-pressed="${o}">1:1만 피하기</button></span><span class="blb"><button type="button" data-nash="${esc(n)}" aria-pressed="${(cfg.nashList || []).includes(n)}">내시 표대로 상대</button></span>`; };
+  const blTag = n => (cfg.blacklist || []).includes(n) ? '<span class="tag down">블랙리스트</span>' : '' + ((cfg.blacklist1v1 || []).includes(n) ? '<span class="tag">1:1 피함</span>' : '') + ((cfg.nashList || []).includes(n) ? '<span class="tag">내시 고정</span>' : '');
 
   /* 로비 — 채널 전체 + 로비에서 고른 채널의 테이블. 사람은 펼쳐 본 테이블과 앉은 테이블만 (서버가 펼친 테이블 것만 보냄) */
   const short = n => { const a = Math.abs(n); return a >= 1e8 ? `${+(a / 1e8).toFixed(a >= 1e9 ? 0 : 1)}억` : a >= 1e4 ? `${+(a / 1e4).toFixed(0)}만` : String(a); };
@@ -725,6 +736,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       document.querySelector(`[data-evk="${k}"][data-evd="-1"]`).disabled = v == null; document.querySelector(`[data-evk="${k}"][data-evd="1"]`).disabled = v === EVS[EVS.length - 1]; }
     if (document.activeElement !== $('#bl') && !pend.bl) $('#bl').value = (cfg.blacklist || []).join('\n');
     if (document.activeElement !== $('#bl1') && !pend.bl1 && !pend.bl) $('#bl1').value = (cfg.blacklist1v1 || []).join('\n');
+    if (document.activeElement !== $('#nash') && !pend.nash) $('#nash').value = (cfg.nashList || []).join('\n');
     const bi = buyins(), pg = pilots().map(({ p }) => p.status?.gold).find(v => v > 0), gold = pg ?? Math.max(0, ...(D?.hosts || []).map(h => (h.gold || 0) + (h.chips || 0))), n = cfg.bi || 100, x = cfg.exitBi || 50;   // 자동 운영이 판단에 쓰는 보유(상태 gold)를 먼저
     const fixed = pilots().map(({ p }) => p.cfg?.channel).find(Boolean), P = cfg.perCh || {}, plan = pilots().map(({ p }) => p.status?.plan).find(Boolean) || [];
     const sat = c => (D?.tables || []).filter(t => String(t.short || '').split(' ')[0] === c).length;
@@ -826,7 +838,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   function draw() {
     if (!D) return;
     const ps = pilots(), first = ps[0]?.p?.cfg;
-    if (first) for (const [k, keys] of [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['ev', ['minEv', 'minEv4']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']], ['watch', ['watch']]])
+    if (first) for (const [k, keys] of [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['ev', ['minEv', 'minEv4']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']], ['nash', ['nashList']], ['watch', ['watch']]])
       if (!pend[k]) for (const key of keys) if (first[key] != null) cfg[key] = first[key];
     drawOn();
     const multi = (D.hosts || []).length > 1;
