@@ -59,6 +59,7 @@ button.b:disabled{opacity:.5;cursor:default}
 .chart svg{touch-action:pan-y;cursor:crosshair}.chart svg:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .chart .cur{stroke:var(--mute);stroke-dasharray:none}.chart .dot{stroke-width:9;stroke-linecap:round}.chart .dot.lo{stroke:var(--down)}.chart .dot.hi{stroke:var(--up)}.chart .dot.sel{stroke:var(--acc)}
 .chart .pick{font-size:13px;margin-top:6px;min-height:1.4em}.chart .ext{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;margin-top:2px}
+.scroll{overflow-x:auto}.sum b{overflow:hidden;text-overflow:ellipsis}
 table.g{width:100%;border-collapse:collapse;font-size:13px}
 table.g th,table.g td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;font-weight:400}
 table.g th{color:var(--mute)}table.g th:first-child,table.g td:first-child{text-align:left}
@@ -163,7 +164,13 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <div><span class="mute">운</span><b id="sk-luck" class="num">—</b></div>
       <div><span class="mute">실력</span><b id="sk-skill" class="num">—</b></div>
     </div>
+    <div class="sum" id="sk2" hidden>
+      <div><span class="mute">레이크</span><b id="sk-rake" class="num">—</b></div>
+      <div><span class="mute">뺏어온 블라인드</span><b id="sk-took" class="num">—</b></div>
+      <div><span class="mute">내준 블라인드</span><b id="sk-gave" class="num">—</b></div>
+    </div>
     <p class="mute small" id="sk-note" hidden></p>
+    <details class="ppl" id="sk-lv" hidden><summary>방별로 보기</summary><div id="sk-levels"></div></details>
     <div class="ai"><h3>내 올인 승부 <span class="mute small">진행 중 · 방금 끝난 것</span></h3><ul id="ai-list"></ul><p id="ai-empty" class="mute small">지금 올인 승부가 없어요</p></div>
     <h3>테이블 <span class="mute small">그래프는 이 방에서의 누적 bb</span></h3>
     <ul id="tables" class="tables"></ul>
@@ -508,9 +515,10 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     const st = D.today?.start, delta = st != null && D.gold != null ? total - st : null;
     $('#today').textContent = delta == null ? '—' : signed(delta); $('#today').className = `num ${tone(delta)}`;
     { const Lv = D.levels || [], n = Lv.reduce((a, l) => a + l.hands, 0), s = k => Lv.reduce((a, l) => a + (l[k] || 0), 0), ci = Math.sqrt(Lv.reduce((a, l) => a + (l.ci || 0) ** 2, 0));
-      $('#sk').hidden = $('#sk-note').hidden = !n;
+      $('#sk').hidden = $('#sk-note').hidden = $('#sk2').hidden = $('#sk-lv').hidden = !n;
+      if (n) { $('#sk-rake').textContent = bb(-s('rake')); $('#sk-took').textContent = `${bb(s('took'))} · ${s('tookN')}번`; $('#sk-gave').textContent = `${bb(s('gave'))} · ${s('gaveN')}번`; $('#sk-levels').innerHTML = lvTable(Lv); }
       if (n) { $('#sk-bb').textContent = bb(s('bb')); $('#sk-bb').className = `num ${tone(s('bb'))}`; $('#sk-luck').textContent = bb(s('luck')); $('#sk-skill').textContent = bb(s('skill')); $('#sk-skill').className = `num ${tone(s('skill'))}`;
-        $('#sk-note').textContent = `오늘 ${n.toLocaleString('ko-KR')}판 · 실력 = 결과에서 운과 레이크를 뺀 몫${ci ? ` · 운만으로도 ±${Math.round(ci)}bb는 움직여요` : ''}`; } }
+        $('#sk-note').textContent = `오늘 ${n.toLocaleString('ko-KR')}판 · 실력 = 결과에서 운과 레이크를 뺀 몫 · 블라인드 합계 ${bb(s('took') + s('gave'))}${ci ? ` · 운만으로도 ±${Math.round(ci)}bb는 움직여요` : ''}`; } }
     { const m = pilots().map(({ p }) => p.status?.maxTables).find(x => x != null) ?? cfg.maxTables; $('#seated').textContent = `${tabs.length}${m && tabs.length <= m ? ` / ${m}` : ''}`; }
     // 지금 판 진행: 내 상태·핸드 + 아직 판에 남은 상대(올인·차례·공개된 핸드)
     const cardsH = cs => cs ? `<span class="cd">${cs.map(c => { const r = c[0] === 'T' ? '10' : c[0], su = { s: '♠', h: '♥', d: '♦', c: '♣' }[c[1]] || ''; return /[hd]/.test(c[1]) ? `<span class="r">${r}${su}</span>` : `${r}${su}`; }).join('')}</span>` : '';
@@ -607,8 +615,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     $('#prizes').innerHTML = P.length ? P.map(x => `<li><span class="num mute">${esc(x.at)}</span> ${esc(x.table)} · 피기 <b class="num up">+${won(x.amount)}</b>${x.hands != null ? ` <span class="mute">${x.hands}판${x.exact ? '' : ' 이상'} 만에</span>` : ''}</li>`).join('') : '<li class="empty">오늘 받은 피기는 아직 없어요</li>';
     drawJp();
     const L = D.levels || [];
-    $('#levels').innerHTML = L.length ? `<table class="g"><thead><tr><th scope="col">등급</th><th scope="col">판</th><th scope="col">결과</th><th scope="col">운</th><th scope="col">실력</th></tr></thead><tbody>${
-      L.map(l => `<tr><td>${esc(l.name)}</td><td class="num">${l.hands.toLocaleString('ko-KR')}</td><td class="num ${tone(l.bb)}">${bb(l.bb)}</td><td class="num">${bb(l.luck)}</td><td class="num ${tone(l.skill)}">${bb(l.skill)}${l.ci != null ? ` <span class="mute">±${Math.round(l.ci)}</span>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">오늘 끝난 판이 아직 없어요</p>';
+    $('#levels').innerHTML = L.length ? lvTable(L) : '<p class="empty">오늘 끝난 판이 아직 없어요</p>';
     const M = D.moved || [];
     $('#moved').innerHTML = M.length ? M.map(a => `<li><span class="num mute">${esc(a.at)}</span> ${esc(a.table)} · <b class="num ${tone(a.net)}">${bb(a.net)}</b>${a.eq != null ? ` <span class="mute">내 승률 ${Math.round(a.eq * 100)}%</span>` : ''}<br>${
       a.seats.map(o => `<span class="${o.me ? 'me' : ''}">${esc(o.name)} <span class="c">${cards(o.cards)}</span> ${esc(o.act)}</span>`).join(' → ')}</li>`).join('') : '<li class="empty">올인 판이 아직 없어요</li>';
@@ -633,6 +640,9 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   const SORTS = { big: (a, b) => Math.abs(b.v) - Math.abs(a.v), win: (a, b) => b.v - a.v, lose: (a, b) => a.v - b.v, hands: (a, b) => b.h - a.h };
   const sorted = (list, v, h) => list.map(o => ({ o, v: v(o) || 0, h: h(o) || 0 })).sort((a, b) => SORTS[oppSort](a, b) || b.h - a.h).map(x => x.o);
+  // 방(등급)별 오늘: 결과 = 운 + 실력 − 레이크. 뺏어온·내준 블라인드는 결과 안에 들어 있는 몫
+  const lvTable = L => `<div class="scroll"><table class="g"><thead><tr><th scope="col">방</th><th scope="col">판</th><th scope="col">결과</th><th scope="col">운</th><th scope="col">실력</th><th scope="col">레이크</th><th scope="col">뺏어온 블라인드</th><th scope="col">내준 블라인드</th></tr></thead><tbody>${
+    L.map(l => `<tr><td>${esc(l.name)}</td><td class="num">${l.hands.toLocaleString('ko-KR')}</td><td class="num ${tone(l.bb)}">${bb(l.bb)}</td><td class="num">${bb(l.luck)}</td><td class="num ${tone(l.skill)}">${bb(l.skill)}${l.ci != null ? ` <span class="mute">±${Math.round(l.ci)}</span>` : ''}</td><td class="num">${bb(-(l.rake || 0))}</td><td class="num">${bb(l.took || 0)} <span class="mute">${l.tookN || 0}번</span></td><td class="num">${bb(l.gave || 0)} <span class="mute">${l.gaveN || 0}번</span></td></tr>`).join('')}</tbody></table></div>`;
   const blBtn = n => { const a = (cfg.blacklist || []).includes(n), o = (cfg.blacklist1v1 || []).includes(n);
     return `<span class="mute small">블랙리스트</span><span class="blb" role="group" aria-label="${esc(n)} 블랙리스트"><button type="button" data-bl="${esc(n)}" data-kind="all" aria-pressed="${a}">무조건 피하기</button><button type="button" data-bl="${esc(n)}" data-kind="1" aria-pressed="${o}">1:1만 피하기</button></span><span class="blb"><button type="button" data-nash="${esc(n)}" aria-pressed="${(cfg.nashList || []).includes(n)}">내시 표대로 상대</button></span>`; };
   const blTag = n => (cfg.blacklist || []).includes(n) ? '<span class="tag down">블랙리스트</span>' : '' + ((cfg.blacklist1v1 || []).includes(n) ? '<span class="tag">1:1 피함</span>' : '') + ((cfg.nashList || []).includes(n) ? '<span class="tag">내시 고정</span>' : '');
