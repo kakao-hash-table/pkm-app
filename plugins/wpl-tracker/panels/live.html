@@ -59,7 +59,7 @@ button.b:disabled{opacity:.5;cursor:default}
 .chart svg{touch-action:pan-y;cursor:crosshair}.chart svg:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .chart .cur{stroke:var(--mute);stroke-dasharray:none}.chart .dot{stroke-width:9;stroke-linecap:round}.chart .dot.lo{stroke:var(--down)}.chart .dot.hi{stroke:var(--up)}.chart .dot.sel{stroke:var(--acc)}
 .chart .pick{font-size:13px;margin-top:6px;min-height:1.4em}.chart .ext{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;margin-top:2px}
-.scroll{overflow-x:auto}.sum b{overflow:hidden;text-overflow:ellipsis}
+.scroll{overflow-x:auto}#sk b,#sk2 b{display:block;font-size:15px;white-space:normal;overflow-wrap:anywhere}
 table.g{width:100%;border-collapse:collapse;font-size:13px}
 table.g th,table.g td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;font-weight:400}
 table.g th{color:var(--mute)}table.g th:first-child,table.g td:first-child{text-align:left}
@@ -166,8 +166,8 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     </div>
     <div class="sum" id="sk2" hidden>
       <div><span class="mute">레이크</span><b id="sk-rake" class="num">—</b></div>
-      <div><span class="mute">뺏어온 블라인드</span><b id="sk-took" class="num">—</b></div>
-      <div><span class="mute">내준 블라인드</span><b id="sk-gave" class="num">—</b></div>
+      <div><span class="mute">뺏은 블라인드</span><b id="sk-took" class="num">—</b><span class="mute num" id="sk-took-n"></span></div>
+      <div><span class="mute">내준 블라인드</span><b id="sk-gave" class="num">—</b><span class="mute num" id="sk-gave-n"></span></div>
     </div>
     <p class="mute small" id="sk-note" hidden></p>
     <details class="ppl" id="sk-lv" hidden><summary>방별로 보기</summary><div id="sk-levels"></div></details>
@@ -516,7 +516,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     $('#today').textContent = delta == null ? '—' : signed(delta); $('#today').className = `num ${tone(delta)}`;
     { const Lv = D.levels || [], n = Lv.reduce((a, l) => a + l.hands, 0), s = k => Lv.reduce((a, l) => a + (l[k] || 0), 0), ci = Math.sqrt(Lv.reduce((a, l) => a + (l.ci || 0) ** 2, 0));
       $('#sk').hidden = $('#sk-note').hidden = $('#sk2').hidden = $('#sk-lv').hidden = !n;
-      if (n) { $('#sk-rake').textContent = bb(-s('rake')); $('#sk-took').textContent = `${bb(s('took'))} · ${s('tookN')}번`; $('#sk-gave').textContent = `${bb(s('gave'))} · ${s('gaveN')}번`; $('#sk-levels').innerHTML = lvTable(Lv); }
+      if (n) { $('#sk-rake').textContent = bb(-s('rake')); $('#sk-took').textContent = bb(s('took')); $('#sk-took-n').textContent = `${s('tookN').toLocaleString('ko-KR')}번`; $('#sk-gave').textContent = bb(s('gave')); $('#sk-gave-n').textContent = `${s('gaveN').toLocaleString('ko-KR')}번`; $('#sk-levels').innerHTML = lvTable(Lv); }
       if (n) { $('#sk-bb').textContent = bb(s('bb')); $('#sk-bb').className = `num ${tone(s('bb'))}`; $('#sk-luck').textContent = bb(s('luck')); $('#sk-skill').textContent = bb(s('skill')); $('#sk-skill').className = `num ${tone(s('skill'))}`;
         $('#sk-note').textContent = `오늘 ${n.toLocaleString('ko-KR')}판 · 실력 = 결과에서 운과 레이크를 뺀 몫 · 블라인드 합계 ${bb(s('took') + s('gave'))}${ci ? ` · 운만으로도 ±${Math.round(ci)}bb는 움직여요` : ''}`; } }
     { const m = pilots().map(({ p }) => p.status?.maxTables).find(x => x != null) ?? cfg.maxTables; $('#seated').textContent = `${tabs.length}${m && tabs.length <= m ? ` / ${m}` : ''}`; }
@@ -641,7 +641,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const SORTS = { big: (a, b) => Math.abs(b.v) - Math.abs(a.v), win: (a, b) => b.v - a.v, lose: (a, b) => a.v - b.v, hands: (a, b) => b.h - a.h };
   const sorted = (list, v, h) => list.map(o => ({ o, v: v(o) || 0, h: h(o) || 0 })).sort((a, b) => SORTS[oppSort](a, b) || b.h - a.h).map(x => x.o);
   // 방(등급)별 오늘: 결과 = 운 + 실력 − 레이크. 뺏어온·내준 블라인드는 결과 안에 들어 있는 몫
-  const lvTable = L => `<div class="scroll"><table class="g"><thead><tr><th scope="col">방</th><th scope="col">판</th><th scope="col">결과</th><th scope="col">운</th><th scope="col">실력</th><th scope="col">레이크</th><th scope="col">뺏어온 블라인드</th><th scope="col">내준 블라인드</th></tr></thead><tbody>${
+  const lvTable = L => `<div class="scroll"><table class="g"><thead><tr><th scope="col">방</th><th scope="col">판</th><th scope="col">결과</th><th scope="col">운</th><th scope="col">실력</th><th scope="col">레이크</th><th scope="col">뺏은 블라인드</th><th scope="col">내준 블라인드</th></tr></thead><tbody>${
     L.map(l => `<tr><td>${esc(l.name)}</td><td class="num">${l.hands.toLocaleString('ko-KR')}</td><td class="num ${tone(l.bb)}">${bb(l.bb)}</td><td class="num">${bb(l.luck)}</td><td class="num ${tone(l.skill)}">${bb(l.skill)}${l.ci != null ? ` <span class="mute">±${Math.round(l.ci)}</span>` : ''}</td><td class="num">${bb(-(l.rake || 0))}</td><td class="num">${bb(l.took || 0)} <span class="mute">${l.tookN || 0}번</span></td><td class="num">${bb(l.gave || 0)} <span class="mute">${l.gaveN || 0}번</span></td></tr>`).join('')}</tbody></table></div>`;
   const blBtn = n => { const a = (cfg.blacklist || []).includes(n), o = (cfg.blacklist1v1 || []).includes(n);
     return `<span class="mute small">블랙리스트</span><span class="blb" role="group" aria-label="${esc(n)} 블랙리스트"><button type="button" data-bl="${esc(n)}" data-kind="all" aria-pressed="${a}">무조건 피하기</button><button type="button" data-bl="${esc(n)}" data-kind="1" aria-pressed="${o}">1:1만 피하기</button></span><span class="blb"><button type="button" data-nash="${esc(n)}" aria-pressed="${(cfg.nashList || []).includes(n)}">내시 표대로 상대</button></span>`; };
