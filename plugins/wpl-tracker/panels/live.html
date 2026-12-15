@@ -677,13 +677,13 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   function drawOppNow() {
     $('#scope-opp').innerHTML = '';
-    const T = D.tables || [], net = Object.fromEntries((D.opps || []).map(o => [o.name, o.net]));
+    const T = D.tables || [], net = Object.fromEntries((D.opps || []).map(o => [o.name, o.net])), day = Object.fromEntries((D.opps || []).map(o => [o.name, o]));
     if (!T.length) { $('#opp-note').textContent = ''; $('#opps').innerHTML = '<p class="empty">앉은 테이블이 없어요 — 자동 운영이 방에 앉으면 같은 테이블 상대가 여기 모여요</p>'; return; }
     $('#opp-note').textContent = '같은 테이블 상대와 판단 서버가 맞추는 방향 · 금액은 오늘 그 사람과의 내 손익';
     $('#opps').innerHTML = T.map(t => { const V = t.vs || [];
       return `<section class="grp"><h3>${esc(t.short)} <span class="mute small">${V.length ? `상대 ${V.length}명` : ''}</span></h3>${V.length ? V.map(o => { const k = `now:${t.short}:${o.name}`, m = o.moves || [];
         return `<details class="opp" data-name="${esc(k)}"${openOpp.has(k) ? ' open' : ''}><summary>
-        <div class="n"><b>${esc(o.name)}</b>${blTag(o.name)}${o.badge ? `<span class="tag">${esc(o.badge)}</span>` : ''}<small>${esc(o.base || '')}</small>${m.map(x => `<span class="how">${esc(x.act)} <i>· ${esc(x.why)}</i></span>`).join('')}</div>
+        <div class="n"><b>${esc(o.name)}</b>${blTag(o.name)}${o.badge ? `<span class="tag">${esc(o.badge)}</span>` : ''}<small>${esc(o.base || '')}</small>${m.map(x => `<span class="how">${esc(x.act)} <i>· ${esc(x.why)}</i></span>`).join('')}${day[o.name]?.hands ? `<span class="how">오늘 ${day[o.name].hands}판 결과 ${bb(day[o.name].bb)} <i>· 운 ${bb(day[o.name].luck ?? 0)} ·</i> 실력 <b class="${tone(day[o.name].skill)}">${bb(day[o.name].skill ?? 0)}</b></span>` : ''}</div>
         <b class="v num ${tone(net[o.name] || 0)}">${net[o.name] ? signed(net[o.name]) : '0'}</b></summary>
         <div class="body">${(o.lines || []).map(l => `<p class="mute">${esc(l)}</p>`).join('')}<div class="acts">${blBtn(o.name)}</div></div></details>`; }).join('')
         : '<p class="solo">같이 앉은 상대가 없어요 — 사람이 오길 기다리는 중</p>'}</section>`; }).join('');
@@ -759,7 +759,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     const O = sorted(D.opps || [], o => o.net, o => o.hands);
     $('#opp-note').textContent = O.length ? '오늘 주고받은 상대 · 금액은 그 사람과의 내 손익 · 눌러서 자세히' : '';
     $('#opps').innerHTML = O.length ? O.map(o => `<details class="opp" data-name="${esc(o.name)}"${openOpp.has(o.name) ? ' open' : ''}><summary>
-        <div class="n"><b>${esc(o.name)}</b>${o.at ? '<span class="tag">동석</span>' : ''}${o.badge ? `<span class="tag">${esc(o.badge)}</span>` : ''}<small class="num">${o.hands}판${o.at ? ` · ${esc(o.at.join(', '))}` : ''}</small></div>
+        <div class="n"><b>${esc(o.name)}</b>${o.at ? '<span class="tag">동석</span>' : ''}${o.badge ? `<span class="tag">${esc(o.badge)}</span>` : ''}<small class="num">${o.hands}판${o.at ? ` · ${esc(o.at.join(', '))}` : ''}</small><span class="how">결과 ${bb(o.bb)} <i>· 운 ${bb(o.luck ?? 0)} ·</i> 실력 <b class="${tone(o.skill)}">${bb(o.skill ?? 0)}</b></span></div>
         <b class="v num ${tone(o.net)}">${signed(o.net)}</b></summary>
         <div class="body"><p class="num">결과 ${bb(o.bb)} · 운 ${bb(o.luck ?? 0)} · 실력 <b class="${tone(o.skill)}">${bb(o.skill ?? 0)}</b></p>${(o.lines || []).map(l => `<p class="mute">${esc(l)}</p>`).join('')}${o.at ? '' : '<p class="mute">지금 같은 테이블에 없어요</p>'}<div class="acts">${blBtn(o.name)}</div></div></details>`).join('')
       : '<p class="empty">오늘 맞붙은 상대가 아직 없어요</p>';
