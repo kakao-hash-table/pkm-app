@@ -281,6 +281,7 @@ const lvMove = v => {
   const why = [sb?.[1] && sb[1] !== '시작' ? `올인: ${sb[1]}${sb[1] === '계단' && sb[2] ? ` (연속 폴드 ${sb[2]}번)` : ''}` : null, bb?.[1] && bb[1] !== '시작' ? `콜: ${bb[1]}` : null].filter(Boolean).join(' · ') || '시작 단계 그대로';
   return { act, why };
 };
+const lvShort = v => { const s = LV_SB[v?.sb?.[0]] ? `올인 ${v.sb[0]}` : null, b = LV_BB[v?.bb?.[0]] ? `콜 ${v.bb[0]}` : null; return s || b ? [s, b].filter(Boolean).join(' · ') : null; };
 const howOf = o => {
   const n = o.hands || 0, L = o.life, lv = lvMove(o.lv5);
   const base = o.style === '균형형' ? '균형형 — 범위표대로' : o.exploit ? `기록 ${n.toLocaleString('ko-KR')}판 — 이 사람 빈도로 맞춤` : L ? `기록 ${n}판 — 평생 기록 쪽으로 맞춤` : `기록 ${n}판 — 처음 보는 상대 평균으로`;
@@ -588,7 +589,7 @@ function liveView(s) {
       headsUp: !!t.headsUp, chips: t.money?.chips ?? null, net: t.recent?.net ?? null, bb: t.recent?.bb ?? null, hands: t.recent?.hands ?? 0,
       opponents: (t.opponents || []).slice(0, 8),
       live: t.live || null,
-      vs: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), ...howOf(o), lines: personDetail(o, null).lines.slice(0, 6) })),
+      vs: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), lv: lvShort(o.lv5), ...howOf(o), lines: personDetail(o, null).lines.slice(0, 6) })),
       ...(() => { const x = session(t.name); return x ? { series: thin(x.series, 40), sessBb: r1(x.bb), sessHands: x.hands, people: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), net: Math.round((x.vs || {})[o.name] || 0) })) } : {}; })() }; }),
   };
 }

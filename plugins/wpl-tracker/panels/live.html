@@ -40,6 +40,7 @@ ul,ol{list-style:none;margin:0;padding:0}
 .tables .side{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
 .last{margin-top:2px;font-size:13px;color:var(--mute);border-radius:6px;padding:1px 4px;margin-left:-4px;display:flex;flex-wrap:wrap;gap:0 8px}.last>span{white-space:nowrap}.tables .t .last b{display:inline}
 .last.new{background:color-mix(in srgb,var(--fg) 12%,transparent);color:var(--fg)}
+.pl{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.who{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:8px;min-height:44px;padding:0 10px;font:inherit;font-size:13px;cursor:pointer;text-align:left}.who:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 details.ppl{margin-top:2px;font-size:13px}details.ppl summary{color:var(--mute);cursor:pointer;min-height:24px;list-style-position:inside}details.ppl .pl{display:flex;flex-wrap:wrap;gap:2px 10px;padding:2px 0 0}
 .tables .t{flex:1;min-width:0}.tables .t .th b{display:inline;white-space:nowrap;flex:none}.tables .t small{display:block;color:var(--mute);font-size:13px}
 .hand{margin-top:3px;font-size:14px;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline}.hand>span{white-space:nowrap}.tables .t .hand b{display:inline;font-weight:700}.cd{font-variant-numeric:tabular-nums;letter-spacing:.5px}.cd .r{color:#d33}
@@ -453,6 +454,15 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     $('#opp-msg').textContent = on ? `${n} — 블랙리스트에서 뺐어요` : one ? `${n} — 1:1일 때만 피해요. 다른 사람이 있으면 그대로 쳐요` : `${n} — 무조건 피해요. 이 사람이 있는 방은 이번 판 끝나고 나가요`;
     draw();
   });
+  // 테이블의 사람을 누르면 그 사람 프로필(상대 탭 · 지금 테이블)로 가서 펼침
+  $('#tables').addEventListener('click', e => {
+    const b = e.target.closest('button[data-prof]'); if (!b) return;
+    const k = `now:${b.dataset.t}:${b.dataset.prof}`; openOpp.add(k); oppView = 'now';
+    document.querySelectorAll('[data-ov]').forEach(x => x.setAttribute('aria-pressed', x.dataset.ov === 'now'));
+    show('opp');
+    const d = [...document.querySelectorAll('#opps details.opp')].find(x => x.dataset.name === k);
+    if (d) { d.open = true; d.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); d.querySelector('summary').focus({ preventScroll: true }); }
+  });
   $('#opps').addEventListener('toggle', e => { const n = e.target.dataset?.name; if (n == null) return; e.target.open ? openOpp.add(n) : openOpp.delete(n); }, true);
 
   const pilots = () => (D?.hosts || []).map(h => ({ h, p: h.pilot })).filter(x => x.p);
@@ -503,14 +513,15 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     $('#tables').innerHTML = tabs.map(t => { const L = leaveOf(t), A = acting[`${t.host}|${t.b64}`], live = A && (A.busy || Date.now() < A.until) ? A : null;
       const state = L ? (L.reserved ? '나가기 예약됨' : L.ready ? '닫는 중' : '예약 거는 중') : '';
       const P = t.people || t.opponents?.map(name => ({ name })) || [], k = `${t.host}|${t.raw}`;
-      const ppl = P.map(o => `<span>${esc(o.name)}${o.badge ? ` <span class="mute">${esc(o.badge)}</span>` : ''}${o.net ? ` <span class="num ${tone(o.net)}">${signed(o.net)}</span>` : ''}</span>`).join('');
+      const lvOf = Object.fromEntries((t.vs || []).map(v => [v.name, v.lv]));
+      const ppl = P.map(o => `<button type="button" class="who" data-prof="${esc(o.name)}" data-t="${esc(t.short)}" aria-label="${esc(o.name)} 프로필 보기"><b>${esc(o.name)}</b>${o.badge ? ` <span class="mute">${esc(o.badge)}</span>` : ''}${(cfg.nashList || []).includes(o.name) ? ' <span class="mute">내시 고정</span>' : lvOf[o.name] ? ` <span class="num">${esc(lvOf[o.name])}</span>` : ''}${o.net ? ` <span class="num ${tone(o.net)}">${signed(o.net)}</span>` : ''}</button>`).join('');
       const msg = live?.text || L?.why || '';
       const meS = t.live?.seats?.find(x => x.me), aiOn = !!(meS && meS.play && !meS.folded && meS.allin);
       return `<li${aiOn ? ' class="ai-on"' : ''}><div class="t"><div class="th"><b>${esc(t.short)}</b>${multi ? ` <span class="mute small">${esc(t.acct || '')}</span>` : ''}${t.headsUp ? '<span class="tag warn">1:1</span>' : ''}${state ? `<span class="tag">${state}</span>` : ''}
           <small class="num mute">칩 ${won(t.chips)} · <span class="${tone(t.sessBb)}">${bb(t.sessBb ?? 0)}</span> ${t.sessHands ?? t.hands ?? 0}판</small></div>
         ${handLine(t.live)}
         ${lastLine(t, t.live)}
-        ${ppl ? `<details class="ppl" data-k="${esc(k)}"${pplOpen.has(k) ? ' open' : ''}><summary>같은 방 ${P.length}명 · 나와의 손익</summary><div class="pl">${ppl}</div></details>` : ''}
+        ${ppl ? `<div class="pl" aria-label="같은 방 상대 · 1:1 단계 · 나와의 손익">${ppl}</div>` : ''}
         ${msg ? `<small aria-live="polite">${esc(msg)}</small>` : ''}</div>
         <div class="side">${spark(t.series)}${evTag(t.ev != null ? { ev: t.ev } : t.evPending ? { pending: true } : null)}
         ${L ? `<button class="b" type="button" data-act="cancel" data-host="${esc(t.host)}" data-t="${esc(t.b64)}"${live?.busy ? ' disabled' : ''}>예약 취소</button>`
