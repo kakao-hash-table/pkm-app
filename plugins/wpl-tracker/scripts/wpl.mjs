@@ -75,7 +75,8 @@ function hostPut(h, s) {   // 한 대에서 받은 값(또는 오류)을 그 컴
   if (s.error) c.err = { error: s.error, detail: s.detail || null, at: s.at || new Date().toISOString() }; else { c.good = s; c.err = null; c.nick = nickOf(s) || c.nick; }
   fs.writeFileSync(hostFile(h), JSON.stringify(c));
   if (s.error || !(s.gold > 0) || unsure(acctOf(h, s))) return;
-  const known = readJ(ACCTS), label = acctOf(h, s), total = Math.round(s.gold + chipsOf(s)), old = known[label];
+  const known = readKeep(ACCTS, {}); if (!known) return;
+  const label = acctOf(h, s), total = Math.round(s.gold + chipsOf(s)), old = known[label];
   if (!old || old.total !== total || Date.parse(s.at) - Date.parse(old.at) > 60000) { known[label] = { at: s.at, total, host: h.label }; fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(ACCTS, JSON.stringify(known)); }
 }
 // 옛 스크립트(acct 칸 없음)의 게임 닉네임 — 스냅샷 테이블의 me(내 자리 이름), 없으면 최근 올인 판의 내 이름. 못 읽으면 마지막으로 읽은 것을 캐시에 둔다
@@ -646,8 +647,12 @@ async function ctl() {
 /* 거래 탭 — 코인 사고판 기록(이 컴퓨터에만, 게임 컴퓨터와 상관없음). 코인은 억, 현금은 만원 단위 그대로 저장 */
 const TRADES = path.join(DATA, 'trades.json');
 function trades(cmd, arg) {
-  const list = Array.isArray(readJ(TRADES).list) ? readJ(TRADES).list : [];
-  const save = l => { fs.mkdirSync(DATA, { recursive: true }); const tmp = TRADES + '.tmp'; fs.writeFileSync(tmp, JSON.stringify({ list: l })); fs.renameSync(tmp, TRADES); };
+  // 손으로 적은 기록이라 못 읽으면 절대 빈 목록으로 덮어쓰지 않음 — 옆으로 치우지도 않고 그 차례만 멈춤 (빈 목록으로 보고 저장해 통째로 날아간 적 있음)
+  let raw = null;
+  for (let i = 0; i < 5 && raw === null; i++) { let t; try { t = fs.readFileSync(TRADES, 'utf8'); } catch (e) { if (e.code === 'ENOENT') { raw = {}; break; } } if (t) try { raw = JSON.parse(t); } catch {} if (raw === null) napMs(40); }
+  if (raw === null) return { ok: false, error: '거래 기록 파일을 읽지 못했어요 — 기록은 그대로 두었어요. 잠시 뒤 다시 해 보세요' };
+  const list = Array.isArray(raw.list) ? raw.list : [];
+  const save = l => writeKeep(TRADES, { list: l });
   const out = l => ({ ok: true, trades: l.slice().sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at) });
   if (cmd === 'trades') return out(list);
   if (cmd === 'trade-del') {
