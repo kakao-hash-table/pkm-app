@@ -739,7 +739,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     const Wc = cfg.watch || {}, st0 = pilots().map(({ p }) => p.status?.watch).find(Boolean) || {}, cap = on.length ? Math.max(...on.map(c => P[c])) : cfg.maxTables || 0;
     const lim = Math.max(0, 12 - cap - 2), nowW = c => (st0.tables || []).filter(t => t.ch === c).length;
     $('#watch').innerHTML = [...CH].reverse().map(c => { const b = bi[c], v = Wc[c] || 0, can = b && gold >= b * n && (!on.length || P[c] > 0), k = nowW(c);
-      return `<li class="${can ? 'no' : ''}${v ? '' : ' zero'}"><div class="n"><b>${esc(c)}</b><small class="num">${can ? '들어갈 수 있어 관전 대신 앉아요' : k ? `지금 ${k}창 관전` : '들어갈 보유가 안 돼 관전만'}</small></div>
+      return `<li class="${can ? 'no' : ''}${v ? '' : ' zero'}"><div class="n"><b>${esc(c)}</b><small class="num">${can ? '들어갈 수 있어 관전 대신 앉아요' : k ? `지금 ${k}창 관전` : b && gold >= b * n ? '앉지 않는 채널(0방) — 관전만' : '보유가 모자라 관전만'}</small></div>
         <div class="step"><button type="button" data-wch="${esc(c)}" data-d="-1" aria-label="${esc(c)} 관전 창 줄이기"${v ? '' : ' disabled'}>−</button><output class="num" aria-label="${esc(c)} 관전 창">${v ? `${v}창` : '안 함'}</output><button type="button" data-wch="${esc(c)}" data-d="1" aria-label="${esc(c)} 관전 창 늘리기"${v >= 4 ? ' disabled' : ''}>+</button></div></li>`; }).join('');
     const wantN = Object.entries(Wc).filter(([c, v]) => v > 0 && !(bi[c] && gold >= bi[c] * n && (!on.length || P[c] > 0))).reduce((a, [, v]) => a + v, 0);
     $('#watch-sum').textContent = !Object.keys(Wc).length ? '관전할 채널을 고르지 않았어요'
