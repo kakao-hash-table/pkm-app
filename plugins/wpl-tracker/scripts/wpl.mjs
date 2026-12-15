@@ -91,18 +91,20 @@ function combine() {
   use = use.filter(p => !use.some(q => q !== p && q.label === p.label && Date.parse(q.good.at) > Date.parse(p.good.at)));   // 같은 계정이 두 컴퓨터에 잡히면(옮겨 접속) 새로 읽은 쪽만
   const away = Object.entries(readJ(ACCTS)).filter(([label, a]) => !use.some(p => p.label === label) && now - Date.parse(a.at) < AWAY_MS).sort(([, a], [, b]) => String(b.at).localeCompare(String(a.at)));
   const multi = HOSTS.length > 1 || use.length + away.length > 1;   // 탭(전체 + 계정마다)을 보일지
+  // 스냅샷이 잔고를 아직 못 읽었으면(다시 연결된 직후 등) 자동 운영이 2분 안에 읽은 잔고를 씀
+  for (const p of use) { const st = (p.good.pilot || p.good.seat?.pilot)?.status; p.gold = p.good.gold > 0 ? p.good.gold : st?.gold > 0 && now - (st.at || 0) < 120000 ? st.gold : null; }
   // 보유 합 = 잔고를 읽은 계정만 (아직 못 읽은 계정의 칩도 빼서 합이 반쪽짜리로 섞이지 않게)
-  const sum = use.filter(p => p.good.gold > 0);
+  const sum = use.filter(p => p.gold > 0);
   return {
     at: use.map(p => p.good.at).sort().pop(), multi,
-    gold: sum.length ? sum.reduce((a, p) => a + p.good.gold, 0) : null,
-    tables: use.flatMap(p => (p.good.tables || []).map(t => ({ ...t, name: multi ? `${t.name} · ${p.label}` : t.name, acct: p.label, host: p.h.host, ...(p.good.gold > 0 ? {} : { money: { ...t.money, chips: 0 } }) }))),
+    gold: sum.length ? sum.reduce((a, p) => a + p.gold, 0) : null,
+    tables: use.flatMap(p => (p.good.tables || []).map(t => ({ ...t, name: multi ? `${t.name} · ${p.label}` : t.name, acct: p.label, host: p.h.host, ...(p.gold > 0 ? {} : { money: { ...t.money, chips: 0 } }) }))),
     seats: Object.fromEntries(use.filter(p => p.good.seat).map(p => [p.h.host, p.good.seat])),
     pilots: Object.fromEntries(use.map(p => [p.h.host, p.good.pilot || p.good.seat?.pilot || null])),   // 자동 운영(설정·상태) — 실시간 패널   // 자리 관리 정보(컴퓨터마다) — '자리' 목록
     prizes: use.flatMap(p => (p.good.prizes || []).map(x => ({ ...x, acct: x.me || p.label }))).sort((x, y) => String(x.at).localeCompare(String(y.at))),   // 오늘 터진 피기·잭팟 (me = 받은 계정)
     lobbies: use.filter(p => p.good.lobby).map(p => ({ ...p.good.lobby, host: p.h.host, label: p.label })),   // 로비 AoF 탭(채널·테이블·펼쳐 본 사람) — 실시간 패널 '로비'
     accts: [
-      ...use.map(p => ({ label: p.label, ...(p.label === p.h.label && p.nick ? { nick: p.nick } : {}), host: p.h.label, hk: p.h.host, gold: p.good.gold > 0 ? p.good.gold : null, chips: chipsOf(p.good), tables: p.good.tables?.length || 0,
+      ...use.map(p => ({ label: p.label, ...(p.label === p.h.label && p.nick ? { nick: p.nick } : {}), host: p.h.label, hk: p.h.host, gold: p.gold > 0 ? p.gold : null, chips: chipsOf(p.good), tables: p.good.tables?.length || 0,
         at: p.good.at, inSum: sum.includes(p), err: errNewer(p) ? p.err.error : null, ...(unsure(p.label) ? { unsure: true } : {}) })),
       ...away.map(([label, a]) => ({ label, gold: null, last: a.total, chips: 0, tables: 0, at: a.at, away: true, inSum: false })),   // 지금 접속하지 않은 계정 — 마지막 값만
     ],
