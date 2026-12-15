@@ -17,6 +17,18 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const profile = args.profile ? path.resolve(args.profile) : path.resolve(here, '..', '..', '..');   // <프로필>/_플러그인/wpl-tracker/scripts
 const DATA = path.join(profile, '_플러그인', '.data', 'wpl-tracker'), CACHE = path.join(DATA, '.cache'), HIST = path.join(DATA, 'history.json'), SNAP = path.join(CACHE, 'snap.json'), SESS = path.join(DATA, 'sessions.json'), OPP = path.join(DATA, 'opponents.json'), ACCTS = path.join(DATA, 'accounts.json');
 const readJ = (f, d = {}) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
+// 쌓아 가는 기록(상대·세션·보유) 읽기·쓰기: 파일이 있는데 못 읽으면 null — 빈 것으로 보고 덮어쓰면 기록이 통째로 날아감(12-13~15 다섯 번). 쓰기는 임시 파일 → 이름 바꾸기
+const napMs = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+function readKeep(f, d) {
+  for (let i = 0; i < 5; i++) {
+    let t; try { t = fs.readFileSync(f, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return d; }
+    if (t) try { return JSON.parse(t); } catch {}
+    napMs(40);
+  }
+  try { if (Date.now() - fs.statSync(f).mtimeMs > 60000) { fs.mkdirSync(CACHE, { recursive: true }); fs.renameSync(f, path.join(CACHE, `${path.basename(f)}.bad`)); return d; } } catch {}   // 1분 넘게 깨진 채면 옆으로 치워 두고 새로 시작
+  return null;
+}
+const writeKeep = (f, v) => { fs.mkdirSync(DATA, { recursive: true }); fs.mkdirSync(CACHE, { recursive: true }); const tmp = path.join(CACHE, `${path.basename(f)}.${process.pid}.tmp`); fs.writeFileSync(tmp, JSON.stringify(v)); fs.renameSync(tmp, f); };
 const b64 = x => Buffer.from(String(x), 'utf8').toString('base64');
 const CJ = {};   // 실시간 패널은 0.3초마다 다시 그림 — 파일은 바뀐 때만 다시 읽음
 const readC = (f, d = {}) => { let m; try { m = fs.statSync(f).mtimeMs; } catch { return d; } const c = CJ[f]; if (c && c.m === m) return c.v; const v = readJ(f, d); CJ[f] = { m, v }; return v; };
@@ -120,20 +132,20 @@ async function snapshot() {
 // 게임 컴퓨터에서 받은 한 장 → 캐시·보유 코인 기록·판 결과 쌓기
 function ingest(s) {
   fs.mkdirSync(CACHE, { recursive: true }); fs.writeFileSync(SNAP, JSON.stringify(s));
-  if (s.gold > 0 && !(s.accts || []).some(a => a.inSum && a.unsure)) {
-    let h = []; try { h = JSON.parse(fs.readFileSync(HIST, 'utf8')); } catch {}
+  let h = s.gold > 0 && !(s.accts || []).some(a => a.inSum && a.unsure) ? readKeep(HIST, []) : null;
+  if (h) {
     const last = h[h.length - 1];
     const per = (s.accts || []).filter(a => a.inSum).map(a => [a.label, Math.round(a.gold + a.chips)]);   // 계정별 보유(계정 탭의 오늘·그래프)
     if (!last || Date.parse(s.at) - Date.parse(last.t) >= 60000 || (last.k || '') !== acctKey(s)) h.push({ t: s.at, gold: Math.round(s.gold), total: totalOf(s), ...(acctKey(s) ? { k: acctKey(s) } : {}), ...(per.length ? { a: Object.fromEntries(per) } : {}) });
     const keep = Date.now() - 4 * 864e5; h = h.filter(p => Date.parse(p.t) >= keep);
-    fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(HIST, JSON.stringify(h));
+    writeKeep(HIST, h);
   }
   return keep(s);
 }
 function keep(s) {   // 판 결과를 테이블별로 쌓는다 (같은 판은 한 번만)
   if (Array.isArray(s.tables)) {
-    let ss = {}; try { ss = JSON.parse(fs.readFileSync(SESS, 'utf8')); } catch {}
-    let op = {}; try { op = JSON.parse(fs.readFileSync(OPP, 'utf8')); } catch {}
+    const ss = readKeep(SESS, {}), op = readKeep(OPP, {});
+    if (!ss || !op) return s;   // 못 읽은 차례는 건너뜀 — 같은 판은 다음 차례에 다시 옴
     for (const t of s.tables) {
       // 같은 이름([12])이라도 방 번호가 바뀌면(다시 들어감·방 이동) 게임처럼 새로 셈 — 전엔 이름으로만 묶어 이어 붙였음
       if (ss[t.name] && t.room && ss[t.name].room && ss[t.name].room !== t.room) delete ss[t.name];
@@ -166,9 +178,9 @@ function keep(s) {   // 판 결과를 테이블별로 쌓는다 (같은 판은 �
       }
     }
     for (const d of Object.keys(op).sort().slice(0, -7)) delete op[d];
-    fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(OPP, JSON.stringify(op));
+    writeKeep(OPP, op);
     for (const k of Object.keys(ss)) if (Date.parse(s.at) - Date.parse(ss[k].last) > 10 * 60000) delete ss[k];   // 10분 넘게 안 보이면 일어난 것으로 본다
-    fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(SESS, JSON.stringify(ss));
+    writeKeep(SESS, ss);
   }
   return s;
 }
@@ -542,7 +554,8 @@ function liveView(s) {
   const op = readC(OPP), day = Object.keys(op).sort().pop(), DAY = dayData(op, day, null), O = DAY.opp || {};
   const here = {}; for (const t of s.tables || []) for (const o of t.opps || (t.opponents || []).map(name => ({ name }))) (here[o.name] ||= { o, tables: [] }).tables.push(String(t.name).replace(/^AoF\s+/, '').replace(/ · [^·]+$/, ''));
   const badgeOf = o => o ? (o.style === '균형형' ? '균형형' : typeBadge(o.type) || (o.exploit ? '익스' : null)) : null;
-  const opps = Object.entries(O).filter(([n, o]) => o.net || here[n]).sort(([n1, a], [n2, b]) => (here[n2] ? 1 : 0) - (here[n1] ? 1 : 0) || Math.abs(b.net) - Math.abs(a.net)).slice(0, 30 + Object.keys(here).length)
+  const cand = Object.entries(O).filter(([n, o]) => o.net || here[n]), many = new Set(cand.slice().sort(([, a], [, b]) => b.hands - a.hands).slice(0, 10).map(([n]) => n));   // 많이 친 상대는 오간 돈이 작아도 남김('같이 친 판 많은 순')
+  const opps = cand.sort(([n1, a], [n2, b]) => (here[n2] ? 1 : 0) - (here[n1] ? 1 : 0) || Math.abs(b.net) - Math.abs(a.net)).filter(([n], i) => i < 30 + Object.keys(here).length || many.has(n))
     .map(([name, o]) => { const w = here[name]; return { name, net: Math.round(o.net), bb: r1(o.bb), hands: o.hands, luck: r1(o.luck || 0), skill: r1(o.bb - (o.luck || 0) + rakeOf(o)), at: w ? w.tables : null, badge: badgeOf(w?.o), ...(w ? { lines: personDetail(w.o, null).lines.slice(0, 6) } : {}) }; });
   for (const [name, w] of Object.entries(here)) if (!O[name] && opps.length < 40) opps.push({ name, net: 0, bb: 0, hands: 0, at: w.tables, badge: badgeOf(w.o), lines: personDetail(w.o, null).lines.slice(0, 6) });
   const moved = (s.tables || []).flatMap(t => (t.allins || []).map(a => [t, a])).sort(([, x], [, y]) => String(y.at).localeCompare(String(x.at))).slice(0, 10)
