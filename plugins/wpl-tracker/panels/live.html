@@ -602,7 +602,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   function drawLob() {
     const L = D.lobby;
     if (!L) { $('#lob-note').textContent = '로비를 읽는 중이에요 — 게임이 로비 AoF 탭에 있어야 보여요. 처음엔 20~40초 걸려요'; $('#lob-ch').innerHTML = ''; $('#lob-th').textContent = '테이블'; $('#lob-t').innerHTML = ''; return; }
-    const bi = buyins(), gold = Math.max(0, ...(D.hosts || []).map(h => (h.gold || 0) + (h.chips || 0))), n = cfg.bi || 100, P = cfg.perCh || {};
+    const bi = buyins(), gold = pilots().map(({ p }) => p.status?.gold).find(v => v > 0) ?? Math.max(0, ...(D.hosts || []).map(h => (h.gold || 0) + (h.chips || 0))), n = cfg.bi || 100, P = cfg.perCh || {};
     const order = c => { const i = CH.indexOf(c); return i < 0 ? 99 : i; };
     const G = (L.groups || []).filter(g => CH.includes(g.name)).sort((a, b) => order(b.name) - order(a.name));
     $('#lob-note').textContent = `WPL 로비에서 ${L.channel || '채널'}을 보는 중 · 사람 이름은 로비에서 펼쳐 본 테이블과 내가 앉은 테이블만 보여요 · 기대 = 100판당 bb (앉지 않은 방은 가장 좋은 빈자리 기준)`;
@@ -724,7 +724,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       document.querySelector(`[data-evk="${k}"][data-evd="-1"]`).disabled = v == null; document.querySelector(`[data-evk="${k}"][data-evd="1"]`).disabled = v === EVS[EVS.length - 1]; }
     if (document.activeElement !== $('#bl') && !pend.bl) $('#bl').value = (cfg.blacklist || []).join('\n');
     if (document.activeElement !== $('#bl1') && !pend.bl1 && !pend.bl) $('#bl1').value = (cfg.blacklist1v1 || []).join('\n');
-    const bi = buyins(), gold = Math.max(0, ...(D?.hosts || []).map(h => (h.gold || 0) + (h.chips || 0))), n = cfg.bi || 100, x = cfg.exitBi || 50;
+    const bi = buyins(), pg = pilots().map(({ p }) => p.status?.gold).find(v => v > 0), gold = pg ?? Math.max(0, ...(D?.hosts || []).map(h => (h.gold || 0) + (h.chips || 0))), n = cfg.bi || 100, x = cfg.exitBi || 50;   // 자동 운영이 판단에 쓰는 보유(상태 gold)를 먼저
     const fixed = pilots().map(({ p }) => p.cfg?.channel).find(Boolean), P = cfg.perCh || {}, plan = pilots().map(({ p }) => p.status?.plan).find(Boolean) || [];
     const sat = c => (D?.tables || []).filter(t => String(t.short || '').split(' ')[0] === c).length;
     $('#per').innerHTML = [...CH].reverse().map(c => { const b = bi[c], v = P[c] || 0, can = b && gold >= b * n, k = sat(c);
