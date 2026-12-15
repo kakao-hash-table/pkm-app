@@ -742,7 +742,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       return `<li class="${can ? 'no' : ''}${v ? '' : ' zero'}"><div class="n"><b>${esc(c)}</b><small class="num">${can ? '들어갈 수 있어 관전 대신 앉아요' : k ? `지금 ${k}창 관전` : b && gold >= b * n ? '앉지 않는 채널(0방) — 관전만' : '보유가 모자라 관전만'}</small></div>
         <div class="step"><button type="button" data-wch="${esc(c)}" data-d="-1" aria-label="${esc(c)} 관전 창 줄이기"${v ? '' : ' disabled'}>−</button><output class="num" aria-label="${esc(c)} 관전 창">${v ? `${v}창` : '안 함'}</output><button type="button" data-wch="${esc(c)}" data-d="1" aria-label="${esc(c)} 관전 창 늘리기"${v >= 4 ? ' disabled' : ''}>+</button></div></li>`; }).join('');
     const wantN = Object.entries(Wc).filter(([c, v]) => v > 0 && !(bi[c] && gold >= bi[c] * n && (!on.length || P[c] > 0))).reduce((a, [, v]) => a + v, 0);
-    $('#watch-sum').textContent = !Object.keys(Wc).length ? '관전할 채널을 고르지 않았어요'
+    $('#watch-sum').textContent = !Object.keys(Wc).length ? '관전할 채널을 고르지 않았어요' : st0.notReady ? `아직 관전을 시작하지 않아요 — ${st0.notReady}`
       : !wantN ? '고른 채널은 지금 들어갈 수 있어 관전하지 않고 앉아요'
       : wantN > lim ? `최대 방이 ${cap}방이라 관전은 ${lim}창까지만 열어요 (고른 ${wantN}창)` : `관전 ${wantN}창을 열어 둬요`;
   }
@@ -818,6 +818,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   });
   // 관전 창 한 줄 — '관전 2창 · 프로 [3] 4명 · 프로 [7] 3명'
   function watchLine(w) {
+    if (w?.notReady) return `<p class="why">관전 대기 — ${esc(w.notReady)}</p>`;
     const T = w?.tables || []; if (!T.length && !(w?.closing || []).length) return '';
     return `<p class="why num">관전 ${T.length}창${T.length ? ' · ' + T.map(t => `${esc(String(t.name).replace(/^AoF /, ''))} ${t.players ?? '?'}명`).join(' · ') : ''}${w.closing?.length ? ` · 닫는 중 ${w.closing.length}` : ''}</p>`;
   }
