@@ -158,6 +158,12 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <div><span class="mute">오늘</span><b id="today" class="num">—</b></div>
       <div><span class="mute">앉은 방</span><b id="seated" class="num">—</b></div>
     </div>
+    <div class="sum" id="sk" hidden>
+      <div><span class="mute">오늘 결과</span><b id="sk-bb" class="num">—</b></div>
+      <div><span class="mute">운</span><b id="sk-luck" class="num">—</b></div>
+      <div><span class="mute">실력</span><b id="sk-skill" class="num">—</b></div>
+    </div>
+    <p class="mute small" id="sk-note" hidden></p>
     <div class="ai"><h3>내 올인 승부 <span class="mute small">진행 중 · 방금 끝난 것</span></h3><ul id="ai-list"></ul><p id="ai-empty" class="mute small">지금 올인 승부가 없어요</p></div>
     <h3>테이블 <span class="mute small">그래프는 이 방에서의 누적 bb</span></h3>
     <ul id="tables" class="tables"></ul>
@@ -501,6 +507,10 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     $('#gold').textContent = won(total);
     const st = D.today?.start, delta = st != null && D.gold != null ? total - st : null;
     $('#today').textContent = delta == null ? '—' : signed(delta); $('#today').className = `num ${tone(delta)}`;
+    { const Lv = D.levels || [], n = Lv.reduce((a, l) => a + l.hands, 0), s = k => Lv.reduce((a, l) => a + (l[k] || 0), 0), ci = Math.sqrt(Lv.reduce((a, l) => a + (l.ci || 0) ** 2, 0));
+      $('#sk').hidden = $('#sk-note').hidden = !n;
+      if (n) { $('#sk-bb').textContent = bb(s('bb')); $('#sk-bb').className = `num ${tone(s('bb'))}`; $('#sk-luck').textContent = bb(s('luck')); $('#sk-skill').textContent = bb(s('skill')); $('#sk-skill').className = `num ${tone(s('skill'))}`;
+        $('#sk-note').textContent = `오늘 ${n.toLocaleString('ko-KR')}판 · 실력 = 결과에서 운과 레이크를 뺀 몫${ci ? ` · 운만으로도 ±${Math.round(ci)}bb는 움직여요` : ''}`; } }
     { const m = pilots().map(({ p }) => p.status?.maxTables).find(x => x != null) ?? cfg.maxTables; $('#seated').textContent = `${tabs.length}${m && tabs.length <= m ? ` / ${m}` : ''}`; }
     // 지금 판 진행: 내 상태·핸드 + 아직 판에 남은 상대(올인·차례·공개된 핸드)
     const cardsH = cs => cs ? `<span class="cd">${cs.map(c => { const r = c[0] === 'T' ? '10' : c[0], su = { s: '♠', h: '♥', d: '♦', c: '♣' }[c[1]] || ''; return /[hd]/.test(c[1]) ? `<span class="r">${r}${su}</span>` : `${r}${su}`; }).join('')}</span>` : '';
