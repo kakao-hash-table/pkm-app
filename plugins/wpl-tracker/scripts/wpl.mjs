@@ -273,10 +273,18 @@ function personDetail(o, d) {
   return { ...(stats.length ? { stats } : {}), lines: lines.slice(0, 10) };
 }
 // 이 상대를 어떻게 치는지 — 출발점(범위표·빈도·평생 기록·처음 보는 상대 평균) + 방 평균과 5%p 넘게 다른 곳에서 판단이 움직이는 방향 (최대 3개)
+// 1:1 5단계(판단 서버가 이 상대에게 지금 쓰는 단계): lv5 = { sb: [단계, 이유, 연속 폴드], bb: [단계, 이유] } — 3 = 내시, 낮을수록 내 올인이 넓고 높을수록 좁음·콜이 넓음
+const LV_SB = { 1: 82, 2: 71, 3: 58, 4: 47, 5: 42 }, LV_BB = { 3: 36, 4: 42, 5: 53 };
+const lvMove = v => {
+  const sb = v?.sb, bb = v?.bb; if (!LV_SB[sb?.[0]] && !LV_BB[bb?.[0]]) return null;
+  const act = ['1:1', LV_SB[sb?.[0]] ? `올인 ${sb[0]}단계(${LV_SB[sb[0]]}%)` : null, LV_BB[bb?.[0]] ? `콜 ${bb[0]}단계(${LV_BB[bb[0]]}%)` : null].filter(Boolean).join(' · ').replace('1:1 · ', '1:1 ');
+  const why = [sb?.[1] && sb[1] !== '시작' ? `올인: ${sb[1]}${sb[1] === '계단' && sb[2] ? ` (연속 폴드 ${sb[2]}번)` : ''}` : null, bb?.[1] && bb[1] !== '시작' ? `콜: ${bb[1]}` : null].filter(Boolean).join(' · ') || '시작 단계 그대로';
+  return { act, why };
+};
 const howOf = o => {
-  const n = o.hands || 0, L = o.life;
+  const n = o.hands || 0, L = o.life, lv = lvMove(o.lv5);
   const base = o.style === '균형형' ? '균형형 — 범위표대로' : o.exploit ? `기록 ${n.toLocaleString('ko-KR')}판 — 이 사람 빈도로 맞춤` : L ? `기록 ${n}판 — 평생 기록 쪽으로 맞춤` : `기록 ${n}판 — 처음 보는 상대 평균으로`;
-  if (o.style === '균형형') return { base, moves: [] };
+  if (o.style === '균형형') return { base, moves: lv ? [lv] : [] };
   const moves = (o.read?.spots || []).filter(x => x[4] >= 10 && Math.abs(x[1] - x[2]) >= 5)
     .sort((a, b) => Math.abs(b[1] - b[2]) * Math.sqrt(b[4]) - Math.abs(a[1] - a[2]) * Math.sqrt(a[4])).slice(0, 3)
     .map(([k, f, pf]) => { const more = f > pf; if (!k.includes('→')) return { why: `${k} 올인 ${f}% (방 ${pf}%)`, act: more ? '받으면 넓게 콜' : '받으면 좁게 콜' };
@@ -286,7 +294,7 @@ const howOf = o => {
     if (L.fta >= 70 || L.fta <= 45) moves.push({ why: `올인 받고 접음 ${L.fta}%`, act: L.fta >= 70 ? '내 올인 넓힘' : '내 올인 좁힘' });
   }
   const by = new Map(); for (const m of moves) by.has(m.act) ? by.get(m.act).push(m.why) : by.set(m.act, [m.why]);   // 같은 대응은 한 줄로
-  return { base, moves: [...by].map(([act, w]) => ({ act, why: w.join(' · ') })) };
+  return { base, moves: [...(lv ? [lv] : []), ...[...by].map(([act, w]) => ({ act, why: w.join(' · ') }))] };
 };
 const peopleOf = (t, vs = {}, D = {}) => {
   const here = t.opps || (t.opponents || []).map(name => ({ name })), seated = new Set(here.map(o => o.name));
