@@ -190,6 +190,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   <section id="p-opp" role="tabpanel" aria-labelledby="tab-opp" hidden>
     <div class="bar"><div class="seg" role="group" aria-label="상대 보기"><button type="button" data-ov="now" aria-pressed="true">지금 테이블</button><button type="button" data-ov="today" aria-pressed="false">오늘</button><button type="button" data-ov="life" aria-pressed="false">누적</button><button type="button" data-ov="cand" aria-pressed="false">후보</button><button type="button" data-ov="evl" aria-pressed="false">퇴장</button></div>
       <label class="sort" id="sort-wrap" hidden>정렬 <select id="opp-sort"><option value="big">크게 오간 순</option><option value="win">내가 딴 순</option><option value="lose">내가 잃은 순</option><option value="hands">같이 친 판 많은 순</option></select></label><div id="scope-opp"></div></div>
+    <div class="blb"><button type="button" id="opp-back" hidden>← 보던 테이블로 돌아가기</button></div>
     <p id="opp-note" class="hint"></p><p id="opp-msg" class="hint" role="status"></p>
     <div id="opps"></div>
   </section>
@@ -329,8 +330,9 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   /* 탭 — 화살표로도 옮김 */
   const TABS = ['now', 'lob', 'rec', 'opp', 'tr', 'set'];
+  let backProf = null;
   function show(k, focus) {
-    tab = k;
+    tab = k; if (k !== 'opp') { backProf = null; $('#opp-back').hidden = true; }
     for (const x of TABS) { const b = $(`#tab-${x}`), on = x === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $(`#p-${x}`).hidden = !on; }
     if (focus) $(`#tab-${k}`).focus();
     if (k === 'tr') loadTr();
@@ -459,9 +461,14 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     const b = e.target.closest('button[data-prof]'); if (!b) return;
     const k = `now:${b.dataset.t}:${b.dataset.prof}`; openOpp.add(k); oppView = 'now';
     document.querySelectorAll('[data-ov]').forEach(x => x.setAttribute('aria-pressed', x.dataset.ov === 'now'));
-    show('opp');
+    show('opp'); backProf = { t: b.dataset.t, name: b.dataset.prof }; $('#opp-back').hidden = false;
     const d = [...document.querySelectorAll('#opps details.opp')].find(x => x.dataset.name === k);
     if (d) { d.open = true; d.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); d.querySelector('summary').focus({ preventScroll: true }); }
+  });
+  $('#opp-back').addEventListener('click', () => {
+    const p = backProf; show('now'); if (!p) return;
+    const w = [...document.querySelectorAll('#tables button[data-prof]')].find(x => x.dataset.t === p.t && x.dataset.prof === p.name) || [...document.querySelectorAll('#tables button[data-prof]')].find(x => x.dataset.t === p.t);
+    if (w) { w.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); w.focus({ preventScroll: true }); }
   });
   $('#opps').addEventListener('toggle', e => { const n = e.target.dataset?.name; if (n == null) return; e.target.open ? openOpp.add(n) : openOpp.delete(n); }, true);
 
