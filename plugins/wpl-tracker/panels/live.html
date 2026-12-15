@@ -274,6 +274,13 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <p class="st" id="st-per" aria-live="polite"></p>
     </div>
     <div class="field">
+      <span class="lab" id="l-watch">관전 창</span>
+      <p class="hint" style="margin:0 0 4px">앉지 않고 열어 둬 판 기록만 모아요. 들어갈 수 있는 채널은 관전하지 않고 앉을 후보로 써요. 앉는 방이 먼저라 12 − 최대 방 − 2창까지만 열어요</p>
+      <ul class="per" id="watch" aria-labelledby="l-watch"></ul>
+      <p class="persum" id="watch-sum" aria-live="polite"></p>
+      <p class="st" id="st-watch" aria-live="polite"></p>
+    </div>
+    <div class="field">
       <label for="bl">블랙리스트 · 무조건 피하기</label>
       <textarea id="bl" rows="3" placeholder="닉네임을 한 줄에 하나씩" autocomplete="off" spellcheck="false"></textarea>
       <p class="hint">이 사람이 있는 방은 앉지 않고, 앉은 방에 들어오면 이번 판 끝나고 나가요</p>
@@ -309,7 +316,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   let D = null, lastAt = 0, connErr = '', tab = 'now', oppView = 'now', scope = 'me';
   const ST = { jp: {}, opphist: {} };   // 수집 기록 통계 — 탭을 열 때 한 번 가져옴(게임 컴퓨터가 10분 캐시)
-  const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, exitBi: 50, blacklist: [], blacklist1v1: [], perCh: {}, minEv: null, minEv4: null };
+  const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, exitBi: 50, blacklist: [], blacklist1v1: [], perCh: {}, minEv: null, minEv4: null, watch: {} };
   const hm = t => t === '24:00' ? '00:00' : t || '';
   const pend = {}, busyT = {}, acting = {}, openOpp = new Set();
 
@@ -379,6 +386,13 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     const c = b.dataset.ch, v = Math.min(12, Math.max(0, (cfg.perCh[c] || 0) + +b.dataset.d));
     cfg.perCh = { ...cfg.perCh, [c]: v }; if (!v) delete cfg.perCh[c];
     pend.per = Date.now(); stat('per', ''); later('per', () => save('per', { perCh: cfg.perCh }), 450); draw();
+  });
+  // 관전 창 수 (채널마다 0~4)
+  $('#watch').addEventListener('click', e => {
+    const b = e.target.closest('button[data-wch]'); if (!b) return;
+    const c = b.dataset.wch, v = Math.min(4, Math.max(0, ((cfg.watch || {})[c] || 0) + +b.dataset.d));
+    cfg.watch = { ...(cfg.watch || {}), [c]: v }; if (!v) delete cfg.watch[c];
+    pend.watch = Date.now(); stat('watch', ''); later('watch', () => save('watch', { watch: cfg.watch }), 450); draw();
   });
   const listOf = el => [...new Set(el.value.split(/\n|,/).map(x => x.trim()).filter(Boolean))].slice(0, 50);
   for (const [k, key] of [['bl', 'blacklist'], ['bl1', 'blacklist1v1']]) {
@@ -721,6 +735,16 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       : !on.length ? `채널을 하나도 고르지 않아 예전 방식(최대 ${cfg.maxTables}방, 보유로 고른 채널)으로 돌아요`
       : !go.length ? `보유 ${won(gold)} — 고른 채널 중 들어갈 수 있는 곳이 없어요. 입장 BI를 낮춰 보세요`
       : go.map((c, i) => i ? `자리 없으면 ${c}로 채워 합계 ${P[c]}방까지` : `${c} ${P[c]}방까지`).join(' → ');
+    // 관전 창
+    const Wc = cfg.watch || {}, st0 = pilots().map(({ p }) => p.status?.watch).find(Boolean) || {}, cap = on.length ? Math.max(...on.map(c => P[c])) : cfg.maxTables || 0;
+    const lim = Math.max(0, 12 - cap - 2), nowW = c => (st0.tables || []).filter(t => t.ch === c).length;
+    $('#watch').innerHTML = [...CH].reverse().map(c => { const b = bi[c], v = Wc[c] || 0, can = b && gold >= b * n && (!on.length || P[c] > 0), k = nowW(c);
+      return `<li class="${can ? 'no' : ''}${v ? '' : ' zero'}"><div class="n"><b>${esc(c)}</b><small class="num">${can ? '들어갈 수 있어 관전 대신 앉아요' : k ? `지금 ${k}창 관전` : '들어갈 보유가 안 돼 관전만'}</small></div>
+        <div class="step"><button type="button" data-wch="${esc(c)}" data-d="-1" aria-label="${esc(c)} 관전 창 줄이기"${v ? '' : ' disabled'}>−</button><output class="num" aria-label="${esc(c)} 관전 창">${v ? `${v}창` : '안 함'}</output><button type="button" data-wch="${esc(c)}" data-d="1" aria-label="${esc(c)} 관전 창 늘리기"${v >= 4 ? ' disabled' : ''}>+</button></div></li>`; }).join('');
+    const wantN = Object.entries(Wc).filter(([c, v]) => v > 0 && !(bi[c] && gold >= bi[c] * n && (!on.length || P[c] > 0))).reduce((a, [, v]) => a + v, 0);
+    $('#watch-sum').textContent = !Object.keys(Wc).length ? '관전할 채널을 고르지 않았어요'
+      : !wantN ? '고른 채널은 지금 들어갈 수 있어 관전하지 않고 앉아요'
+      : wantN > lim ? `최대 방이 ${cap}방이라 관전은 ${lim}창까지만 열어요 (고른 ${wantN}창)` : `관전 ${wantN}창을 열어 둬요`;
   }
 
   /* 거래 — 코인(억)·현금(만원) 사고판 기록. 이 컴퓨터(pkm)에만 저장 */
@@ -792,15 +816,20 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       TR.list = r.out.trades; TR.ver++; TR.undo = null; trMsg('되돌렸어요'); drawTr();
     }
   });
+  // 관전 창 한 줄 — '관전 2창 · 프로 [3] 4명 · 프로 [7] 3명'
+  function watchLine(w) {
+    const T = w?.tables || []; if (!T.length && !(w?.closing || []).length) return '';
+    return `<p class="why num">관전 ${T.length}창${T.length ? ' · ' + T.map(t => `${esc(String(t.name).replace(/^AoF /, ''))} ${t.players ?? '?'}명`).join(' · ') : ''}${w.closing?.length ? ` · 닫는 중 ${w.closing.length}` : ''}</p>`;
+  }
   function draw() {
     if (!D) return;
     const ps = pilots(), first = ps[0]?.p?.cfg;
-    if (first) for (const [k, keys] of [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['ev', ['minEv', 'minEv4']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']]])
+    if (first) for (const [k, keys] of [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['ev', ['minEv', 'minEv4']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']], ['watch', ['watch']]])
       if (!pend[k]) for (const key of keys) if (first[key] != null) cfg[key] = first[key];
     drawOn();
     const multi = (D.hosts || []).length > 1;
     $('#phase').innerHTML = D.error ? `<div>게임 컴퓨터 값을 읽지 못했어요</div><p class="why">${esc(D.detail || D.error)}</p>`
-      : ps.length ? ps.map(({ h, p }) => `<div>${multi ? esc(h.label) + ' · ' : ''}${esc(PHASE(p, p.cfg || {}))}</div>${p.status?.plan?.length ? `<p class="why num">${p.status.plan.map(x => `${esc(x.ch)} ${x.n}/${x.max}${!x.ok ? ' 보유 부족' : x.skip ? ` 자리 없어 ${Math.ceil(x.skip / 60)}분 건너뜀` : ''}`).join(' · ')}</p>` : ''}${p.status?.reason ? `<p class="why">${esc(p.status.reason)}</p>` : ''}`).join('')
+      : ps.length ? ps.map(({ h, p }) => `<div>${multi ? esc(h.label) + ' · ' : ''}${esc(PHASE(p, p.cfg || {}))}</div>${p.status?.plan?.length ? `<p class="why num">${p.status.plan.map(x => `${esc(x.ch)} ${x.n}/${x.max}${!x.ok ? ' 보유 부족' : x.skip ? ` 자리 없어 ${Math.ceil(x.skip / 60)}분 건너뜀` : ''}`).join(' · ')}</p>` : ''}${p.status?.reason ? `<p class="why">${esc(p.status.reason)}</p>` : ''}${watchLine(p.status?.watch)}`).join('')
       : '<div>게임 컴퓨터에 자동 운영이 아직 없어요</div><p class="why">게임 컴퓨터의 aof 스크립트를 업데이트하면 켤 수 있어요</p>';
     if (D.error) return;
     ({ now: drawNow, lob: drawLob, rec: drawRec, opp: drawOpp, tr: drawTr, set: drawSet })[tab]();
