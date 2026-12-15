@@ -5664,7 +5664,7 @@ function vPanel(id, name, top){
     <iframe id="pn-frame" class="pn-frame" title="${esc(name)}" data-id="${esc(id)}" data-name="${esc(name)}" sandbox="allow-scripts allow-forms"></iframe>
   </div>`;
 }
-function pnClose(){ if (PN.es) PN.es.close(); if (PN.onMsg) window.removeEventListener('message', PN.onMsg); Object.assign(PN, { key:'', frame:null, es:null, onMsg:null, last:null }); }
+function pnClose(){ if (PN.offBack) PN.offBack(); if (PN.es) PN.es.close(); if (PN.onMsg) window.removeEventListener('message', PN.onMsg); Object.assign(PN, { key:'', frame:null, es:null, onMsg:null, last:null, offBack:null }); }
 async function pnMount(){
   const frame = $('#pn-frame');
   if (!frame){ if (PN.key) pnClose(); return; }
@@ -5689,11 +5689,18 @@ async function pnMount(){
   frame.addEventListener('load', () => { post({ pkm:'hello', theme }); if (PN.last) post(PN.last); }, { once:true });
   frame.srcdoc = info.html; status('');
   if (info.live){
-    const es = PN.es = new EventSource(`/api/profile/${encodeURIComponent(S.profile)}${sub}/live`);
-    es.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch { return; }
+    // 앱을 잠시 다른 화면·다른 앱에 두었다 돌아오면 연결이 말없이 멈춰 있을 수 있다 — 20초 넘게 아무것도 안 왔으면 다시 잇는다
+    const open = () => { const es = PN.es = new EventSource(`/api/profile/${encodeURIComponent(S.profile)}${sub}/live`); PN.got = Date.now(); return es; };
+    const back = () => { if (document.visibilityState !== 'visible' || PN.key !== key || !PN.es || Date.now() - PN.got < 20000) return; PN.es.close(); wire(open()); };
+    document.addEventListener('visibilitychange', back); window.addEventListener('focus', back);
+    PN.offBack = () => { document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back); };
+    const wire = es => {
+    es.onmessage = ev => { PN.got = Date.now(); let m; try { m = JSON.parse(ev.data); } catch { return; }
       if (m.type === 'live'){ PN.last = { pkm:'live', data:m.data }; post(PN.last); } else post({ pkm:'status', ok:false, error:m.error }); };
     es.onerror = () => post({ pkm:'status', ok:false, error:'연결이 끊겨 다시 잇는 중이에요' });
-    es.onopen = () => post({ pkm:'status', ok:true });
+    es.onopen = () => { PN.got = Date.now(); post({ pkm:'status', ok:true }); };
+    };
+    wire(open());
   }
 }
 function hdMount(){ const slot = $('#hd-slot'); if (slot && HD_NOW && window.PKMHoldemUI) PKMHoldemUI.mount(slot, HD_NOW); }

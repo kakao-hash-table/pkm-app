@@ -314,7 +314,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const SUIT = { s: '♠', h: '♥', d: '♦', c: '♣' };
   const cards = c => c ? c.split(' ').map(x => `<span class="${x[1] === 'h' || x[1] === 'd' ? 'r' : ''}">${esc(x[0] + (SUIT[x[1]] || x[1] || ''))}</span>`).join('') : '패 안 보임';
 
-  let D = null, lastAt = 0, connErr = '', tab = 'now', oppView = 'now', scope = 'me';
+  let D = null, lastGold = null, lastAt = 0, connErr = '', tab = 'now', oppView = 'now', scope = 'me';
   const ST = { jp: {}, opphist: {} };   // 수집 기록 통계 — 탭을 열 때 한 번 가져옴(게임 컴퓨터가 10분 캐시)
   const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, exitBi: 50, blacklist: [], blacklist1v1: [], perCh: {}, minEv: null, minEv4: null, watch: {} };
   const hm = t => t === '24:00' ? '00:00' : t || '';
@@ -468,6 +468,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const lastSeen = {}, lastNew = {}, pplOpen = new Set(), aiDone = new Map(), aiLive = new Map();   // aiDone: 방금 끝난 내 올인 승부 · aiLive: 진행 중이던 승부 — 결과가 올 때까지 남김
   document.addEventListener('toggle', e => { const d = e.target; if (d.matches?.('details.ppl')) d.open ? pplOpen.add(d.dataset.k) : pplOpen.delete(d.dataset.k); }, true);
   function drawNow() {
+    if (D.gold > 0) lastGold = { v: D.gold, at: Date.now() }; else if (lastGold && Date.now() - lastGold.at < 600000) D = { ...D, gold: lastGold.v };   // 보유를 잠깐 못 읽은 차례에는 10분 안의 마지막 값을 유지
     const tabs = D.tables || [], multi = new Set(tabs.map(t => t.host)).size > 1, total = (D.gold || 0) + tabs.reduce((a, t) => a + (t.chips || 0), 0);
     $('#gold').textContent = won(total);
     const st = D.today?.start, delta = st != null && D.gold != null ? total - st : null;
