@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const args = Object.fromEntries(process.argv.slice(3).map(a => { const m = /^--([\w-]+)=(.*)$/s.exec(a); return m ? [m[1], m[2]] : [a, true]; }));
@@ -151,9 +152,10 @@ function keep(s) {   // 판 결과를 테이블별로 쌓는다 (같은 판은 �
     if (!ss || !op) return s;   // 못 읽은 차례는 건너뜀 — 같은 판은 다음 차례에 다시 옴
     for (const t of s.tables) {
       // 같은 이름([12])이라도 방 번호가 바뀌면(다시 들어감·방 이동) 게임처럼 새로 셈 — 전엔 이름으로만 묶어 이어 붙였음
-      if (ss[t.name] && t.room && ss[t.name].room && ss[t.name].room !== t.room) delete ss[t.name];
+      if (ss[t.name] && t.room && ss[t.name].room && ss[t.name].room !== t.room) { fbClose(t.name, ss[t.name]); delete ss[t.name]; }
       const x = ss[t.name] ||= { since: s.at, room: t.room, hands: {} };
-      x.room ||= t.room; x.last = s.at;
+      x.room ||= t.room; x.last = s.at; x.lv = t.level || x.lv; x.acct = t.acct || x.acct;
+      for (const o of t.opponents || []) if (!(x.who ||= []).includes(o) && x.who.length < 40) x.who.push(o);
       const lvName = levelOf(t);
       for (const [at, net, bb, vs, luck, st, rk, ev] of t.recent?.list || []) {
         if (at && (!(at in x.hands) || (vs && !x.hands[at][2]) || (luck !== undefined && x.hands[at][3] === undefined) || (st !== undefined && x.hands[at][4] === undefined) || (rk !== undefined && x.hands[at][5] === undefined) || (ev != null && x.hands[at][6] == null))) x.hands[at] = [net, bb, vs || null, luck, st, rk, ev ?? null];
@@ -182,10 +184,90 @@ function keep(s) {   // 판 결과를 테이블별로 쌓는다 (같은 판은 �
     }
     for (const d of Object.keys(op).sort().slice(0, -7)) delete op[d];
     writeKeep(OPP, op);
-    for (const k of Object.keys(ss)) if (Date.parse(s.at) - Date.parse(ss[k].last) > 10 * 60000) delete ss[k];   // 10분 넘게 안 보이면 일어난 것으로 본다
+    for (const k of Object.keys(ss)) { const gone = Date.parse(s.at) - Date.parse(ss[k].last);
+      if (gone > FB_GONE_MS) fbClose(k, ss[k]);   // 피드백 리포트는 2분 안 보이면 — 세션 자체는 아래 10분까지 남겨 다시 앉으면 이어 셈
+      if (gone > 10 * 60000) delete ss[k]; }   // 10분 넘게 안 보이면 일어난 것으로 본다
     writeKeep(SESS, ss);
   }
   return s;
+}
+/* 피드백 — 테이블이 끝나면 짧은 리포트 한 장(feedback/<id>.json)을 남기고, 상대 설정에서 손볼 것이 있으면 승인·거절할 제안을 낸다.
+   제안은 파일에 저장하지 않고 '리포트의 사실 + 지금 설정 + 처리 기록'에서 그때그때 정함 → 이미 반영된 것은 저절로 사라짐.
+   '이 상대에게 실력으로 밀렸다'는 제안 근거로 쓰지 않음: 12-09~16 21만 판에서 100판 넘게 밀린 21명 가운데 17명에게 그 뒤엔 이겼음(2026-12-16) */
+const FB = path.join(DATA, 'feedback'), FBLOG = path.join(DATA, 'feedback-log.json');
+const FB_GONE_MS = 2 * 60000, FB_MIN_HANDS = 10, FB_OPP_HANDS = 100, FB_EV_BAD = -2.5, FB_EV_OK = 0, FB_QUIET_MS = 7 * 864e5, FB_KEEP_MS = 14 * 864e5;
+const fbFile = id => path.join(FB, `${id}.json`);
+const fbWrite = r => { fs.mkdirSync(FB, { recursive: true }); writeKeep(fbFile(r.id), r); };
+function fbClose(name, x) {
+  const hs = Object.entries(x.hands || {}).sort(([a], [b]) => a.localeCompare(b)), n = hs.length;
+  if (n < FB_MIN_HANDS || x.fbN === n) return;
+  x.fbN = n;
+  const sum = f => hs.reduce((a, [, h]) => a + f(h), 0), vs = {};
+  for (const [, [, b, v, l]] of hs) { for (const [o, c] of Object.entries(v || {})) (vs[o] ||= { bb: 0, luck: 0 }).bb += c / b; if (l) (vs[l[0]] ||= { bb: 0, luck: 0 }).luck += l[1] / b; }
+  const bb = sum(h => h[0] / h[1]), luck = sum(h => h[3] ? h[3][1] / h[1] : 0), rake = sum(h => h[5] !== undefined && h[5] !== null ? h[5] / h[1] : h[3] ? h[3][2] * RAKE_HU : 0);
+  const [worst, w] = Object.entries(vs).sort(([, a], [, b]) => a.bb - b.bb)[0] || [];
+  const short = String(name).replace(/^AoF\s+/, '').split(' · ')[0];
+  fbWrite({ id: createHash('sha1').update(`${name}|${x.since}`).digest('hex').slice(0, 12), table: short, acct: x.acct || null, from: hs[0][0], to: hs[n - 1][0], at: Date.now(), hands: n, bb, luck, rake, ...(w && w.bb < 0 ? { worst: { name: worst, ...w } } : {}), who: x.who || Object.keys(vs), facts: null });
+}
+// 리포트를 새 것부터. 폴더 시각이 그대로면 다시 읽지 않음 (실시간 패널은 0.3초마다 부름)
+let FBC = { m: 0, list: [] };
+function fbReports() {
+  let m; try { m = fs.statSync(FB).mtimeMs; } catch { return []; }
+  if (FBC.m !== m) FBC = { m, list: fs.readdirSync(FB).filter(f => f.endsWith('.json')).map(f => readJ(path.join(FB, f), null)).filter(r => r?.id).sort((a, b) => b.at - a.at) };
+  return FBC.list;
+}
+// 아직 상대 사실을 못 받은 리포트를 게임 컴퓨터에 물어 채움 — 1:1 기대값 계산이 덜 됐으면 다음 차례에 다시
+let fbBusy = false;
+async function fbFill(s) {
+  if (fbBusy) return; fbBusy = true;
+  try {
+    for (const r of fbReports()) if (Date.now() - r.at > FB_KEEP_MS) fs.rmSync(fbFile(r.id), { force: true });
+    const r = fbReports().find(r => !r.done && Date.now() - r.at < 864e5); if (!r) return;
+    const acct = (s.accts || []).find(a => a.hk && !a.away && (!r.acct || a.label === r.acct)), h = HOSTS.find(h => h.host === acct?.hk) || (HOSTS.length === 1 ? HOSTS[0] : null); if (!h) return;
+    const got = await vmRun(h.host, `scripts\\fb-facts.mjs b64:${b64(JSON.stringify(r.who))}`); if (got.error) return;
+    let d; try { d = JSON.parse(got.out.split('\n').pop()); } catch { return; } if (!d.who) return;
+    const tries = (r.tries || 0) + 1;
+    fbWrite({ ...r, facts: d.who, tries, done: tries >= 20 || !Object.values(d.who).some(x => x.pending) });
+  } finally { fbBusy = false; }
+}
+const fbLog = () => { const l = readC(FBLOG, []); return Array.isArray(l) ? l : []; };
+const typeWord = t => { const p = typeParts(t) || []; const w = [p[0] === '루즈' && '올인', p[1] === '루즈' && '콜'].filter(Boolean); return w.length ? `${w.join('·')}이 방 평균보다 잦은` : ''; };
+const FB_KIND = {
+  avoid: { key: 'blacklist1v1', add: true, title: '1:1 피하기에 넣기', done: '1:1 피하기에 넣었어요', undo: '1:1 피하기에서 다시 뺐어요', effect: '이 사람과 둘만 남은 테이블에서는 나가요',
+    test: (f, on, c) => !on && !(c.blacklist || []).includes(f.name) && f.ev != null && f.ev <= FB_EV_BAD, why: f => `둘만 남으면 100판당 ${bbs(f.ev)}로 예상돼요` },
+  meet: { key: 'blacklist1v1', add: false, title: '1:1 피하기에서 빼기', done: '1:1 피하기에서 뺐어요', undo: '1:1 피하기에 다시 넣었어요', effect: '이 사람과 둘만 남아도 계속 쳐요',
+    test: (f, on) => on && f.ev != null && f.ev >= FB_EV_OK, why: f => `둘만 남아도 100판당 ${bbs(f.ev)}로 예상돼 피할 이유가 약해요` },
+  fit: { key: 'nashList', add: false, title: '내시 고정에서 빼기', done: '내시 고정에서 뺐어요', undo: '내시 고정에 다시 넣었어요', effect: '내시 표 대신 이 사람 기록에 맞춰 쳐요',
+    test: (f, on) => on && !f.auto && !!typeWord(f.type), why: f => `${typeWord(f.type)} 사람이라 맞춰 치는 쪽이 나아요` },
+};
+function fbProps(cfg) {
+  if (!cfg) return [];
+  const out = [], seen = new Set(), log = fbLog();
+  for (const r of fbReports()) for (const [name, f0] of Object.entries(r.facts || {})) {
+    const f = { name, ...f0 }; if (!(f.hands >= FB_OPP_HANDS) || f.pending || seen.has(name)) continue;
+    seen.add(name);   // 가장 새 리포트의 사실만 씀
+    for (const [kind, K] of Object.entries(FB_KIND)) {
+      const last = log.findLast(l => l.name === name && FB_KIND[l.kind]?.key === K.key);
+      if (last && (Date.now() - last.at < FB_QUIET_MS || last.at > r.at)) continue;
+      if (K.test(f, (cfg[K.key] || []).includes(name), cfg)) out.push({ id: `${kind}|${name}`, kind, name, title: K.title, why: K.why(f), basis: `${f.level}방에서 같이 친 ${f.hands.toLocaleString('ko-KR')}판 기준`, effect: K.effect, table: r.table, report: r.id });
+    }
+  }
+  return out;
+}
+const cfgOf = s => Object.values(s?.pilots || {}).map(p => p?.cfg).find(Boolean) || null;
+function fbVerdict(r) {
+  const sk = r.bb - r.luck + r.rake, ci = ci95(r.hands);
+  if (r.hands < 30) return '판이 적어 잘 쳤는지 판단하기 일러요';
+  if (Math.abs(sk) > ci) return sk > 0 ? '운을 빼도 잘 벌었어요' : '운을 빼도 잃었어요 — 우연으로 보기엔 커요';
+  if (Math.abs(r.bb) >= 5 && r.bb * r.luck > 0 && Math.abs(r.luck) >= Math.abs(r.bb) * 0.6) return r.bb < 0 ? '잃은 건 대부분 운이에요' : '번 건 대부분 운이에요';
+  return '운을 빼면 우연 범위 안이에요';
+}
+function fbView(cfg) {
+  const r1 = x => Math.round(x * 10) / 10, props = fbProps(cfg), log = fbLog();
+  return { ok: true, ready: !!cfg, props,
+    reports: fbReports().slice(0, 30).map(r => ({ id: r.id, table: r.table, acct: r.acct, day: gameDay(r.to), from: clock(r.from), to: clock(r.to), hands: r.hands, bb: r1(r.bb), luck: r1(r.luck), skill: r1(r.bb - r.luck + r.rake), ci: r1(ci95(r.hands)), verdict: fbVerdict(r),
+      worst: r.worst && r.worst.bb <= -5 ? { name: r.worst.name, bb: r1(r.worst.bb), luck: r1(r.worst.luck) } : null, asks: props.filter(p => p.report === r.id).length, checking: !r.done && Date.now() - r.at < 600000 })),
+    log: log.slice(-50).reverse().map(l => ({ id: l.id, at: l.at, act: l.act, name: l.name, title: FB_KIND[l.kind]?.title || l.kind, why: l.why, table: l.table, canUndo: l.act === '승인' && !!cfg && !!FB_KIND[l.kind] && log.findLast(x => x.name === l.name && FB_KIND[x.kind]?.key === FB_KIND[l.kind].key)?.id === l.id && (cfg[FB_KIND[l.kind].key] || []).includes(l.name) === FB_KIND[l.kind].add })) };
 }
 const session = name => {
   const ss = readC(SESS);
@@ -578,6 +660,7 @@ function liveView(s) {
     today: { from: today[0]?.t || null, start: today[0]?.total ?? null, pts: thin(today, 120).map(p => [Date.parse(p.t), p.total]) },
     levels: Object.entries(DAY.lv || {}).filter(([, L]) => L.hands).sort(([, a], [, b]) => b.hands - a.hands).map(([name, L]) => ({ name, hands: L.hands, bb: r1(L.bb), luck: r1(L.luck || 0), skill: r1(L.bb - (L.luck || 0) + rakeOf(L)), ci: r1(ci95(L.hands)), rake: r1(rakeOf(L)), took: r1(DAY.steal?.[name]?.s || 0), tookN: DAY.steal?.[name]?.sN || 0, gave: r1(DAY.steal?.[name]?.t || 0), gaveN: DAY.steal?.[name]?.tN || 0 })),
     moved, opps, oppFrom: DAY.from || null,
+    fb: { n: fbProps(cfgOf(s)).length, v: `${FBC.m}|${fbLog().length}` },
     lobby: lobbyView(s),
     prizes: prizeInfo(s).list.slice(0, 10).map(x => ({ at: clock(x.at), table: String(x.table || '').replace(/^AoF\s+/, ''), amount: x.amount, hands: x.hands ?? null, exact: !!x.exact })),
     hosts: HOSTS.map(h => {
@@ -633,6 +716,29 @@ async function ctl() {
     const b64 = Buffer.from(JSON.stringify(o), 'utf8').toString('base64');
     const rs = await Promise.all(HOSTS.map(h => one(h, ['set', b64], `scripts\\pilot-ctl.mjs set ${b64}`)));
     return sum(Object.fromEntries(HOSTS.map((h, i) => [h.host, rs[i]])));
+  }
+  if (cmd === 'fb') return fbView(cfgOf(readJ(SNAP)));
+  if (cmd === 'fb-yes' || cmd === 'fb-no' || cmd === 'fb-undo') {
+    const snapCfg = cfgOf(readJ(SNAP)), undo = cmd === 'fb-undo', old = undo ? fbLog().find(l => l.id === a1) : null, p = undo ? old : fbProps(snapCfg).find(p => p.id === a1), K = FB_KIND[p?.kind];
+    if (!K || undo && old.act !== '승인') return { ok: false, error: '이미 처리했거나 사라진 제안이에요' };
+    const log = readKeep(FBLOG, []); if (!Array.isArray(log)) return { ok: false, error: '처리 기록 파일을 읽지 못했어요 — 바꾼 것은 없어요. 잠시 뒤 다시 해 보세요' };
+    let now = snapCfg;
+    if (cmd !== 'fb-no') {   // 목록은 통째로 덮어써지므로, 쓰기 직전에 그 컴퓨터의 지금 목록을 읽어 한 사람만 넣거나 뺌
+      const add = undo ? !K.add : K.add;
+      const rs = await Promise.all(HOSTS.map(async h => {
+        const st = await one(h, ['status'], 'scripts\\pilot-ctl.mjs status'); if (!st.ok) return st;
+        if (!Array.isArray(st.pilot?.[K.key])) return { ok: false, error: '지금 설정을 읽지 못했어요' };
+        const b = b64(JSON.stringify({ [K.key]: add ? [...new Set([...st.pilot[K.key], p.name])] : st.pilot[K.key].filter(n => n !== p.name), by: 'pkm' }));
+        const r = await one(h, ['set', b], `scripts\\pilot-ctl.mjs set ${b}`);
+        return r.ok && (r.pilot?.[K.key] || []).includes(p.name) !== add ? { ok: false, error: '저장했지만 목록에 반영되지 않았어요' } : r;
+      }));
+      const r = sum(Object.fromEntries(HOSTS.map((h, i) => [h.label, rs[i]]))); if (!r.ok) return { ok: false, error: r.error };
+      now = rs.find(x => x.ok)?.pilot || snapCfg;
+    }
+    log.push({ id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: Date.now(), act: undo ? '되돌림' : cmd === 'fb-no' ? '거절' : '승인', kind: p.kind, name: p.name, why: p.why, table: p.table });
+    writeKeep(FBLOG, log.slice(-500));
+    delete CJ[FBLOG];
+    return { ...fbView(now), said: `${p.name} — ${undo ? K.undo : cmd === 'fb-no' ? '거절했어요. 7일 동안 다시 묻지 않아요' : K.done}` };
   }
   if (cmd === 'leave' || cmd === 'cancel') {
     const h = HOSTS.find(h => h.host === a1), t = String(a2 || '');
@@ -935,6 +1041,7 @@ function stream() {
       try { fs.writeFileSync(path.join(CTL, f.replace(/\.req$/, '.ack')), JSON.stringify({ t: 'ack', ok: false, error: 'nolink' })); } catch {}
     }
   };
+  setInterval(() => { if (lead) fbFill(readJ(SNAP)).catch(() => {}); }, 15000);
   beat(); setInterval(beat, 500); setInterval(emit, 150); setInterval(pickup, 25);
   { const me = fileURLToPath(import.meta.url), t0 = fs.statSync(me).mtimeMs;   // 플러그인을 새로 설치하면 끝낸다 — 서버가 새 코드로 다시 띄운다
     setInterval(() => { let t = t0; try { t = fs.statSync(me).mtimeMs; } catch {} if (t !== t0) process.exit(0); }, 2000).unref?.(); }   // 받은 줄은 0.15초 안에 목록으로

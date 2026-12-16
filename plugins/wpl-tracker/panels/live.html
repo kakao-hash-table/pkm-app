@@ -24,8 +24,10 @@ h3{font-size:15px;margin:22px 0 8px;display:flex;gap:8px;align-items:baseline}
 .phase{margin:10px 0 0;font-weight:600}.phase div+div{margin-top:2px}
 .why{margin:2px 0 0;font-size:13px;color:var(--mute);font-weight:400}
 .conn{margin:8px 0 0;font-size:13px;color:var(--mute)}.conn.bad{color:var(--warn)}
-.tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;margin:14px 0 4px;background:var(--card);border-radius:12px;padding:4px;position:sticky;top:0;z-index:2}
-.tabs button{border:0;background:none;color:var(--mute);font:inherit;font-weight:600;min-height:40px;border-radius:9px;cursor:pointer}
+.tabs{display:grid;grid-template-columns:repeat(7,auto);gap:2px;margin:14px 0 4px;background:var(--card);border-radius:12px;padding:4px;position:sticky;top:0;z-index:2}
+.tabs button{border:0;background:none;color:var(--mute);font:inherit;font-weight:600;min-height:40px;border-radius:9px;cursor:pointer;padding:0 2px;white-space:nowrap}
+.tabs .cnt{display:inline-block;min-width:18px;margin-left:3px;padding:0 4px;border-radius:9px;background:var(--acc);color:#fff;font-size:12px;line-height:18px;text-align:center}:root[data-theme=dark] .tabs .cnt{color:#17171c}
+@media (max-width:400px){.tabs button{font-size:14px}}
 .tabs button[aria-selected=true]{background:var(--bg);color:var(--fg);box-shadow:0 1px 2px #0002}
 .sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
 .sum div{background:var(--card);border-radius:12px;padding:10px 12px;min-width:0}.sum span{display:block;font-size:12px}.sum b{font-size:17px;white-space:nowrap}
@@ -129,6 +131,10 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 .cand li{border-bottom:1px solid var(--line);padding:10px 2px}
 .cand .ch{display:flex;align-items:baseline;gap:8px}.cand .ch .n{flex:1;min-width:0}.cand .ch small{display:block;color:var(--mute);font-size:13px}
 .cand .ch b.v{white-space:nowrap}.cand .acts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:6px}
+.ask li{background:var(--card);border-radius:12px;padding:14px;margin-top:8px}.ask p{margin:4px 0 0;font-size:14px}.ask .nm{display:block;overflow-wrap:anywhere;font-size:16px}.ask .ttl{font-weight:600;margin:0}
+.ask .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.ask .acts button{min-height:44px;font-weight:700}.ask .acts .yes{border:0;background:var(--acc);color:#fff}:root[data-theme=dark] .ask .acts .yes{color:#17171c}
+.rpt li{border-bottom:1px solid var(--line);padding:10px 2px}.rpt .h{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}.rpt .h b.v{margin-left:auto;white-space:nowrap}.rpt p{margin:2px 0 0;font-size:14px}.rpt small{display:block;color:var(--mute);font-size:13px}
+.fblog li{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:8px 2px;font-size:14px}.fblog .t{flex:1;min-width:0;overflow-wrap:anywhere}.fblog small{display:block;color:var(--mute);font-size:13px}.fblog button.lnk{min-height:44px;flex:none}
 @media (prefers-reduced-motion:reduce){.sw span{transition:none}}
 </style>
 </head>
@@ -148,6 +154,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     <button role="tab" id="tab-now" aria-controls="p-now" aria-selected="true">지금</button>
     <button role="tab" id="tab-lob" aria-controls="p-lob" aria-selected="false" tabindex="-1">로비</button>
     <button role="tab" id="tab-rec" aria-controls="p-rec" aria-selected="false" tabindex="-1">기록</button>
+    <button role="tab" id="tab-fb" aria-controls="p-fb" aria-selected="false" tabindex="-1">피드백</button>
     <button role="tab" id="tab-opp" aria-controls="p-opp" aria-selected="false" tabindex="-1">상대</button>
     <button role="tab" id="tab-tr" aria-controls="p-tr" aria-selected="false" tabindex="-1">거래</button>
     <button role="tab" id="tab-set" aria-controls="p-set" aria-selected="false" tabindex="-1">설정</button>
@@ -198,6 +205,16 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     <ol id="moved" class="hands"></ol>
     <h3>자동 운영 기록</h3>
     <ol id="log" class="log"></ol>
+  </section>
+
+  <section id="p-fb" role="tabpanel" aria-labelledby="tab-fb" hidden>
+    <p class="st" id="st-fb" role="status" tabindex="-1"></p>
+    <h3>결정할 것</h3>
+    <ul id="fb-ask" class="ask"></ul>
+    <h3>끝난 테이블</h3>
+    <ul id="fb-rpt" class="rpt"></ul>
+    <h3>처리 기록</h3>
+    <ul id="fb-log" class="fblog"></ul>
   </section>
 
   <section id="p-opp" role="tabpanel" aria-labelledby="tab-opp" hidden>
@@ -342,13 +359,14 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const pend = {}, busyT = {}, acting = {}, openOpp = new Set();
 
   /* 탭 — 화살표로도 옮김 */
-  const TABS = ['now', 'lob', 'rec', 'opp', 'tr', 'set'];
+  const TABS = ['now', 'lob', 'rec', 'fb', 'opp', 'tr', 'set'];
   let backProf = null;
   function show(k, focus) {
     tab = k; if (k !== 'opp') { backProf = null; $('#opp-back').hidden = true; }
     for (const x of TABS) { const b = $(`#tab-${x}`), on = x === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $(`#p-${x}`).hidden = !on; }
     if (focus) $(`#tab-${k}`).focus();
     if (k === 'tr') loadTr();
+    if (k === 'fb') loadFb();
     draw(); if (k === 'tr') drawTr();
   }
   for (const x of TABS) $(`#tab-${x}`).addEventListener('click', () => show(x));
@@ -867,6 +885,46 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       TR.list = r.out.trades; TR.ver++; TR.undo = null; trMsg('되돌렸어요'); drawTr();
     }
   });
+  /* 피드백 — 끝난 테이블 리포트와 설정 제안. 승인하면 바로 게임 컴퓨터 설정에 반영, 거절하면 기록만 남김 */
+  const FBK = { d: null, v: '', err: '', busy: false, acting: null, drawn: '' };
+  const fbMsg = (t, bad) => { const el = $('#st-fb'); el.textContent = t; el.classList.toggle('bad', !!bad); };
+  async function loadFb() {
+    if (FBK.busy || FBK.acting) return;
+    const v = D?.fb?.v || ''; FBK.busy = true; const r = await send(['fb']); FBK.busy = false; FBK.v = v;
+    if (FBK.acting) return;
+    if (r.ok) { FBK.d = r.out; FBK.err = ''; } else FBK.err = r.error;
+    drawFb();
+  }
+  function drawFbTab() {
+    const n = D?.fb?.n || 0, el = $('#tab-fb'), h = n ? `피드백<span class="cnt num" aria-hidden="true">${n}</span>` : '피드백';
+    if (el.dataset.n !== String(n)) { el.dataset.n = n; el.innerHTML = h; el.setAttribute('aria-label', n ? `피드백, 결정할 것 ${n}개` : '피드백'); }
+  }
+  function drawFb() {
+    if (tab !== 'fb') return;
+    if (D?.fb && D.fb.v !== FBK.v && !FBK.busy && !FBK.acting) loadFb();
+    const d = FBK.d, key = JSON.stringify([d, FBK.err, FBK.acting]); if (key === FBK.drawn) return; FBK.drawn = key;
+    if (!d) { $('#fb-ask').innerHTML = ''; $('#fb-log').innerHTML = ''; $('#fb-rpt').innerHTML = `<li class="empty">${FBK.err ? `피드백을 못 불러왔어요 — ${esc(FBK.err)} <button type="button" class="lnk" data-fbload>다시 불러오기</button>` : '불러오는 중…'}</li>`; return; }
+    const A = FBK.acting, off = A ? ' disabled' : '';
+    $('#fb-ask').innerHTML = d.props.length ? d.props.map(p => `<li><p class="ttl"><b class="nm">${esc(p.name)}</b>${esc(p.title)}</p>
+      <p class="num">${esc(p.why.replace(/당 -/, '당 −'))}</p><p class="mute small">${esc(p.basis)} · ${esc(p.table)}에서 만남</p><p>승인하면 ${esc(p.effect)}</p>
+      <div class="acts"><button type="button" class="b" data-fb="fb-no" data-id="${esc(p.id)}" aria-label="${esc(p.name)} ${esc(p.title)} 거절하기"${off}>${A === `fb-no${p.id}` ? '거절하는 중…' : '거절하기'}</button><button type="button" class="b yes" data-fb="fb-yes" data-id="${esc(p.id)}" aria-label="${esc(p.name)} ${esc(p.title)} 승인하기"${off}>${A === `fb-yes${p.id}` ? '반영하는 중…' : '승인하기'}</button></div></li>`).join('')
+      : `<li class="empty" style="background:none;padding:8px 2px;margin:0">${d.ready ? '지금 바꿀 만한 설정이 없어요' : '게임 컴퓨터의 설정을 읽으면 제안이 보여요'}</li>`;
+    $('#fb-rpt').innerHTML = d.reports.length ? d.reports.map(r => `<li><div class="h"><b>${esc(r.table)}</b><span class="mute small num">${esc(r.day.slice(5).replace('-', '/'))} ${esc(r.from)}~${esc(r.to)} · ${r.hands}판</span><b class="v num ${tone(r.bb)}">${bb(r.bb)}</b></div>
+      <p>${esc(r.verdict)}</p><small class="num">운 ${bb(r.luck)} · 실력 ${bb(r.skill)} (±${r.ci})${r.worst ? ` · 가장 많이 잃은 상대 ${esc(r.worst.name)} ${bb(r.worst.bb)}` : ''}</small>
+      <small>${r.checking ? '상대 기록을 확인하는 중…' : r.asks ? `결정할 것 ${r.asks}개` : '바꿀 설정 없음'}</small></li>`).join('')
+      : '<li class="empty">테이블에서 10판 넘게 치고 나오면 2분쯤 뒤 리포트가 생겨요</li>';
+    const hhmm = t => { const x = new Date(t); return `${x.getMonth() + 1}/${x.getDate()} ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; };
+    $('#fb-log').innerHTML = d.log.length ? d.log.map(l => `<li><span class="t"><b>${esc(l.act)}</b> ${esc(l.name)} · ${esc(l.title)}<small class="num">${hhmm(l.at)} · ${esc(l.why)}</small></span>${l.canUndo ? `<button type="button" class="lnk" data-fb="fb-undo" data-id="${esc(l.id)}" aria-label="${esc(l.name)} ${esc(l.title)} 되돌리기"${off}>${A === `fb-undo${l.id}` ? '되돌리는 중…' : '되돌리기'}</button>` : ''}</li>`).join('')
+      : '<li class="empty">승인하거나 거절하면 여기에 남아요</li>';
+  }
+  $('#p-fb').addEventListener('click', async e => {
+    if (e.target.closest('[data-fbload]')) { FBK.err = ''; drawFb(); loadFb(); return; }
+    const b = e.target.closest('button[data-fb]'); if (!b || FBK.acting) return;
+    const { fb: act, id } = b.dataset; FBK.acting = act + id; fbMsg(''); drawFb();
+    const r = await send([act, id]); FBK.acting = null;
+    if (r.ok) { FBK.d = r.out; fbMsg(r.out.said || ''); } else fbMsg(`${act === 'fb-yes' ? '반영하지' : act === 'fb-no' ? '거절하지' : '되돌리지'} 못했어요 — ${r.error}`, true);
+    drawFb(); $('#st-fb').focus();
+  });
   // 관전 창 한 줄 — '관전 2창 · 프로 [3] 4명 · 프로 [7] 3명'
   function watchLine(w) {
     if (w?.notReady) return `<p class="why">관전 대기 — ${esc(w.notReady)}</p>`;
@@ -884,7 +942,8 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       : ps.length ? ps.map(({ h, p }) => `<div>${multi ? esc(h.label) + ' · ' : ''}${esc(PHASE(p, p.cfg || {}))}</div>${p.status?.plan?.length ? `<p class="why num">${p.status.plan.map(x => `${esc(x.ch)} ${x.n}/${x.max}${!x.ok ? ' 보유 부족' : x.skip ? ` 자리 없어 ${Math.ceil(x.skip / 60)}분 건너뜀` : ''}`).join(' · ')}</p>` : ''}${p.status?.reason ? `<p class="why">${esc(p.status.reason)}</p>` : ''}${watchLine(p.status?.watch)}`).join('')
       : '<div>게임 컴퓨터에 자동 운영이 아직 없어요</div><p class="why">게임 컴퓨터의 aof 스크립트를 업데이트하면 켤 수 있어요</p>';
     if (D.error) return;
-    ({ now: drawNow, lob: drawLob, rec: drawRec, opp: drawOpp, tr: drawTr, set: drawSet })[tab]();
+    drawFbTab();
+    ({ now: drawNow, lob: drawLob, rec: drawRec, fb: drawFb, opp: drawOpp, tr: drawTr, set: drawSet })[tab]();
   }
   function conn() {
     const el = $('#conn'), age = lastAt ? (Date.now() - lastAt) / 1000 : 0;
