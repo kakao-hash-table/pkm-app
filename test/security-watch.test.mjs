@@ -180,6 +180,7 @@ test('뺄 프로젝트: 이미 점검한 결과에서도 숨기고, 결과 파�
   assert.match(out.verdict.title, /레포 1개에 수정 커밋/);
   assert.match(out.findings[0].copy, /패치할 레포 1개\n- keep/);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'report.json'), 'utf8')).repos.length, 3);
+  assert.match((await run(['report', `--dir=${dir}`, '--relevant=true', '--go=', '--title=T'])).out.verdict.title, /레포 2개에 수정 커밋/);   // 위험 단계가 없던 옛 실행
   assert.equal(N.withoutExcluded(report, ''), report);
 });
 

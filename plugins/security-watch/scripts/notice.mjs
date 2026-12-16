@@ -247,7 +247,7 @@ async function main(){
 
     if (cmd === 'report'){
       const risk = readJSON(path.join(home(o.dir), 'risk.json')), meta = { title: o.title, url: o.url };
-      if (String(o.relevant) !== 'true' || (o.go !== undefined && String(o.go) !== 'true')){   // 하지 않기로 한 공지 — 왜 안 하는지 남긴다
+      if (String(o.relevant) !== 'true' || String(o.go) === 'false'){   // go가 비었으면(위험 단계가 없던 옛 실행을 다시 돌림) 점검한 결과를 그대로 보인다   // 하지 않기로 한 공지 — 왜 안 하는지 남긴다
         const no = String(o.relevant) !== 'true' ? { relevant: false, reason: String(o.reason || '') } : { ...(risk || {}), declined: true };
         done({ verdict: declinedVerdict(no), findings: o.title ? [shareFinding(shareText({ ...meta, risk: no }))] : [], summary: '대응 안 함' });
       }
