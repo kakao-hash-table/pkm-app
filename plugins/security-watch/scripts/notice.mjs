@@ -2,9 +2,7 @@
 // 보안 공지 대응 — 아지트 보안 공지를 가져오고, 공지마다 작업 폴더를 준비하고, 에이전트가 남긴 report.json을 사람이 볼 모양으로 정리한다. 결과는 JSON 한 줄.
 //   node notice.mjs list   --api=https://api.agit.in/v2 --web=https://kakao.agit.in --groups=4 --match='보안\s*공지' --days=14
 //   node notice.mjs fetch  --api=… --id=<글 번호> --title=<제목> --projects=$'~/code/*' --exclude=$'phocus' --worktrees=~/.pkm-worktrees/security
-//   node notice.mjs gate   --dir=<공지 작업 폴더> --relevant=true|false --reason=… --severity=높음 --must=필수 --impact=… --why=… --deadline=… --auto=필수 [--answer=go|skip] [--only=true]
-//   fetch --keep=true: 이미 점검한 공지의 위험도만 다시 볼 때. 지난 결과(report.json)·프로젝트 목록을 그대로 둔다
-//   gate --only=true: 묻지도 점검하지도 않고, 위험도와 지난 점검 결과만 판정으로 낸다
+//   node notice.mjs gate   --dir=<공지 작업 폴더> --relevant=true|false --reason=… --severity=높음 --must=필수 --impact=… --why=… --deadline=… --auto=필수 --title=… --url=… [--answer=go|skip]
 //   node notice.mjs report --dir=<공지 작업 폴더> --relevant=true|false --reason=<판단 이유> --go=true|false
 // 아지트 토큰은 환경 변수 AGIT_TOKEN. 읽기만 하고 아지트에 아무것도 쓰지 않는다.
 import fs from 'node:fs';
@@ -66,6 +64,10 @@ export function riskOf(o){
 }
 export const riskTitle = r => [r.must, `위험 ${r.severity}`, r.deadline && `${r.deadline}까지`].filter(Boolean).join(' · ');
 export const riskText = r => [r.impact && `패치 안 하면: ${r.impact}`, r.why && `근거: ${r.why}`].filter(Boolean).join('\n');
+// 하지 않기로 한 공지: 왜 안 하는지 한마디. 관계없음, 영향이 낮음, 크지 않음, 직접 넘김
+export const whyNot = r => !r || r.relevant === false ? 'FE 프로젝트와 관계없어요' : r.severity === '낮음' ? '영향이 낮아요' : r.severity === '보통' ? '영향이 크지 않아요' : '직접 넘겼어요';
+export const declinedVerdict = r => ({ tone: 'ok', title: `대응 안 함 · ${whyNot(r)}`,
+  text: !r || r.relevant === false ? String((r && r.reason) || '') : [riskTitle(r), riskText(r)].filter(Boolean).join('\n') });
 // 설정 '바로 고칠 공지': 필수(기본)·권장·모두 — 이 안에 들면 묻지 않고 점검한다
 export const autoGo = (must, level) => { const lv = String(level || '').trim(); return MUST.indexOf(must) < (lv === '모두' ? 3 : lv === '권장' ? 2 : 1); };
 
@@ -92,7 +94,9 @@ function repoLine(r){
 }
 export function shareText({ title, url, risk, report }){
   const head = [`[보안 공지 공유] ${String(title || '보안 공지').trim()}`];
-  if (!risk || risk.relevant === false) return [...head, `FE 프로젝트는 할 일이 없어요.${risk && risk.reason ? ` ${risk.reason}` : ''}`, ...(url ? ['', `공지: ${url}`] : [])].join('\n');
+  if (!risk || risk.relevant === false) return [...head, `대응하지 않아요. ${whyNot(risk)}.`, ...(url ? [`공지: ${url}`] : []), ...(risk && risk.reason ? ['', '이유', risk.reason] : [])].join('\n');
+  if (risk.declined) return [...head, `대응하지 않아요. ${whyNot(risk)}. 위험도 ${risk.severity}, ${risk.must}.`, ...(url ? [`공지: ${url}`] : []),
+    ...(risk.impact ? ['', '패치하지 않으면', risk.impact] : []), ...(risk.why ? ['', '이유', risk.why] : [])].join('\n');
   const repos = (report && Array.isArray(report.repos) ? report.repos : []).filter(r => r && r.name);
   const by = s => repos.filter(r => r.status === s);
   const out = [...head, `${MUST_LINE[risk.must] || MUST_LINE.필수}. 위험도 ${risk.severity}${risk.deadline ? `, 기한 ${risk.deadline}` : ''}.`];
@@ -202,10 +206,8 @@ async function main(){
       if (!projects.length) failWith('점검할 프로젝트가 없어요. 플러그인 설정의 "점검할 프로젝트"나 개발 도구의 프로젝트 칸을 채워 주세요');
       const title = String(o.title || plain(text.split('\n').find(l => plain(l)) || '') || `아지트 글 ${o.id}`);
       fs.writeFileSync(path.join(dir, 'notice.md'), `# ${title}\n\n- 글 번호: ${o.id}\n- 가져온 때: ${new Date().toISOString()}\n\n${text}\n`);
-      if (String(o.keep) !== 'true'){
-        fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify(projects, null, 2));
-        try { fs.rmSync(path.join(dir, 'report.json')); } catch {}   // 지난 실행의 결과를 새 결과로 착각하지 않게
-      }
+      fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify(projects, null, 2));
+      for (const f of ['report.json', 'risk.json']) try { fs.rmSync(path.join(dir, f)); } catch {}   // 지난 실행의 결과를 새 결과로 착각하지 않게
       done({ dir, branch: `security/${slug}`, title, names: projects.map(p => p.name).join(', '), count: projects.length, _text: text.slice(0, 20000),
         summary: `프로젝트 ${projects.length}개 · 브랜치 security/${slug}` });
     }
@@ -214,30 +216,25 @@ async function main(){
       const r = riskOf(o);
       const dir = home(o.dir);
       const relevant = String(o.relevant) === 'true';
-      if (dir && isDir(dir)) try { fs.writeFileSync(path.join(dir, 'risk.json'), JSON.stringify({ ...r, relevant, reason: String(o.reason || '') }, null, 2)); } catch {}   // 결과·올리기 단계가 판정과 공유 리포트에 함께 보인다
-      const meta = { title: o.title, url: o.url }, share = rep => [shareFinding(shareText({ ...meta, risk: { ...r, relevant, reason: String(o.reason || '') }, report: rep }))];
-      const verdict = relevant ? { tone: r.must === '선택' ? 'ok' : 'bad', title: riskTitle(r), text: riskText(r) } : { tone: 'ok', title: 'FE 프로젝트에 해당 없어요', text: String(o.reason || '') };
-      if (String(o.only) === 'true'){   // 위험도만 다시 보기 — 지난 점검에서 고친 내용을 그대로 함께 보이고 끝낸다(목록 줄에는 가장 최근 실행이 보여서, 여기서 빼면 고친 내용이 안 보인다)
-        const report = readJSON(path.join(dir, 'report.json'));
-        if (!report) done({ go: false, verdict: { ...verdict, text: [verdict.text, '아직 점검한 결과가 없어요'].filter(Boolean).join('\n') }, findings: share(null), summary: relevant ? riskTitle(r) : '해당 없음' });
-        const s = summarize(report, relevant ? r : null);
-        s.findings.unshift(...share(report));
-        const ship = s.fixed ? 'PR 올리기는 [보안 공지 대응 이어서]나 지난 실행 화면에서 해요' : '';
-        done({ go: false, verdict: { ...verdict, tone: s.fixed && relevant ? 'bad' : verdict.tone, text: [verdict.text, `지난 점검: ${s.verdict.title}`, ship].filter(Boolean).join('\n') }, findings: s.findings, fold_label: '고칠 곳이 없는 레포', summary: `${relevant ? riskTitle(r) : '해당 없음'} · ${s.summary}` });
-      }
-      if (!relevant) done({ go: false, verdict, findings: share(null), summary: '해당 없음' });
       const answer = String(o.answer || '').trim();
-      if (answer === 'skip') done({ go: false, verdict: { ...verdict, tone: 'ok', title: `${riskTitle(r)} · 점검하지 않고 넘겼어요` }, findings: share(null), summary: `${r.must} · 넘김` });
+      const risk = { ...r, relevant, reason: String(o.reason || ''), ...(relevant && answer === 'skip' ? { declined: true } : {}) };
+      if (dir && isDir(dir)) try { fs.writeFileSync(path.join(dir, 'risk.json'), JSON.stringify(risk, null, 2)); } catch {}   // 결과·올리기 단계가 판정과 공유 리포트에 함께 보인다
+      const share = [shareFinding(shareText({ title: o.title, url: o.url, risk }))];
+      const verdict = relevant ? { tone: r.must === '선택' ? 'ok' : 'bad', title: riskTitle(r), text: riskText(r) } : declinedVerdict(risk);
+      if (!relevant) done({ go: false, verdict, findings: share, summary: '대응 안 함' });
+      if (answer === 'skip') done({ go: false, verdict: declinedVerdict(risk), findings: share, summary: `대응 안 함 · ${r.must}` });
       if (answer === 'go' || autoGo(r.must, o.auto)) done({ go: true, verdict, summary: `${riskTitle(r)} · 점검` });
-      done({ go: false, verdict, findings: share(null), summary: `${r.must} · 점검할지 묻는 중`,
+      done({ go: false, verdict, findings: share, summary: `${r.must} · 점검할지 묻는 중`,
         ask: { question: `${r.must} 공지예요. 내 프로젝트를 점검하고 고칠까요?`, hint: r.must === '권장' ? '다음 배포 때 함께 올리면 되는 정도예요' : '다른 일로 버전을 올릴 때 같이 해도 되는 정도예요', inline: true,
-          choices: [{ value: 'go', label: '점검하고 고치기', recommended: r.must === '권장' }, { value: 'skip', label: '넘기기', recommended: r.must === '선택' }] } });
+          choices: [{ value: 'go', label: '점검하고 고치기', recommended: r.must === '권장' }, { value: 'skip', label: '대응 안 함', recommended: r.must === '선택' }] } });
     }
 
     if (cmd === 'report'){
       const risk = readJSON(path.join(home(o.dir), 'risk.json')), meta = { title: o.title, url: o.url };
-      if (String(o.relevant) !== 'true') done({ verdict: { tone: 'ok', title: 'FE 프로젝트에 해당 없어요', text: String(o.reason || '') }, findings: o.title ? [shareFinding(shareText({ ...meta, risk: { relevant: false, reason: String(o.reason || '') } }))] : [], summary: '해당 없음' });
-      if (o.go !== undefined && String(o.go) !== 'true') done({ verdict: { tone: 'ok', title: `점검하지 않았어요${risk ? ` · ${riskTitle(risk)}` : ''}`, text: risk ? riskText(risk) : '' }, findings: risk && o.title ? [shareFinding(shareText({ ...meta, risk }))] : [], summary: '점검 안 함' });
+      if (String(o.relevant) !== 'true' || (o.go !== undefined && String(o.go) !== 'true')){   // 하지 않기로 한 공지 — 왜 안 하는지 남긴다
+        const no = String(o.relevant) !== 'true' ? { relevant: false, reason: String(o.reason || '') } : { ...(risk || {}), declined: true };
+        done({ verdict: declinedVerdict(no), findings: o.title ? [shareFinding(shareText({ ...meta, risk: no }))] : [], summary: '대응 안 함' });
+      }
       const file = path.join(home(o.dir), 'report.json');
       const report = readJSON(file);
       if (!report) failWith(`에이전트가 결과 파일을 남기지 않았어요: ${file}`);
