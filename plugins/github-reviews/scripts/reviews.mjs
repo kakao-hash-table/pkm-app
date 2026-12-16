@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 코드 리뷰 — GitHub(또는 GitHub Enterprise). 결과는 JSON 한 줄.
 //   node reviews.mjs requested|mine|replies --api=https://api.github.com [--repos="owner/a\nowner/b"]   피드 { items: [...] } — 읽기만
+//   node reviews.mjs digest --api=… [--repos=…] [--at=09:30] [--force]   하루 한 번 볼 리뷰 개수를 알림(notify)으로 — 읽기만
 //   node reviews.mjs diff --api=… --repo=owner/name --number=12                                         AI에게 넘길 diff(새 파일 줄 번호를 붙여서)
 //   node reviews.mjs decide --api=… --repo=… --number=… --head=<검토한 커밋> --verdict=ok|block --findings=<JSON> --lines=<JSON> [--answer=approve|done]
 //     답 없이 부르면 판정과 문제 위치를 정리해 묻고, --answer=approve면 검토한 커밋에 승인을 남긴다(GitHub에 쓰는 것은 이것 하나)
@@ -37,7 +38,7 @@ const writeAll = s => { const b = Buffer.from(s); for (let o = 0; o < b.length;)
 const done = (obj, code = 0) => { writeAll(JSON.stringify(obj) + '\n'); process.exit(code); };
 const failWith = msg => done({ error: msg }, 1);
 
-if (!['requested', 'mine', 'replies', 'diff', 'decide', 'thread', 'plan', 'worktree', 'ship', 'tracked', 'track', 'judge', 'stats', 'picture'].includes(cmd)) failWith('명령은 requested, mine, replies, diff, decide, thread, plan, worktree, ship, tracked, track, judge, stats, picture 중 하나예요');
+if (!['requested', 'mine', 'replies', 'digest', 'diff', 'decide', 'thread', 'plan', 'worktree', 'ship', 'tracked', 'track', 'judge', 'stats', 'picture'].includes(cmd)) failWith('명령은 requested, mine, replies, digest, diff, decide, thread, plan, worktree, ship, tracked, track, judge, stats, picture 중 하나예요');
 if (!TOKEN && !['judge', 'stats', 'picture'].includes(cmd)) failWith('GitHub 토큰이 없어요. 플러그인 설정에서 토큰을 넣어 주세요');
 const host = (() => { try { return new URL(API).host; } catch { return failWith(`GitHub API 주소가 맞지 않아요: ${API}`); } })();
 
@@ -60,7 +61,7 @@ const days = iso => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()
 const ago = iso => { const d = days(iso); return d === 0 ? '오늘' : `${d}일 전`; };
 const waited = iso => days(iso) === 0 ? '오늘부터 기다림' : `${days(iso)}일 기다림`;
 const short = (s, n = 160) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
-const me = ['requested', 'mine', 'replies', 'thread', 'track'].includes(cmd) ? (await gh('/user')).login : null;
+const me = ['requested', 'mine', 'replies', 'digest', 'thread', 'track'].includes(cmd) ? (await gh('/user')).login : null;
 const REPO = String(opt.repo || ''), NUM = String(opt.number || '');
 if (['diff', 'decide', 'thread', 'plan', 'worktree', 'ship', 'track', 'judge'].includes(cmd) && (!/^[\w.-]+\/[\w.-]+$/.test(REPO) || !/^\d+$/.test(NUM))) failWith('--repo=owner/name과 --number가 필요해요');
 const inBatches = async (list, fn, n = 5) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(...await Promise.all(list.slice(i, i + n).map(fn))); return out; };
@@ -101,7 +102,7 @@ function verdicts(reviews){
   return { v, commented, by: s => Object.keys(v).filter(u => v[u] === s) };
 }
 
-if (cmd === 'requested'){
+async function requestedItems(){
   const [req, inv] = await Promise.all([search(`is:pr is:open review-requested:${me}`), search(`is:pr is:open involves:${me} -author:${me}`)]);
   const reqIds = new Set(req.map(i => i.id));
   const enrich = async (it, asked) => {
@@ -120,12 +121,13 @@ if (cmd === 'requested'){
   };
   const items = [...await inBatches(req, it => enrich(it, true)), ...await inBatches(inv.filter(i => !reqIds.has(i.id)), it => enrich(it, false))].filter(Boolean);
   items.sort((a, b) => a.tags.includes('초안') - b.tags.includes('초안') || a.at.localeCompare(b.at));   // 초안은 뒤로, 오래된 것 먼저
-  done({ items, note: `${me} · ${REPOS.length ? `저장소 ${REPOS.length}개` : '볼 수 있는 저장소 전체'}` });
+  return items;
 }
+if (cmd === 'requested') done({ items: await requestedItems(), note: `${me} · ${REPOS.length ? `저장소 ${REPOS.length}개` : '볼 수 있는 저장소 전체'}` });
 
-if (cmd === 'mine'){
+async function mineItems(){
   const list = await search(`is:pr is:open author:${me}`);
-  const items = await inBatches(list, async it => {
+  return inBatches(list, async it => {
     const r = repoOf(it), [pr, reviews] = await Promise.all([gh(`/repos/${r}/pulls/${it.number}`), gh(`/repos/${r}/pulls/${it.number}/reviews`, { per_page: 100 })]);
     const { by } = verdicts(reviews.filter(x => x.user && x.user.login !== me));
     const waiting = [...(pr.requested_reviewers || []).map(u => u.login), ...(pr.requested_teams || []).map(t => `@${t.slug}`)];
@@ -138,8 +140,8 @@ if (cmd === 'mine'){
       detail: [...no.map(u => ({ who: u, kind: '변경 요청', text: '' })), ...ok.map(u => ({ who: u, kind: '승인', text: '' }))],
       vars: { repo: r, number: String(pr.number), branch: pr.head && pr.head.ref } };
   });
-  done({ items });
 }
+if (cmd === 'mine') done({ items: await mineItems() });
 
 // 답할 차례 — 판정 기준은 내 마지막 발언 시각 하나. 그 뒤에 남이 한 말이 있으면 공이 내게 있다
 const BOT_RE = /\[bot\]$|^(jenkins|sonarqube|sonar|codecov|dependabot|renovate)/i;
@@ -185,7 +187,7 @@ function openOf(ev, mode){
   return (mode === 'mine' ? after : after.filter(e => e.reply_to_me || e.mentions_me)).filter(substantive);
 }
 
-if (cmd === 'replies'){
+async function repliesItems(){
   const [mine, commented] = await Promise.all([search(`is:pr is:open author:${me}`), search(`is:pr is:open commenter:${me} -author:${me}`)]);
   const build = mode => async it => {
     const r = repoOf(it), ev = await events(r, it.number);
@@ -201,7 +203,34 @@ if (cmd === 'replies'){
   };
   const items = [...await inBatches(mine, build('mine')), ...await inBatches(commented, build('replies'))].filter(Boolean);
   items.sort((a, b) => a.at.localeCompare(b.at));   // 오래 기다린 것 먼저
-  done({ items });
+  return items;
+}
+if (cmd === 'replies') done({ items: await repliesItems() });
+
+/* ---------- 오늘 정리: 정한 시각이 지난 뒤 처음 가져올 때 하루 한 번, 볼 리뷰 개수를 휴대폰 알림으로 ---------- */
+// 기록은 이 컴퓨터에만(<장부 폴더>/.cache/digest.json) — 노트북이 켜져 있는 날 한 번
+if (cmd === 'digest'){
+  const FILE = path.join(path.dirname(LEDGER), '.cache', 'digest.json');
+  const pad = n => String(n).padStart(2, '0'), now = new Date();
+  const TODAY = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`, HM = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const at = /^\d{1,2}:\d{2}$/.test(String(opt.at || '').trim()) ? String(opt.at).trim().padStart(5, '0') : '09:30';
+  let last = null; try { last = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
+  const row = d => d && d.day ? [{ id: `digest|${d.day}`, title: `${d.day === TODAY ? '오늘' : d.day.slice(5).replace('-', '/')} ${d.hm} · ${d.title}`, meta: d.lines || [], tags: d.sent ? ['알림 보냄'] : [], url: d.url || '' }] : [];
+  if (!opt.force && ((last && last.day === TODAY) || HM < at)) done({ items: row(last), note: last && last.day === TODAY ? '오늘 정리는 보냈어요. 내일 다시 보내요' : `${at}이 지나면 처음 가져올 때 보내요` });
+  const [req, rep, mine] = await Promise.all([requestedItems(), repliesItems(), mineItems()]);
+  const ready = req.filter(i => !i.tags.includes('초안')), drafts = req.length - ready.length;
+  const ok = mine.filter(i => i.tags.includes('승인 받음')).length, no = mine.filter(i => i.tags.some(t => t.startsWith('변경 요청'))).length;
+  const n = ready.length + rep.length;
+  const oldest = [...ready, ...rep].sort((a, b) => a.at.localeCompare(b.at))[0];
+  const lines = [`리뷰할 PR ${ready.length}${drafts ? `(초안 ${drafts} 빼고)` : ''}`, `답할 대화 ${rep.length}`,
+    `내 PR ${mine.length}${ok || no ? `(${[ok && `머지 가능 ${ok}`, no && `변경 요청 ${no}`].filter(Boolean).join('·')})` : ''}`];
+  if (oldest) lines.push(`제일 오래 기다린 것: ${short(oldest.title, 50)} · ${days(oldest.at)}일`);
+  const title = n ? `오늘 볼 리뷰 ${n}개` : ok || no ? '볼 리뷰 없음 · 내 PR 확인' : '오늘 볼 리뷰 없어요';
+  const send = !!(n || ok || no);   // 볼 것이 하나도 없는 날은 알림을 보내지 않는다(목록에만 남긴다)
+  const rec = { day: TODAY, hm: HM, title, lines, sent: send, url: oldest ? oldest.url : '' };
+  fs.mkdirSync(path.dirname(FILE), { recursive: true });
+  const tmp = `${FILE}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify(rec)); fs.renameSync(tmp, FILE);
+  done({ items: row(rec), ...(send ? { notify: { title, text: lines.join(' · ').slice(0, 200) } } : {}) });
 }
 
 /* ---------- AI 리뷰: diff → (AI 판정) → decide ---------- */
