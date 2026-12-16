@@ -180,7 +180,8 @@ async function main(){
   // 묻기: 짚은 곳(레포)마다 버튼. 아래 버튼은 남은 것 모두(둘 이상 남았을 때)와 끝내기
   const askLeft = () => {
     const rest = fixed.filter(r => !(state[r.name] && state[r.name].pr_url)), names = rest.map(r => r.name), n = shipped();
-    return { batch: true, question: n ? `남은 레포 ${rest.length}개도 올릴까요?` : `올릴 레포를 골라 주세요`, hint: `레포마다 [티켓 만들고 PR 올리기]를 눌러요 · ${names.slice(0, 8).join(', ')}${names.length > 8 ? ` 외 ${names.length - 8}개` : ''}`, inline: true,
+    const tag = risk && risk.must && risk.relevant !== false ? `${risk.must} · 위험 ${risk.severity} · ` : risk && risk.relevant === false ? 'FE와 관계없다고 다시 봤어요 · ' : '';   // 목록 줄에는 이 질문만 보여서 위험도를 앞에
+    return { batch: true, question: `${tag}${n ? `남은 레포 ${rest.length}개도 올릴까요?` : `올릴 레포를 골라 주세요`}`, hint: `레포마다 [티켓 만들고 PR 올리기]를 눌러요 · ${names.slice(0, 8).join(', ')}${names.length > 8 ? ` 외 ${names.length - 8}개` : ''}`, inline: true,
       choices: [...(rest.length > 1 ? [{ value: 'ship', label: `남은 ${rest.length}개 모두 올리기`,
         confirm: `레포 ${rest.length}개마다 ${project} 티켓을 만들고, ${fillName(o.branch || 'feature/{key}', { key: `${project}-번호` })} 브랜치로 push하고, ${o.pr_base || 'master'}로 PR을 올려요. 팀에 보이는 일이라 되돌리기 어려워요.` }] : []),
       { value: 'done', label: n ? '이대로 끝내기' : '올리지 않고 끝내기' }] };

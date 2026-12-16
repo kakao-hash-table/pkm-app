@@ -71,6 +71,8 @@ test('묻기 → 올리기: 티켓·브랜치·push·PR·담당자, develop에�
   fs.writeFileSync(path.join(dir, 'risk.json'), JSON.stringify({ relevant: true, must: '필수', severity: '높음', impact: 'SSR 서버가 멈춘다' }));   // 판정마다 위험도가 남는다
   const q = await run(args([]));
   assert.match(q.out.verdict.title, /^필수 · 위험 높음 · 레포 2개에 수정 커밋/);
+  assert.equal(q.out.ask.question, '필수 · 위험 높음 · 올릴 레포를 골라 주세요');   // 목록 줄에는 질문만 보인다
+  assert.equal(q.out.findings[0].more, undefined);   // 공유 리포트는 접지 않는다
   assert.equal(q.code, 0, JSON.stringify(q.out));
   assert.equal(q.out.ask.inline, true); assert.deepEqual(q.out.ask.choices.map(c => c.value), ['ship', 'done']);
   assert.match(q.out.ask.choices[0].confirm, /MCLP 티켓.*feature\/MCLP-번호.*master/);

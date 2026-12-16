@@ -120,7 +120,7 @@ export function shareText({ title, url, risk, report }){
   }
   return out.join('\n').slice(0, 4000);
 }
-export const shareFinding = text => ({ where: '워크 공유', tag: '공유', title: '팀에 붙여 넣을 리포트', text, copy: text, more: true });
+export const shareFinding = text => ({ where: '워크 공유', tag: '공유', title: '팀에 붙여 넣을 리포트 · [문구 복사]로 워크에 붙여 넣어요', text, copy: text });   // 접지 않는다 — 열자마자 보이고 바로 복사
 
 export function summarize(report, risk, meta){
   const repos = (report && Array.isArray(report.repos) ? report.repos : []).filter(r => r && typeof r === 'object' && r.name);
