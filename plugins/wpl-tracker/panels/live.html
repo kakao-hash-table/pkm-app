@@ -542,11 +542,14 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     const cardsH = cs => cs ? `<span class="cd">${cs.map(c => { const r = c[0] === 'T' ? '10' : c[0], su = { s: '♠', h: '♥', d: '♦', c: '♣' }[c[1]] || ''; return /[hd]/.test(c[1]) ? `<span class="r">${r}${su}</span>` : `${r}${su}`; }).join('')}</span>` : '';
     const handLine = L => { if (!L?.seats?.length) return ''; const me = L.seats.find(x => x.me); if (!me) return '';
       const live = L.seats.filter(x => x.play && !x.folded);
-      if (!me.play && live.length < 2) return '<div class="hand mute">판 기다리는 중</div>';
+      if (L.seats.length < 2) return '<div class="hand mute">상대가 없어 기다리는 중</div>';
+      if (live.length < 2 && !me.play) return '<div class="hand mute">다음 판 기다리는 중</div>';
       const myS = !me.play ? '이번 판 빠짐' : me.folded ? '폴드' : me.allin ? '올인' : me.turn ? '내 차례' : '진행 중';
-      if (!me.play || me.folded) return `<div class="hand" aria-label="지금 판"><span><b>${myS}</b>${me.cards ? ' ' + cardsH(me.cards) : ''}</span>${live.length >= 2 ? '<span class="mute">다른 사람끼리 진행 중</span>' : ''}</div>`;   // 내 판만 자세히
+      if (!me.play || me.folded) return `<div class="hand" aria-label="지금 판"><span><b>${myS}</b>${me.cards ? ' ' + cardsH(me.cards) : ''}</span><span class="mute">${live.length >= 2 ? `남은 ${live.length}명 진행 중` : '판 끝 · 다음 판 기다리는 중'}</span></div>`;   // 내 판만 자세히
       const vs = live.filter(x => !x.me).map(x => `<span>${esc(x.name)}${x.allin ? ' <b>올인</b>' : x.turn ? ' <span class="mute">차례</span>' : ''}${x.cards ? ' ' + cardsH(x.cards) : ''}</span>`).join('');
       return `<div class="hand" aria-label="지금 판">${L.showdown ? '<span class="tag">쇼다운</span>' : ''}<span><b>${myS}</b>${me.cards ? ' ' + cardsH(me.cards) : ''}</span>${vs ? `<span class="mute">vs</span>${vs}` : ''}</div>`; };
+    // 같은 방 사람마다 이번 판에서 어떤 상태인지 (판이 도는 동안만)
+    const seatState = (L, name) => { const x = L?.seats?.find(s => !s.me && s.name === name); if (!x || L.seats.filter(s => s.play && !s.folded).length < 2) return ''; return !x.play ? '다음 판부터' : x.folded ? '폴드' : x.allin ? '올인' : x.turn ? '차례' : ''; };
     // 끝난 판 결과 — 새로 끝난 판이면 잠깐 밝게
     const lastLine = (t, Lv) => { const x = Lv?.last, k = `${t.host}|${t.raw}`; if (!(k in lastSeen)) lastSeen[k] = x ? x.at : null; if (!x) return ''; const fresh = lastSeen[k] !== x.at; if (lastSeen[k] !== x.at) { lastSeen[k] = x.at; if (fresh) lastNew[k] = Date.now(); }
       const nw = Date.now() - (lastNew[k] || 0) < 4000;
@@ -557,11 +560,11 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       const state = L ? (L.reserved ? '나가기 예약됨' : L.ready ? '닫는 중' : '예약 거는 중') : '';
       const P = t.people || t.opponents?.map(name => ({ name })) || [], k = `${t.host}|${t.raw}`;
       const lvOf = Object.fromEntries((t.vs || []).map(v => [v.name, v.lv]));
-      const ppl = P.map(o => `<button type="button" class="who" data-prof="${esc(o.name)}" data-t="${esc(t.short)}" aria-label="${esc(o.name)} 프로필 보기"><b>${esc(o.name)}</b>${o.badge ? ` <span class="mute">${esc(o.badge)}</span>` : ''}${(cfg.nashList || []).includes(o.name) ? ' <span class="mute">내시 고정</span>' : lvOf[o.name] ? ` <span class="num">${esc(lvOf[o.name])}</span>` : ''}${o.net ? ` <span class="num ${tone(o.net)}">${signed(o.net)}</span>` : ''}</button>`).join('');
+      const ppl = P.map(o => `<button type="button" class="who" data-prof="${esc(o.name)}" data-t="${esc(t.short)}" aria-label="${esc(o.name)}${(z => z && ` ${z}`)(seatState(t.live, o.name))} 프로필 보기"><b>${esc(o.name)}</b>${(z => z ? ` <span class="tag">${z}</span>` : '')(seatState(t.live, o.name))}${o.badge ? ` <span class="mute">${esc(o.badge)}</span>` : ''}${(cfg.nashList || []).includes(o.name) ? ' <span class="mute">내시 고정</span>' : lvOf[o.name] ? ` <span class="num">${esc(lvOf[o.name])}</span>` : ''}${o.net ? ` <span class="num ${tone(o.net)}">${signed(o.net)}</span>` : ''}</button>`).join('');
       const msg = live?.text || L?.why || '';
       const meS = t.live?.seats?.find(x => x.me), aiOn = !!(meS && meS.play && !meS.folded && meS.allin);
       return `<li${aiOn ? ' class="ai-on"' : ''}><div class="t"><div class="th"><b>${esc(t.short)}</b>${multi ? ` <span class="mute small">${esc(t.acct || '')}</span>` : ''}${t.headsUp ? '<span class="tag warn">1:1</span>' : ''}${state ? `<span class="tag">${state}</span>` : ''}
-          <small class="num mute">칩 ${won(t.chips)} · <span class="${tone(t.sessBb)}">${bb(t.sessBb ?? 0)}</span> ${t.sessHands ?? t.hands ?? 0}판</small></div>
+          <small class="num mute">${t.live?.seats?.length ? (t.live.seats.length < 2 ? '상대 없음 · ' : `상대 ${t.live.seats.length - 1}명 · `) : ''}칩 ${won(t.chips)} · <span class="${tone(t.sessBb)}">${bb(t.sessBb ?? 0)}</span> ${t.sessHands ?? t.hands ?? 0}판</small></div>
         ${handLine(t.live)}
         ${lastLine(t, t.live)}
         ${ppl ? `<div class="pl" aria-label="같은 방 상대 · 1:1 단계 · 나와의 손익">${ppl}</div>` : ''}
