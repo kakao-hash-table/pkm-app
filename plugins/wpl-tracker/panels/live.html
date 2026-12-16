@@ -912,7 +912,9 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <p class="num">${esc(p.why.replace(/당 -/, '당 −'))}</p><p class="mute small">${esc(p.basis)} · ${esc(p.table)}에서 만남</p><p>승인하면 ${esc(p.effect)}</p>
       <div class="acts"><button type="button" class="b" data-fb="fb-no" data-id="${esc(p.id)}" aria-label="${esc(p.name)} ${esc(p.title)} 거절하기"${off}>${A === `fb-no${p.id}` ? '거절하는 중…' : '거절하기'}</button><button type="button" class="b yes" data-fb="fb-yes" data-id="${esc(p.id)}" aria-label="${esc(p.name)} ${esc(p.title)} 승인하기"${off}>${A === `fb-yes${p.id}` ? '반영하는 중…' : '승인하기'}</button></div></li>`).join('')
       : `<li class="empty" style="background:none;padding:8px 2px;margin:0">${d.ready ? '지금 바꿀 만한 설정이 없어요' : '게임 컴퓨터의 설정을 읽으면 제안이 보여요'}</li>`;
-    $('#fb-rpt').innerHTML = d.reports.length ? d.reports.map(r => `<li><div class="h"><b>${esc(r.table)}</b><span class="mute small num">${esc(r.day.slice(5).replace('-', '/'))} ${esc(r.from)}~${esc(r.to)} · ${r.hands}판</span><b class="v num ${tone(r.bb)}">${bb(r.bb)}</b></div>
+    const wait = (d.pending || []).map(p => `<li><div class="h"><b>${esc(p.table)}</b><span class="mute small num">${esc(p.left)}에 나옴 · ${p.hands}판</span></div>
+      <p class="mute">${p.few ? `${p.min}판보다 적어 리포트를 만들지 않아요` : '리포트 준비 중… 나온 뒤 2~3분 걸려요'}</p></li>`).join('');
+    $('#fb-rpt').innerHTML = wait || d.reports.length ? wait + d.reports.map(r => `<li><div class="h"><b>${esc(r.table)}</b><span class="mute small num">${esc(r.day.slice(5).replace('-', '/'))} ${esc(r.from)}~${esc(r.to)} · ${r.hands}판</span><b class="v num ${tone(r.bb)}">${bb(r.bb)}</b></div>
       <p>${esc(r.verdict)}</p><small class="num">운 ${bb(r.luck)} · 실력 ${bb(r.skill)} (±${r.ci})${r.worst ? ` · 가장 많이 잃은 상대 ${esc(r.worst.name)} ${bb(r.worst.bb)}` : ''}</small>
       <small>${r.checking ? '상대 기록을 확인하는 중…' : r.asks ? `결정할 것 ${r.asks}개` : '바꿀 설정 없음'}</small></li>`).join('')
       : '<li class="empty">테이블에서 10판 넘게 치고 나오면 2분쯤 뒤 리포트가 생겨요</li>';

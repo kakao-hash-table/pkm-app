@@ -263,6 +263,14 @@ function fbProps(cfg) {
   }
   return out;
 }
+// 방금 나와 아직 리포트가 없는 테이블 — 2분 동안 안 보이면 리포트를 만들므로, 그동안 '준비 중'을 보여 줌. 판이 모자라 안 만드는 것도 이유를 보임
+function fbPending(s) {
+  if (!Array.isArray(s?.tables)) return [];
+  const on = new Set(s.tables.map(t => t.name)), now = Date.parse(s.at);
+  return Object.entries(readC(SESS) || {}).filter(([k]) => !on.has(k)).map(([k, x]) => ({ k, x, n: Object.keys(x.hands || {}).length, gone: now - Date.parse(x.last) }))
+    .filter(({ x, n, gone }) => gone > 5000 && gone < 10 * 60000 && n && x.fbN !== n).sort((a, b) => a.gone - b.gone)
+    .map(({ k, x, n }) => ({ table: String(k).replace(/^AoF\s+/, '').split(' · ')[0], left: clock(x.last), hands: n, few: n < FB_MIN_HANDS, min: FB_MIN_HANDS }));
+}
 const cfgOf = s => Object.values(s?.pilots || {}).map(p => p?.cfg).find(Boolean) || null;
 function fbVerdict(r) {
   const sk = r.bb - r.luck + r.rake, ci = ci95(r.hands);
@@ -271,9 +279,9 @@ function fbVerdict(r) {
   if (Math.abs(r.bb) >= 5 && r.bb * r.luck > 0 && Math.abs(r.luck) >= Math.abs(r.bb) * 0.6) return r.bb < 0 ? '잃은 건 대부분 운이에요' : '번 건 대부분 운이에요';
   return '운을 빼면 우연 범위 안이에요';
 }
-function fbView(cfg) {
+function fbView(cfg, s = readJ(SNAP)) {
   const r1 = x => Math.round(x * 10) / 10, props = fbProps(cfg), log = fbLog();
-  return { ok: true, ready: !!cfg, props,
+  return { ok: true, ready: !!cfg, props, pending: fbPending(s),
     reports: fbReports().slice(0, 30).map(r => ({ id: r.id, table: r.table, acct: r.acct, day: gameDay(r.to), from: clock(r.from), to: clock(r.to), hands: r.hands, bb: r1(r.bb), luck: r1(r.luck), skill: r1(r.bb - r.luck + r.rake), ci: r1(ci95(r.hands)), verdict: fbVerdict(r),
       worst: r.worst && r.worst.bb <= -5 ? { name: r.worst.name, bb: r1(r.worst.bb), luck: r1(r.worst.luck) } : null, asks: props.filter(p => p.report === r.id).length, checking: !r.done && Date.now() - r.at < 600000 })),
     log: log.slice(-50).reverse().map(l => ({ id: l.id, at: l.at, act: l.act, name: l.name, title: FB_KIND[l.kind]?.title || l.kind, why: l.why, table: l.table, canUndo: l.act === '승인' && !!cfg && !!FB_KIND[l.kind] && log.findLast(x => x.name === l.name && FB_KIND[x.kind]?.key === FB_KIND[l.kind].key)?.id === l.id && (cfg[FB_KIND[l.kind].key] || []).includes(l.name) === FB_KIND[l.kind].add })) };
@@ -669,7 +677,7 @@ function liveView(s) {
     today: { from: today[0]?.t || null, start: today[0]?.total ?? null, pts: thin(today, 120).map(p => [Date.parse(p.t), p.total]) },
     levels: Object.entries(DAY.lv || {}).filter(([, L]) => L.hands).sort(([, a], [, b]) => b.hands - a.hands).map(([name, L]) => ({ name, hands: L.hands, bb: r1(L.bb), luck: r1(L.luck || 0), skill: r1(L.bb - (L.luck || 0) + rakeOf(L)), ci: r1(ci95(L.hands)), rake: r1(rakeOf(L)), took: r1(DAY.steal?.[name]?.s || 0), tookN: DAY.steal?.[name]?.sN || 0, gave: r1(DAY.steal?.[name]?.t || 0), gaveN: DAY.steal?.[name]?.tN || 0 })),
     moved, opps, oppFrom: DAY.from || null,
-    fb: { n: fbProps(cfgOf(s)).length, v: `${FBC.m}|${fbLog().length}` },
+    fb: { n: fbProps(cfgOf(s)).length, v: `${FBC.m}|${fbLog().length}|${fbPending(s).map(p => p.table + p.left).join()}` },
     lobby: lobbyView(s),
     prizes: prizeInfo(s).list.slice(0, 10).map(x => ({ at: clock(x.at), table: String(x.table || '').replace(/^AoF\s+/, ''), amount: x.amount, hands: x.hands ?? null, exact: !!x.exact })),
     hosts: HOSTS.map(h => {
