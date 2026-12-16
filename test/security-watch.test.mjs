@@ -110,7 +110,7 @@ test('gate: 필수는 바로 점검, 권장·선택은 위험도와 패치 안 �
   const no = await run(['gate', `--dir=${dir}`, '--relevant=false', '--reason=서버 OS 공지', '--severity=낮음', '--must=선택', '--impact=', '--why=', '--deadline=', '--auto=필수']);
   assert.equal(no.out.go, false);
   assert.equal(no.out.verdict.title, '대응 안 함 · FE 프로젝트와 관계없어요');
-  assert.match(no.out.findings[0].copy, /대응하지 않아요\. FE 프로젝트와 관계없어요\.\n\n이유\n서버 OS 공지/);
+  assert.match(no.out.findings[0].copy, /FE 프로젝트에 해당 사항이 없는 것으로 보여 공유드립니다\.\n- 서버 OS 공지/);
   const must = await run(risk('필수', '높음'));
   assert.equal(must.out.go, true);
   assert.equal(must.out.ask, undefined);
@@ -126,7 +126,7 @@ test('gate: 필수는 바로 점검, 권장·선택은 위험도와 패치 안 �
   assert.equal(skip.out.go, false);
   assert.equal(skip.out.verdict.title, '대응 안 함 · 영향이 낮아요');
   assert.match(skip.out.verdict.text, /^선택 · 위험 낮음 · 2026-12-31까지\n패치 안 하면: /);
-  assert.match(skip.out.findings[0].copy, /대응하지 않아요\. 영향이 낮아요\. 위험도 낮음, 선택\.[^]*패치하지 않으면\n요청 하나로[^]*이유\n공개 PoC 있음/);
+  assert.match(skip.out.findings[0].copy, /영향이 낮아 이번에는 대응하지 않으려고 합니다\.[^]*내용\n- 패치하지 않으면 요청 하나로 SSR 서버가 멈춘다\.\n- 공개 PoC 있음/);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'risk.json'), 'utf8')).declined, true);
   assert.equal(soft.out.ask.choices[1].label, '대응 안 함');
   assert.equal((await run([...risk('권장', '보통').slice(0, -1), '--auto=권장'])).out.go, true);
@@ -154,19 +154,24 @@ test('워크 공유 리포트: 공지, 패치 안 하면 생길 일, 패치할 �
     { name: 'dmaps', status: 'failed', problem: '빌드가 깨짐. 원인 확인 중' },
     { name: 'a', status: 'ok' }, { name: 'b', status: 'skip' }, { name: 'c', status: 'skip' } ] };
   const t = N.shareText({ title: '[보안공지] Node.js 취약점', url: 'https://agit/x', risk, report });
-  assert.equal(t, ['[보안 공지 공유] [보안공지] Node.js 취약점', '꼭 패치해야 해요. 위험도 높음, 기한 2026-12-31.', '공지: https://agit/x', '',
-    '패치하지 않으면', '요청 하나로 SSR 서버가 멈춘다', '(공개 PoC 있음)', '', '패치할 레포 2개', '- place-web: Dockerfile node:24.14.1에서 node:24.22.1로 외 1곳', '- map: Node 24.22.1에서 24.22.3로',
-    '', '아직 못 고친 레포 1개', '- dmaps: 빌드가 깨짐.', '', '이미 괜찮은 레포 1개, 해당 없는 레포 2개는 그대로 둬요.'].join('\n'));
-  assert.doesNotMatch(t, /[→—*]/);
-  const line = core => N.shareText({ title: 'x', risk, report: { repos: [{ name: 'r', status: 'fixed', core }] } }).split('\n').find(l => l.startsWith('- r: '));
+  // 사용자가 맵도메인_FE챕터 방에 써 온 보안공지 글 모양: 인사, 한 줄 결론, 공지 링크, 내용, 대상 레포
+  assert.equal(t, ['안녕하세요. 🙇‍♂️', '', '보안공지에 해당하는 프로젝트가 있어 대응 PR 예정입니다. 운영 서버에 닿는 부분이 있어 우선 대응이 필요해 보입니다.', '',
+    '공지', '- [\\[보안공지\\] Node.js 취약점](https://agit/x)', '',
+    '내용', '- 패치하지 않으면 요청 하나로 SSR 서버가 멈춘다.', '- 공개 PoC 있음', '- 조치 기한: 2026-12-31', '',
+    '대상 레포 2개', '- `place-web`: Dockerfile node:24.14.1에서 node:24.22.1로 외 1곳', '- `map`: Node 24.22.1에서 24.22.3로', '',
+    '확인이 더 필요한 레포 1개', '- `dmaps`: 빌드가 깨짐.'].join('\n'));
+  assert.doesNotMatch(t, /[→—]/);
+  const line = core => N.shareText({ title: 'x', risk, report: { repos: [{ name: 'r', status: 'fixed', core }] } }).split('\n').find(l => l.startsWith('- `r`: ')).replace('`r`', 'r');
   assert.equal(line('vitest 4.0.18 → 4.1.12 외 8개, happy-dom 1건 남음'), '- r: vitest 4.0.18에서 4.1.12로 외 8개, happy-dom 1건 남음');
   assert.equal(line('axios 1.16.0→1.22.0, form-data 2.5.7 외 60여 개'), '- r: axios 1.16.0에서 1.22.0로, form-data 2.5.7 외 60여 개');
   assert.equal(line('Node 20 → 22 (22.24.0)'), '- r: Node 20에서 22로 (22.24.0)');
   assert.equal(line('cross-spawn 7.1.1·koa 2.16.4 외 19개 override'), '- r: cross-spawn 7.1.1, koa 2.16.4 외 19개 override');
-  assert.match(N.shareText({ title: 'OS 공지', risk: { relevant: false, reason: '서버 OS만 대상' } }), /대응하지 않아요\. FE 프로젝트와 관계없어요\.[^]*서버 OS만 대상/);
-  assert.match(N.shareText({ title: 'x', risk: { ...risk, must: '선택' } }), /급하지 않아요[^]*아직 우리 레포를 점검하지 않았어요/);
+  assert.match(N.shareText({ title: 'OS 공지', risk: { relevant: false, reason: '서버 OS만 대상' } }), /FE 프로젝트에 해당 사항이 없는 것으로 보여 공유드립니다\.\n- 서버 OS만 대상\n\n공지\n- OS 공지$/);
+  assert.match(N.shareText({ title: 'x', risk: { ...risk, must: '선택' } }), /영향을 확인하고 있어 먼저 공유드립니다/);
+  assert.match(N.shareText({ title: 'x', risk: { ...risk, must: '권장' }, report: { repos: [{ name: 'a', status: 'fixed' }] } }), /대응 PR 예정입니다\. 긴급한 상황은 아니라서 다음 배포에 포함되어 나가면 될 것 같습니다\./);
+  assert.match(N.shareText({ title: 'x', risk, report: { repos: [{ name: 'a', status: 'ok' }] } }), /FE 프로젝트 내 이슈가 없는 것으로 보입니다/);
   const s = N.summarize(report, risk, { title: 'T', url: '' });
-  assert.deepEqual([s.findings[0].where, s.findings[0].copy.split('\n')[0]], ['워크 공유', '[보안 공지 공유] T']);
+  assert.deepEqual([s.findings[0].where, s.findings[0].copy.split('\n')[0]], ['워크 공유', '안녕하세요. 🙇‍♂️']);
   assert.equal(N.summarize(report, risk).findings[0].where, 'place-web');
 });
 
@@ -178,7 +183,7 @@ test('뺄 프로젝트: 이미 점검한 결과에서도 숨기고, 결과 파�
   const { out } = await run(['report', `--dir=${dir}`, '--relevant=true', '--go=true', '--title=T', `--exclude=gone\n~/code/old`]);
   assert.deepEqual(out.findings.map(f => f.where), ['워크 공유', 'keep']);
   assert.match(out.verdict.title, /레포 1개에 수정 커밋/);
-  assert.match(out.findings[0].copy, /패치할 레포 1개\n- keep/);
+  assert.match(out.findings[0].copy, /대상 레포 1개\n- `keep`/);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'report.json'), 'utf8')).repos.length, 3);
   assert.match((await run(['report', `--dir=${dir}`, '--relevant=true', '--go=', '--title=T'])).out.verdict.title, /레포 2개에 수정 커밋/);   // 위험 단계가 없던 옛 실행
   assert.equal(N.withoutExcluded(report, ''), report);

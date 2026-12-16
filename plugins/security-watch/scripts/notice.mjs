@@ -98,35 +98,36 @@ export function coreOf(r){
   const pairs = [...new Set(ch.map(c => `${ver(c.before)} → ${ver(c.after)}`))];
   return `${pairs.slice(0, 2).join(', ')}${pairs.length > 2 ? ` 외 ${pairs.length - 2}` : ''} · ${ch.length}곳`;
 }
-// 워크(메신저)에 붙여 넣을 공유 리포트: 공지가 왔고, 안 하면 무엇이 위험하고, 그래서 어느 레포에서 무엇을 패치하는지. 메신저라 서식 없는 글로
-const MUST_LINE = { 필수: '꼭 패치해야 해요', 권장: '다음 배포 때 같이 올리면 돼요', 선택: '급하지 않아요. 다른 일로 버전을 올릴 때 같이 해도 돼요' };
+// 워크(메신저)에 붙여 넣을 공유 글. 사용자가 맵도메인_FE챕터 방에 직접 써 온 보안공지 글의 모양을 따른다:
+//   인사 → 한 줄 결론(대응 PR 예정 / 해당 사항 없음) → 공지 링크 → 내용(패치 안 하면 생길 일, 급한지) → 대상 레포(백틱)
+// 워크는 마크다운을 그린다. 공지 제목의 대괄호는 링크 글자 안에서 \[ \]로 적는다
+const URGENCY = { 필수: '운영 서버에 닿는 부분이 있어 우선 대응이 필요해 보입니다.', 권장: '긴급한 상황은 아니라서 다음 배포에 포함되어 나가면 될 것 같습니다.', 선택: '긴급 대응이 필요한 상황은 아닌 듯하지만, 확인 차원에서 공유드립니다.' };
 // "vitest 4.0.18 → 4.1.12 외 8개" → "vitest 4.0.18에서 4.1.12로 외 8개". 화살표 바로 뒤 버전에만 '로'를 붙인다
 const arrowless = s => String(s || '').replace(/\s*→\s*([\w.@:/+-]*\d[\w.@:/+-]*)/g, '에서 $1로').replace(/\s*[·→]\s*/g, ', ');
 function repoLine(r){
   const ch = (Array.isArray(r.changes) ? r.changes : []).filter(c => c && c.file);
-  if (r.core && String(r.core).trim()) return `${r.name}: ${arrowless(String(r.core).trim()).slice(0, 80)}`;   // 에이전트가 적은 한 줄 핵심(무엇을 어떤 버전으로)이 가장 읽기 쉽다
-  if (r.status === 'fixed' && ch.length) return `${r.name}: ${ch[0].file} ${String(ch[0].before ?? '').trim()}에서 ${String(ch[0].after ?? '').trim()}로${ch.length > 1 ? ` 외 ${ch.length - 1}곳` : ''}`;
-  return `${r.name}: ${arrowless(String(r.problem || '').split(/(?<=[.。])\s|\n/)[0]).slice(0, 80)}`;
+  if (r.core && String(r.core).trim()) return `\`${r.name}\`: ${arrowless(String(r.core).trim()).slice(0, 80)}`;   // 에이전트가 적은 한 줄 핵심(무엇을 어떤 버전으로)이 가장 읽기 쉽다
+  if (r.status === 'fixed' && ch.length) return `\`${r.name}\`: ${ch[0].file} ${String(ch[0].before ?? '').trim()}에서 ${String(ch[0].after ?? '').trim()}로${ch.length > 1 ? ` 외 ${ch.length - 1}곳` : ''}`;
+  return `\`${r.name}\`: ${arrowless(String(r.problem || '').split(/(?<=[.。])\s|\n/)[0]).slice(0, 80)}`;
 }
+const linkOf = (title, url) => { const t = String(title || '보안공지').trim().replace(/([[\]])/g, '\\$1'); return url ? `[${t}](${url})` : t; };
 export function shareText({ title, url, risk, report }){
-  const head = [`[보안 공지 공유] ${String(title || '보안 공지').trim()}`];
   if (!risk && report) risk = { relevant: true };   // 위험도를 남기기 전에 점검한 공지 — 고친 내용만
-  if (!risk || risk.relevant === false) return [...head, `대응하지 않아요. ${whyNot(risk)}.`, ...(url ? [`공지: ${url}`] : []), ...(risk && risk.reason ? ['', '이유', risk.reason] : [])].join('\n');
-  if (risk.declined) return [...head, `대응하지 않아요. ${whyNot(risk)}. 위험도 ${risk.severity}, ${risk.must}.`, ...(url ? [`공지: ${url}`] : []),
-    ...(risk.impact ? ['', '패치하지 않으면', risk.impact] : []), ...(risk.why ? ['', '이유', risk.why] : [])].join('\n');
+  const hi = ['안녕하세요. 🙇‍♂️', ''], notice = ['공지', `- ${linkOf(title, url)}`];
+  if (!risk || risk.relevant === false)
+    return [...hi, '올라온 보안공지는 FE 프로젝트에 해당 사항이 없는 것으로 보여 공유드립니다.', ...(risk && risk.reason ? [`- ${risk.reason}`] : []), '', ...notice].join('\n');
+  const body = [risk.impact && `- 패치하지 않으면 ${risk.impact.replace(/[.。]$/, '')}.`, risk.why && `- ${risk.why}`, risk.deadline && `- 조치 기한: ${risk.deadline}`].filter(Boolean);
+  if (risk.declined)
+    return [...hi, '올라온 보안공지는 FE 프로젝트에 영향이 낮아 이번에는 대응하지 않으려고 합니다.', '', ...notice, ...(body.length ? ['', '내용', ...body] : [])].join('\n');
   const repos = (report && Array.isArray(report.repos) ? report.repos : []).filter(r => r && r.name);
-  const by = s => repos.filter(r => r.status === s);
-  const out = [...head, ...(risk.must ? [`${MUST_LINE[risk.must] || MUST_LINE.필수}. 위험도 ${risk.severity}${risk.deadline ? `, 기한 ${risk.deadline}` : ''}.`] : [])];
-  if (url) out.push(`공지: ${url}`);
-  if (risk.impact) out.push('', '패치하지 않으면', risk.impact, ...(risk.why ? [`(${risk.why})`] : []));
-  if (!report) out.push('', '아직 우리 레포를 점검하지 않았어요.');
-  else {
-    const fixed = by('fixed'), failed = by('failed'), fine = by('ok').length, none = by('skip').length;
-    out.push('', fixed.length ? `패치할 레포 ${fixed.length}개` : '패치할 레포는 없어요', ...fixed.map(r => `- ${repoLine(r)}`));
-    if (failed.length) out.push('', `아직 못 고친 레포 ${failed.length}개`, ...failed.map(r => `- ${repoLine(r)}`));
-    const rest = [fine && `이미 괜찮은 레포 ${fine}개`, none && `해당 없는 레포 ${none}개`].filter(Boolean);
-    if (rest.length) out.push('', `${rest.join(', ')}는 그대로 둬요.`);
-  }
+  const fixed = repos.filter(r => r.status === 'fixed'), failed = repos.filter(r => r.status === 'failed');
+  const lead = !report ? '보안공지가 올라와 FE 프로젝트 영향을 확인하고 있어 먼저 공유드립니다.'
+    : fixed.length || failed.length ? `보안공지에 해당하는 프로젝트가 있어 대응 PR 예정입니다.${risk.must ? ` ${URGENCY[risk.must] || ''}` : ''}`.trim()
+    : '올라온 보안공지는 FE 프로젝트 내 이슈가 없는 것으로 보입니다.';
+  const out = [...hi, lead, '', ...notice];
+  if (body.length) out.push('', '내용', ...body);
+  if (fixed.length) out.push('', `대상 레포 ${fixed.length}개`, ...fixed.map(r => `- ${repoLine(r)}`));
+  if (failed.length) out.push('', `확인이 더 필요한 레포 ${failed.length}개`, ...failed.map(r => `- ${repoLine(r)}`));
   return out.join('\n').slice(0, 4000);
 }
 export const shareFinding = text => ({ where: '워크 공유', tag: '공유', title: '팀에 붙여 넣을 리포트 · [문구 복사]로 워크에 붙여 넣어요', text, copy: text });   // 접지 않는다 — 열자마자 보이고 바로 복사
