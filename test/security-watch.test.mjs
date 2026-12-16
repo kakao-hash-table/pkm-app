@@ -144,6 +144,10 @@ test('gate: 필수는 바로 점검, 권장·선택은 위험도와 패치 안 �
   assert.match(only.out.verdict.text, /지난 점검: 레포 1개에 수정 커밋/);
   assert.equal(only.out.findings[0].where, 'a');
   assert.ok(fs.existsSync(path.join(dir, 'report.json')));
+  const nr = await run(['gate', '--only=true', `--dir=${dir}`, '--relevant=false', '--reason=조직 설정 안내', '--severity=낮음', '--must=선택', '--impact=', '--why=', '--deadline=', '--auto=필수']);
+  assert.match(nr.out.verdict.title, /해당 없어요/);   // 해당 없다고 다시 봐도 지난번에 고친 레포는 보인다
+  assert.match(nr.out.verdict.text, /지난 점검: 레포 1개에 수정 커밋[^]*보안 공지 대응 이어서/);
+  assert.equal(nr.out.findings[0].tag, '고침');
 });
 
 test('검사기가 보안 공지 대응 플러그인을 받는다', () => {

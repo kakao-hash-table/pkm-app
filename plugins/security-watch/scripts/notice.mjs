@@ -184,14 +184,16 @@ async function main(){
       const r = riskOf(o);
       const dir = home(o.dir);
       if (dir && isDir(dir)) try { fs.writeFileSync(path.join(dir, 'risk.json'), JSON.stringify(r, null, 2)); } catch {}   // 결과·올리기 단계가 판정에 함께 보인다
-      if (String(o.relevant) !== 'true') done({ go: false, verdict: { tone: 'ok', title: 'FE 프로젝트에 해당 없어요', text: String(o.reason || '') }, summary: '해당 없음' });
-      const verdict = { tone: r.must === '선택' ? 'ok' : 'bad', title: riskTitle(r), text: riskText(r) };
-      if (String(o.only) === 'true'){   // 위험도만 다시 보기 — 지난 점검 결과를 함께 보이고 끝낸다
+      const relevant = String(o.relevant) === 'true';
+      const verdict = relevant ? { tone: r.must === '선택' ? 'ok' : 'bad', title: riskTitle(r), text: riskText(r) } : { tone: 'ok', title: 'FE 프로젝트에 해당 없어요', text: String(o.reason || '') };
+      if (String(o.only) === 'true'){   // 위험도만 다시 보기 — 지난 점검에서 고친 내용을 그대로 함께 보이고 끝낸다(목록 줄에는 가장 최근 실행이 보여서, 여기서 빼면 고친 내용이 안 보인다)
         const report = readJSON(path.join(dir, 'report.json'));
-        if (!report) done({ go: false, verdict: { ...verdict, text: [verdict.text, '아직 점검한 결과가 없어요'].join('\n') }, summary: riskTitle(r) });
-        const s = summarize(report, r);
-        done({ go: false, verdict: { ...verdict, text: [verdict.text, `지난 점검: ${s.verdict.title}`].join('\n') }, findings: s.findings, fold_label: '고칠 곳이 없는 레포', summary: `${riskTitle(r)} · ${s.summary}` });
+        if (!report) done({ go: false, verdict: { ...verdict, text: [verdict.text, '아직 점검한 결과가 없어요'].filter(Boolean).join('\n') }, summary: relevant ? riskTitle(r) : '해당 없음' });
+        const s = summarize(report, relevant ? r : null);
+        const ship = s.fixed ? 'PR 올리기는 [보안 공지 대응 이어서]나 지난 실행 화면에서 해요' : '';
+        done({ go: false, verdict: { ...verdict, tone: s.fixed && relevant ? 'bad' : verdict.tone, text: [verdict.text, `지난 점검: ${s.verdict.title}`, ship].filter(Boolean).join('\n') }, findings: s.findings, fold_label: '고칠 곳이 없는 레포', summary: `${relevant ? riskTitle(r) : '해당 없음'} · ${s.summary}` });
       }
+      if (!relevant) done({ go: false, verdict, summary: '해당 없음' });
       const answer = String(o.answer || '').trim();
       if (answer === 'skip') done({ go: false, verdict: { ...verdict, tone: 'ok', title: `${riskTitle(r)} · 점검하지 않고 넘겼어요` }, summary: `${r.must} · 넘김` });
       if (answer === 'go' || autoGo(r.must, o.auto)) done({ go: true, verdict, summary: `${riskTitle(r)} · 점검` });
