@@ -390,7 +390,7 @@ if (cmd === 'decide'){
   const fresh = strong.filter(x => !prior.some(e => sameAs(e, x.f, x.b) || sameAs(e, x.f, x.a))), again = strong.length - fresh.length;
   // PR에 올릴 글 — 제목 한 줄, 깨지는 순서 그림(mermaid), 원인 한 문장, 고치는 법 한 문장, 그리고 AI가 썼다는 서명. 길게 쓰지 못하게 칸을 나눠 받는다
   // 승인하며 남길 한마디(확인한 것·잘한 점) — AI가 코드를 봤을 때만. 한 문단으로 줄이고 너무 길면 자른다
-  const praise = blind ? '' : String(opt.praise === true ? '' : opt.praise || '').replace(/\s+/g, ' ').trim().replace(/^(?:👍\s*)+/u, '').slice(0, 200);
+  const praise = blind ? '' : String(opt.praise === true ? '' : opt.praise || '').replace(/\s+/g, ' ').trim().replace(/^(?:👍\s*)+|(?:\s*👍)+$/gu, '').slice(0, 300);
   const sign = fresh.length || praise ? `${String(opt.bot === true ? '' : opt.bot || '').trim().slice(0, 40) || await botName()} - ${modelName(opt.model) || pickedModel() || 'AI'}` : '';
   const core = (head_, i, pic = picture(i.steps)) => [head_, pic, [i.why, i.fix].filter(Boolean).join('\n\n') || i.legacy].filter(Boolean).join('\n\n');
   const items = fresh.slice(0, 5).map(({ f, a, b }) => {
@@ -434,9 +434,9 @@ if (cmd === 'decide'){
     : { summary: `전에 올린 지적 ${open.length}개가 남아 있어요`, verdict: { tone: 'bad', title: `전에 올린 지적 ${open.length}개가 아직 열려 있어요`, text: `${summary} 새로 짚을 곳은 없어요. 달린 답글을 확인하고 승인해 주세요.` } };
   if (seen) base.verdict.text = `${base.verdict.text}\nAI가 본 범위: ${seen}`;
   // 한마디는 AI가 짚은 곳을 내가 그대로 둔 채(그래도 승인) 올리지 않는다 — 문제를 짚어 놓고 칭찬을 다는 꼴이 된다
-  // 앞에 👍를 붙인다 — 지적이 아니라 좋다는 말인 것이 한눈에 보이게
-  const note = praise && !lost && !active.length ? `👍 ${praise}\n\n<sub>${sign}</sub>` : '';
-  const noteRow = note ? [{ where: '승인하며 남길 말', url: '', tag: '한마디', title: `👍 ${praise}`, copy: note }] : [];   // 화면에도 올라갈 모양 그대로(👍 포함) 보인다
+  // 끝에 👍를 붙인다 — 지적이 아니라 좋다는 말인 것이 보이게. 앞에 두면 말보다 기호가 먼저 읽혀 성의 없어 보인다(2026-12-16 받은 의견)
+  const note = praise && !lost && !active.length ? `${praise} 👍\n\n<sub>${sign}</sub>` : '';
+  const noteRow = note ? [{ where: '승인하며 남길 말', url: '', tag: '한마디', title: `${praise} 👍`, copy: note }] : [];   // 화면에도 올라갈 모양 그대로(👍 포함) 보인다
   const withRows = (asking, done_) => { const f = [...(done_ && done_.quiet ? [] : noteRow), ...(lost || clean && !open.length ? [] : rows(asking, done_))]; return f.length ? { ...base, findings: f, ...(open.length ? { fold_label: '전에 올린 지적' } : {}) } : base; };
   const judged = withRows(false);
   if (answer === 'done'){
@@ -668,7 +668,7 @@ if (cmd === 'ship'){
         text: state_ === 'none' ? `이 의견은 코드에 반영하지 못해서 답글을 달지 않았어요.\n${short(res.what, 500)}` : 'AI가 이 의견을 어떻게 처리했는지 받지 못해서 답글을 달지 않았어요. 커밋을 보고 직접 답해 주세요.', ...(draft ? { copy: draft } : {}) });
       continue;
     }
-    const text = `${String(res.reply || '').trim() || String(x.reply || '').trim() || '의견 주신 대로 반영했습니다.'}\n\n반영 커밋: ${shortSha}`;
+    const text = `${String(res.reply || '').trim() || String(x.reply || '').trim() || '짚어 주신 대로 반영했어요. 꼼꼼히 봐 주셔서 감사해요.'}\n\n반영 커밋: ${shortSha}`;
     try {
       if (!state.posted[x.id]){
         const made = x.type === 'inline' && x.root
