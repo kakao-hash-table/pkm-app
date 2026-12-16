@@ -52,6 +52,7 @@ details.ppl{margin-top:2px;font-size:13px}details.ppl summary{color:var(--mute);
 .tag.ev{white-space:nowrap}.tables .side .tag.ev{margin-left:0}.tag.ev.up{color:var(--up)}.tag.ev.down{color:var(--down)}
 .tag.warn{background:none;border:1px solid var(--warn);color:var(--warn)}
 button.b{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;min-height:40px;padding:0 14px;font:inherit;cursor:pointer;flex:none}
+#st-time:focus{outline:none}#time-ask p{margin:8px 0 0;font-size:14px}#time-ask .acts{display:flex;gap:8px;margin-top:8px}#time-ask button{min-height:44px;font-weight:700}#time-ask .yes{border:0;background:var(--acc);color:#fff}:root[data-theme=dark] #time-ask .yes{color:#17171c}
 button.b:disabled{opacity:.5;cursor:default}
 .chart{background:var(--card);border-radius:12px;padding:12px}
 .chart svg{display:block;width:100%;height:140px}
@@ -254,14 +255,16 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   </section>
 
   <section id="p-set" role="tabpanel" aria-labelledby="tab-set" hidden>
-    <p class="hint">바꾸면 바로 게임 컴퓨터에 적용돼요</p>
+    <p class="hint">바꾸면 바로 게임 컴퓨터에 적용돼요. 운영 시간만 저장을 눌러야 적용돼요</p>
     <div class="field">
       <span class="lab" id="l-time">운영 시간</span>
       <div class="time" role="group" aria-labelledby="l-time">
         <input type="time" id="from" aria-label="시작 시각"> <span aria-hidden="true">~</span> <input type="time" id="to" aria-label="끝 시각">
       </div>
       <p class="hint">두 시각이 같으면 하루 종일 돌아요. 시간대가 끝나면 이번 판까지 치고 나가요</p>
-      <p class="st" id="st-time" aria-live="polite"></p>
+      <div id="time-ask" hidden><p id="time-warn" class="num" role="status"></p>
+        <div class="acts"><button type="button" class="b" id="time-no">취소하기</button><button type="button" class="b yes" id="time-yes">저장하기</button></div></div>
+      <p class="st" id="st-time" aria-live="polite" tabindex="-1"></p>
     </div>
     <div class="field">
       <span class="lab" id="l-bi">입장 BI</span>
@@ -403,8 +406,30 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   $('#on').addEventListener('click', () => save('on', { on: !cfg.on }));
   const drawOn = () => $('#on').setAttribute('aria-checked', cfg.on ? 'true' : 'false');
 
-  $('#from').addEventListener('change', () => save('time', { from: $('#from').value || '00:00', to: cfg.to }));
-  $('#to').addEventListener('change', () => save('time', { from: cfg.from, to: $('#to').value || '00:00' }));
+  /* 운영 시간 — 바꾸는 도중의 시간이 '시간대 밖'이 되어 방에서 나가지 않게, 저장을 눌러야 보냄 */
+  let timeEdit = false, timeBusy = false;
+  const timeIn = (f, t, d = new Date()) => { const n = x => { const [h, m] = x.split(':'); return h * 60 + +m; }, a = n(f), b = n(t), m = d.getHours() * 60 + d.getMinutes(); return a === b || (a < b ? m >= a && m < b : m >= a || m < b); };
+  function drawTime() {
+    const f = $('#from').value, t = $('#to').value;
+    if (timeEdit && !timeBusy && f === hm(cfg.from) && t === hm(cfg.to)) timeEdit = false;
+    if (!timeEdit) { $('#from').value = hm(cfg.from); $('#to').value = hm(cfg.to); }
+    $('#time-ask').hidden = !timeEdit; if (!timeEdit) return;
+    const n = (D?.tables || []).length, w = !f || !t ? '두 시각을 모두 골라 주세요' : !cfg.on || timeIn(f, t) ? '아직 저장하지 않았어요'
+      : `지금은 이 시간대 밖이에요. 저장하면 ${n ? `이번 판이 끝나고 앉은 방 ${n}개에서 나가요` : '자동 운영이 쉬어요'}`;
+    if ($('#time-warn').textContent !== w) $('#time-warn').textContent = w;
+    $('#time-yes').disabled = timeBusy || !f || !t; $('#time-no').disabled = $('#from').disabled = $('#to').disabled = timeBusy;
+    $('#time-yes').textContent = timeBusy ? '저장하는 중…' : '저장하기';
+  }
+  for (const k of ['#from', '#to']) for (const ev of ['input', 'change']) $(k).addEventListener(ev, () => { timeEdit = true; stat('time', ''); drawTime(); });
+  const timeEnd = () => { timeBusy = false; $('#from').disabled = $('#to').disabled = false; drawTime(); $('#st-time').focus(); };
+  $('#time-no').addEventListener('click', () => { timeEdit = false; stat('time', '바꾸지 않았어요'); timeEnd(); });
+  $('#time-yes').addEventListener('click', async () => {
+    const patch = { from: $('#from').value, to: $('#to').value }; if (!patch.from || !patch.to || timeBusy) return;
+    timeBusy = true; pend.time = Date.now(); stat('time', ''); drawTime();
+    const r = await send(['set', JSON.stringify(patch)]);
+    if (r.ok) { Object.assign(cfg, patch); timeEdit = false; stat('time', '저장됨'); setTimeout(() => { if ($('#st-time').textContent === '저장됨') stat('time', ''); }, 2500); } else stat('time', `저장하지 못했어요 — ${r.error}. 다시 저장해 보세요`, true);
+    setTimeout(() => { delete pend.time; }, 1500); timeEnd();
+  });
   const stepBI = (cur, d, max) => { const j = d > 0 ? BI.findIndex(x => x > cur) : BI.map(x => x < cur).lastIndexOf(true); const v = j < 0 ? null : BI[j]; return v != null && (max == null || v <= max) ? v : null; };
   document.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => {
     const k = b.dataset.step, d = +b.dataset.d;
@@ -787,8 +812,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   }
 
   function drawSet() {
-    if (document.activeElement !== $('#from') && !pend.time) $('#from').value = hm(cfg.from);
-    if (document.activeElement !== $('#to') && !pend.time) $('#to').value = hm(cfg.to);
+    if (timeEdit || ![$('#from'), $('#to')].includes(document.activeElement)) drawTime();
     $('#bi').textContent = cfg.bi ?? '—'; $('#exit').textContent = cfg.exitBi ?? '—';
     for (const [k, id] of [['minEv', '#minev'], ['minEv4', '#minev4']]) { const v = cfg[k] ?? null;
       $(id).textContent = v == null ? '끔' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}`;
