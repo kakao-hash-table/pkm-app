@@ -14,7 +14,7 @@ const exec = promisify(execFile);
 const T = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pkm-devtools-run-')));
 const HOME = path.join(T, 'home');
 Object.assign(process.env, { PKM_HOME: HOME, PKM_HOST_NAME: '집맥', PKM_RUNNER_TICK: '999999' });
-const DATA = path.join(T, 'data'), P = '회사', ID = 'dev-tools', FEED = 'domain-proxy';
+const DATA = path.join(T, 'data'), P = '회사', ID = 'dev-tools', FEED = 'fedev 도메인';
 fs.mkdirSync(path.join(DATA, P), { recursive: true });
 fs.mkdirSync(HOME, { recursive: true });
 fs.writeFileSync(path.join(DATA, P, '_설정.md'), '---\ntype: settings\nformat: 1\n---\n');

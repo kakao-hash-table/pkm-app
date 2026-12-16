@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 로컬 개발 서버(개발 도구·FE 프로젝트 관리가 같은 파일을 갖는다 — 고칠 땐 둘 다) — 한 번에 띄우기(up), 명령 찾기·고르기(pick), 띄우기(start), 멈추기(stop), 상태(status), 찾은 명령 보기(detect). 결과는 JSON 한 줄.
+// 로컬 개발 서버 — 한 번에 띄우기(up), 명령 찾기·고르기(pick), 띄우기(start), 멈추기(stop), 상태(status), 찾은 명령 보기(detect). 결과는 JSON 한 줄.
 //   node devserver.mjs up     --path=<프로젝트> --command="pnpm dev" [--port=8090] [--avoid=8080] [--answer=…]
 //   (--avoid: 쓰지 않을 포트 — domain-proxy가 듣는 포트. 넘겨받은 포트·지난 포트가 이것이면 빈 포트를 고른다)
 //   up의 --answer: ?(명령·포트 고르기) · cmd=<명령>(그 명령으로 포트 묻기) · run=<포트>|<명령> · kill=<포트>|<pid>|<명령>(그 포트를 쓰는 프로그램을 끄고 띄우기) · 숫자(그 포트로) · 명령
@@ -274,7 +274,7 @@ async function main(){
   const done = (obj, code = 0) => { process.stdout.write(JSON.stringify(obj) + '\n'); process.exit(code); };
   const failWith = msg => done({ error: msg }, 1);
   if (!String(opt.path || '').trim()) failWith('프로젝트 폴더가 비어 있어요');
-  if (opt.path === '-') failWith('로컬 클론이 없어요. FE 프로젝트 관리의 [받기]로 먼저 받아 주세요');
+  if (opt.path === '-') failWith('로컬 클론이 없어요. 레포 탭에서 먼저 [clone]해 주세요');
   const dir = path.resolve(home(opt.path)), name = path.basename(dir), answer = String(opt.answer ?? '').trim();
   if (!isDir(dir)) failWith(`프로젝트 폴더가 없어요: ${dir}`);
   const s = status(dir);

@@ -112,7 +112,7 @@ export function expand(lines){
   return { dirs: [...new Set(dirs)].slice(0, 200), missing };
 }
 
-// FE 프로젝트 노트(<프로필>/01_지식/맥락노트/<묶음>/*.md, fe-projects 플러그인이 만든다)의 "- 키: 값" 줄 → 로컬 폴더별 { 레포, 실행, 배포, 브랜치 }
+// FE 프로젝트 노트(<프로필>/01_지식/맥락노트/<묶음>/*.md, 레포 탭(repos.mjs)이 만든다)의 "- 키: 값" 줄 → 로컬 폴더별 { 레포, 실행, 배포, 브랜치 }
 const here = path.dirname(fileURLToPath(import.meta.url));
 export function feNotes(group, profile){
   if (!String(group || '').trim()) return {};
@@ -243,7 +243,7 @@ function main(){
   if (cmd !== 'list') return done({ error: '명령은 list예요' }, 1);
   const { dirs, missing } = expand(opt.projects), fe = feNotes(opt.fe, opt.profile);
   const all = [...new Set([...dirs, ...Object.keys(fe)])].slice(0, 200);
-  const note = missing.length ? `찾지 못한 폴더: ${missing.join(', ')}` : !all.length ? '플러그인 설정의 "프로젝트"에 폴더를 적거나, FE 프로젝트 관리 플러그인으로 레포 노트를 만들어 주세요' : undefined;
+  const note = missing.length ? `찾지 못한 폴더: ${missing.join(', ')}` : !all.length ? '플러그인 설정의 "프로젝트 폴더"에 폴더를 적거나, 레포 탭에서 레포를 clone해 주세요' : undefined;
   const legacy = legacyPorts(opt.legacy);
   const proxy = proxyRoutes(opt.proxy), names = all.map(d => path.basename(d));
   const busy = listening();

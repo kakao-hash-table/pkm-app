@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// FE 프로젝트 목록 — 맥락노트 묶음(<프로필>/01_지식/맥락노트/<묶음>/*.md)이 원본이다. 레포마다 노트 하나.
+// 개발 도구의 레포·배포 탭 — 맥락노트 묶음(<프로필>/01_지식/맥락노트/<묶음>/*.md)이 원본이다. 레포마다 노트 하나.
 // 하루 한 번 팀원들의 GitHub PR을 모아 노트의 '활동' 줄을 고치고, 처음 보는 레포는 노트를 만든다. 결과는 JSON 한 줄.
-//   node fe.mjs list    --group="FE 프로젝트" --members=$'hash-table\nzoe-seong' --api=https://github.example.com/api/v3
-//                       [--days=183] [--dirs=$'~/code/*'] [--exclude=$'gitops/*'] [--refresh=yes] [--profile=<프로필 폴더>]
-//   node fe.mjs refresh --repo=owner/name (나머지는 list와 같다) — [최신화] 버튼: 활동을 지금 다시 모으고 그 레포 노트를 맞춘다
-//   node fe.mjs add     --input=<GitHub 주소|owner/name> --group= --api= --dirs= --exclude= — 직접 더하기: 노트를 만들고 빼 둘 레포에서 지운다
-//   node fe.mjs remove  --repo=owner/name --group= --exclude= [--answer=undo:<휴지통 경로>] — 빼기: 묻지 않고 노트를 프로필 휴지통으로, 빼 둘 레포에 더한다. undo면 되돌린다
-//   node fe.mjs add-item — '레포 더하기' 목록의 버튼 줄 하나
-//   node fe.mjs get     --repo=owner/name --clone_dir=~/code --group= --api= — 받기: 로컬이 없으면 clone(노트의 로컬 줄을 채운다), 있으면 fetch + 깨끗하고 뒤처졌으면 fast-forward
+//   node repos.mjs list    --group="FE 프로젝트" --members=$'hash-table\nzoe-seong' --api=https://github.example.com/api/v3
+//                          [--days=183] [--dirs=$'~/code/*'] [--exclude=$'gitops/*'] [--refresh=yes] [--profile=<프로필 폴더>]
+//   node repos.mjs list    --view=deploy --group= --api= — 배포 탭: 로컬 클론이 있고 노트의 배포 줄에 올릴 곳이 있는 레포만(노트는 고치지 않는다)
+//   node repos.mjs refresh --repo=owner/name (나머지는 list와 같다) — [노트 최신화]: 활동을 지금 다시 모으고 그 레포 노트를 맞춘다
+//   node repos.mjs add     --input=<GitHub 주소|owner/name> --group= --api= --dirs= --exclude= — 직접 더하기: 노트를 만들고 빼 둘 레포에서 지운다
+//   node repos.mjs remove  --repo=owner/name --group= --exclude= [--answer=undo:<휴지통 경로>] — 빼기: 묻지 않고 노트를 프로필 휴지통으로, 빼 둘 레포에 더한다. undo면 되돌린다
+//   node repos.mjs add-item — '레포 더하기' 목록의 버튼 줄 하나
+//   node repos.mjs get     --repo=owner/name --clone_dir=~/code --group= --api= — clone·pull: 로컬이 없으면 clone(노트의 로컬 줄을 채운다), 있으면 fetch + 깨끗하고 뒤처졌으면 fast-forward
 // 클론은 clone_dir(노트 폴더 밖)에만 둔다 — 프로필은 GitHub로 동기화될 수 있어서 코드가 섞이면 안 된다
 // 토큰은 환경 변수 GITHUB_TOKEN. 노트에서 이 스크립트가 고치는 줄은 '활동'·'로컬'뿐이고, 나머지는 사람과 AI가 고친다.
 import fs from 'node:fs';
@@ -23,8 +24,9 @@ const readJSON = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } c
 const isDir = d => { try { return fs.statSync(d).isDirectory(); } catch { return false; } };
 const lines = s => String(s || '').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#'));
 const today = () => new Date().toLocaleDateString('sv-SE');   // YYYY-MM-DD, 이 컴퓨터 시간대
-export const profileDir = p => p ? path.resolve(home(p)) : path.resolve(here, '..', '..', '..');   // <프로필>/_플러그인/fe-projects/scripts
+export const profileDir = p => p ? path.resolve(home(p)) : path.resolve(here, '..', '..', '..');   // <프로필>/_플러그인/dev-tools/scripts
 export const groupDir = (profile, group) => path.join(profile, '01_지식', '맥락노트', String(group || 'FE 프로젝트').replace(/[\\/:*?"<>|]/g, ' ').trim());
+// 옛 FE 프로젝트 관리 플러그인과 같은 자리 — 옮겨 와도 하루 치 활동을 다시 모으지 않게
 export const cachePath = () => path.join(os.homedir(), '.pkm-app', 'fe-projects', 'activity.json');
 
 // ---- 노트: 프런트매터 + "# 한 줄 요약" + "# 내용"의 "- 키: 값" 줄 ----
@@ -164,11 +166,39 @@ export function item(n, web){
     id: repo, title: name, url: web ? `${web}/${repo}` : '',
     meta: todo ? [f.활동 && clip(f.활동, 40), '실행·배포·브랜치 조사 전'].filter(Boolean)
       : [f.실행 && `실행 ${short(f.실행)}`, f.배포 && `배포 ${short(f.배포)}`, f.브랜치 && `브랜치 ${short(f.브랜치)}`, f.활동 && clip(f.활동, 40)].filter(Boolean),
-    tags: [todo && '조사 전', f.종류 && f.종류 !== '서비스' && f.종류, local && !isDir(local) && '로컬 없음'].filter(Boolean),
+    tags: [todo && '조사 전', f.종류 && f.종류 !== '서비스' && f.종류, !(local && isDir(local)) && 'clone 전'].filter(Boolean),
+    // 버튼은 상태에 맞는 것만 — 받지 않았으면 clone이 먼저, 받았으면 노트 최신화가 먼저(pull은 그다음)
+    starts: local && isDir(local) ? ['노트 최신화', 'pull', '빼기'] : ['clone', '노트 최신화', '빼기'],
     at: n.fm.updated || '',
     detail: n.summary ? [{ text: n.summary }] : [],
-    // path·command·port는 띄우기(devserver.mjs)가, deploy는 배포(deploy.mjs)가 쓴다. 비우지 않는 값은 '-'(채우지 못한 자리로 멈추지 않게)
-    vars: { repo, name, note: n.file, local: local && isDir(local) ? local : '', path: local && isDir(local) ? local : '-', command: commandOf(f.실행) || '-', port: portOf(f.실행) ? String(portOf(f.실행)) : '', deploy: f.배포 || '', web: web || '' }
+    vars: { repo, name, note: n.file, local: local && isDir(local) ? local : '' }
+  };
+}
+
+// ---- 배포 탭: 노트의 배포 줄에서 여기서 올릴 수 있는 곳 — deploy.mjs의 TEST_BRANCHES·mentioned·tagStyle과 같다(시험이 견준다) ----
+export const TEST_BRANCHES = ['sandbox', 'develop', 'dev', 'qa', 'cbtqa', 'deploy/sandbox', 'deploy/develop', 'deploy/dev', 'deploy/qa', 'deploy/cbtqa'];
+export function mentioned(text){
+  const t = String(text || '');
+  return TEST_BRANCHES.filter(b => new RegExp(`(^|[^\\w/-])${b.replace('/', '\\/')}(?=$|[^\\w/-])`).test(t));
+}
+export const tagStyle = text => /v\{?yy\}?\.\{?mm\}?\.\{?dd\}?/i.test(String(text || ''));
+const MAIN = /^(master|main|release.*|deploy\/prod.*|deploy\/production)$/;
+const branchOf = d => { try { return execFileSync('git', ['-C', d, 'symbolic-ref', '--short', '-q', 'HEAD'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
+
+// 받은 레포 중 배포 줄에 올릴 곳이 있는 것만. 지금 브랜치와 올릴 곳을 줄에 먼저 보여서, 누르기 전에 어디로 무엇이 가는지 안다
+export function deployItem(n, web){
+  const f = n.fields, repo = f.레포, local = f.로컬 ? path.resolve(home(f.로컬)) : '';
+  if (!local || !isDir(path.join(local, '.git'))) return null;
+  const branches = mentioned(f.배포), tag = tagStyle(f.배포);
+  if (!branches.length && !tag) return null;
+  const host = originHost(local);
+  if (host && (!web || web === 'https://github.com')) web = `https://${host}`;
+  const branch = branchOf(local), work = branch && !MAIN.test(branch);
+  return {
+    id: repo, title: repo.split('/').pop(), url: web ? `${web}/${repo}` : '',
+    meta: [`지금 ${branch || 'HEAD 분리'}`, `올릴 곳 ${[...(work ? branches : []), tag && '운영 태그'].filter(Boolean).join('·') || '없음'}`, short(f.배포, 40)].filter(Boolean),
+    tags: work ? [] : [branch ? `${branch} — 태그만` : 'HEAD 분리'],
+    vars: { repo, path: local, deploy: f.배포, web: web || '' }
   };
 }
 
@@ -198,6 +228,11 @@ async function main(){
   const done = (obj, code = 0) => { process.stdout.write(JSON.stringify(obj) + '\n'); process.exit(code); };
   const token = process.env.GITHUB_TOKEN;
   if (!['list', 'refresh', 'add', 'remove', 'add-item', 'get'].includes(cmd)) done({ error: '명령은 list, refresh, add, remove, add-item, get이에요' }, 1);
+  if (cmd === 'list' && opt.view === 'deploy'){
+    const notes = readNotes(groupDir(profileDir(opt.profile), opt.group)), items = notes.map(n => deployItem(n, webOf(opt.api))).filter(Boolean);
+    const left = notes.length - items.length;
+    done({ items, ...(left ? { note: `레포 ${left}개는 아직 받지 않았거나 노트의 배포 줄에 올릴 곳(테스트 브랜치·운영 태그)이 없어요. 레포 탭에서 [clone]·[노트 최신화]` } : {}) });
+  }
   if (cmd === 'add-item') done({ items: [{ id: 'add', title: 'GitHub 레포 직접 더하기', meta: ['주소나 owner/name을 적으면 노트를 만들고 AI가 실행·배포·브랜치를 채워요'], vars: {} }] });
   const profile = profileDir(opt.profile);
 
@@ -233,11 +268,11 @@ async function main(){
         try { git(['merge', '--ff-only', '@{u}'], local); } catch (e) { done({ error: `fast-forward하지 못했어요:\n${why(e)}` }, 1); }
         done({ path: local, summary: `${branch}를 최신으로(${behind}개 커밋 받음) · ${tilde(local)}` });
       }
-      done({ path: local, summary: `받아 왔어요(fetch) · ${branch || 'HEAD 분리'}${behind ? ` · ${behind}개 뒤처짐` : ''}${ahead ? ` · 안 올린 커밋 ${ahead}개` : ''}${dirty ? ' · 고친 파일이 있어서 merge는 안 했어요' : ''}` });
+      done({ path: local, summary: `fetch했어요 · ${branch || 'HEAD 분리'}${behind ? ` · ${behind}개 뒤처짐` : ''}${ahead ? ` · 안 올린 커밋 ${ahead}개` : ''}${dirty ? ' · 고친 파일이 있어서 merge는 안 했어요' : ''}` });
     }
     // 처음 받기 — 노트 폴더(프로필) 안에는 두지 않는다
     const root = path.resolve(home(opt.clone_dir || '~/code'));
-    if (!root || root === '/' || (root + path.sep).startsWith(profile + path.sep) || profile.startsWith(root + path.sep)) done({ error: `받을 폴더(${tilde(root)})가 노트 폴더와 겹쳐요. 플러그인 설정의 "받을 폴더"를 노트 밖으로 바꿔 주세요` }, 1);
+    if (!root || root === '/' || (root + path.sep).startsWith(profile + path.sep) || profile.startsWith(root + path.sep)) done({ error: `clone할 폴더(${tilde(root)})가 노트 폴더와 겹쳐요. 플러그인 설정의 "clone할 폴더"를 노트 밖으로 바꿔 주세요` }, 1);
     const web = webOf(opt.api);
     const host = web.replace(/^https?:\/\//, '');
     const name = n.fields.레포.split('/').pop();
@@ -247,7 +282,7 @@ async function main(){
     try { git(['clone', `git@${host}:${n.fields.레포}.git`, dest], root, 1800000); }
     catch (e) { try { fs.rmSync(dest, { recursive: true, force: true }); } catch {} done({ error: `clone하지 못했어요(VPN·SSH 키 확인):\n${why(e)}` }, 1); }
     fs.writeFileSync(n.file, touch(setField(fs.readFileSync(n.file, 'utf8'), '로컬', tilde(dest))));
-    done({ path: dest, summary: `받았어요 · ${tilde(dest)}` });
+    done({ path: dest, summary: `clone했어요 · ${tilde(dest)} · 실행 탭에서 띄울 수 있어요` });
   }
 
   if (cmd === 'add'){
@@ -287,7 +322,7 @@ async function main(){
   if (act && String(act.members) !== String(members)) act = null;   // 다른 팀원으로 모은 옛 값은 쓰지 않는다
 
   const r = sync({ dir, act, local: clones(opt.dirs), exclude: lines(opt.exclude) });
-  if (r.made) notes.push(`새 레포 ${r.made}개의 노트를 만들었어요. [최신화]로 실행·배포·브랜치를 채워 주세요`);
+  if (r.made) notes.push(`새 레포 ${r.made}개의 노트를 만들었어요. [노트 최신화]로 실행·배포·브랜치를 채워 주세요`);
   // 최신화는 활동을 못 모아도 멈추지 않는다 — 다음 단계(AI가 문서 찾기)는 그대로 한다
   if (cmd === 'refresh'){
     const n = readNotes(dir).find(n => n.fields.레포.toLowerCase() === String(opt.repo || '').toLowerCase());

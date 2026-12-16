@@ -1,4 +1,4 @@
-// FE 프로젝트 관리 플러그인(plugins/fe-projects) — 노트 읽기·한 줄 고치기, 로컬 클론 짝짓기, PR 활동 모으기, 노트 맞추기, 피드 항목
+// 개발 도구의 레포·배포 탭(plugins/dev-tools/scripts/repos.mjs·deploy.mjs, 옛 FE 프로젝트 관리) — 노트 읽기·한 줄 고치기, 로컬 클론 짝짓기, PR 활동 모으기, 노트 맞추기, 피드 항목, clone·pull, 배포
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,14 +8,14 @@ import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createRequire } from 'node:module';
 
-const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pkm-fe-projects-')));
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pkm-dev-repos-')));
 const HOME = path.join(tmp, 'home');
 fs.mkdirSync(HOME);
 process.env.HOME = HOME;
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-const PLUGIN = new URL('../plugins/fe-projects/', import.meta.url).pathname;
-const SCRIPT = path.join(PLUGIN, 'scripts', 'fe.mjs');
+const PLUGIN = new URL('../plugins/dev-tools/', import.meta.url).pathname;
+const SCRIPT = path.join(PLUGIN, 'scripts', 'repos.mjs');
 const fe = await import(SCRIPT);
 const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
 const run = async (...args) => {
@@ -113,10 +113,10 @@ test('피드: 노트를 항목으로 — 조사 전 표시, 실행·배포·브�
   const [e2e, wv] = r.items;
   assert.deepEqual(wv.meta, ['실행 pnpm --filter weather dev', '배포 GitHub Actions', '브랜치 workingfe → master → release (관례)', 'PR 188건 · 마지막 11-02 · degurii 88']);
   assert.equal(wv.url, 'https://github.daumkakao.com/webtech/kakaomap-webview');
-  assert.deepEqual(wv.tags, []);
+  assert.deepEqual(wv.tags, ['clone 전']);
   assert.deepEqual(wv.detail, [{ text: '앱 웹뷰' }]);
-  assert.equal(wv.vars.command, 'pnpm --filter weather dev');
-  assert.deepEqual(e2e.tags, ['조사 전', '도구', '로컬 없음']);
+  assert.deepEqual(wv.starts, ['clone', '노트 최신화', '빼기'], '받지 않은 레포는 clone이 먼저');
+  assert.deepEqual(e2e.tags, ['조사 전', '도구', 'clone 전']);
   assert.equal(e2e.vars.local, '');
   assert.equal(e2e.vars.note, path.join(dir, 'e2e.md'));
   assert.match((await run('list', `--profile=${path.join(tmp, '빈 프로필')}`, '--group=FE 프로젝트', '--members=')).note, /팀원/);
@@ -129,18 +129,34 @@ test('피드: 노트를 항목으로 — 조사 전 표시, 실행·배포·브�
   assert.match(miss.error, /노트를 찾지 못했어요/);
 });
 
-test('검사기가 FE 프로젝트 관리 플러그인을 받는다', () => {
+test('검사기가 받는다: 레포·배포 탭과 워크플로우, 설정 자리는 개발 도구의 설정으로', () => {
   const P = createRequire(import.meta.url)('../web/js/pkm-plugin.js');
   const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
   const r = P.validate(walk(PLUGIN).map(f => ({ path: path.relative(PLUGIN, f), size: fs.statSync(f).size, text: fs.readFileSync(f, 'utf8') })));
   assert.equal(r.ok, true, r.errors.join('\n'));
-  assert.equal(r.manifest.id, 'fe-projects');
-  assert.deepEqual(r.manifest.permissions.secrets, ['GITHUB_TOKEN']);
-  assert.deepEqual(r.feeds.map(f => [f.name, f.starts]), [['FE 프로젝트', ['최신화', '받기', '띄우기', '멈추기', '배포', '빼기']], ['레포 더하기', ['레포 더하기']]]);
-  assert.deepEqual(r.workflows.map(w => [w.name, w.steps.map(x => x.kind)]), [['최신화', ['script', 'agent']], ['빼기', ['script']], ['레포 더하기', ['ask', 'script', 'agent']], ['받기', ['script']], ['띄우기', ['script']], ['멈추기', ['script']], ['배포', ['script']]]);
+  assert.equal(r.manifest.id, 'dev-tools');
+  assert.deepEqual(r.manifest.permissions.secrets.map(x => x.name || x), ['GITHUB_TOKEN']);
+  // 모든 목록이 탭을 갖는다 — 목적별 탭(실행·배포·레포·도메인·에이전트) 순서대로
+  assert.deepEqual(r.feeds.map(f => [f.tab, f.name]), [['실행', '로컬 프로젝트'], ['배포', '배포할 레포'], ['레포', '레포 더하기'], ['레포', '팀 레포'], ['도메인', 'fedev 도메인'], ['에이전트', '에이전트']]);
+  assert.deepEqual(r.feeds.find(f => f.name === '팀 레포').starts, ['clone', '노트 최신화', 'pull', '빼기']);
+  assert.deepEqual(r.feeds.find(f => f.name === '배포할 레포').starts, ['배포']);
+  const wf = n => r.workflows.find(w => w.name === n);
+  for (const [n, kinds] of [['clone', ['script']], ['pull', ['script']], ['노트 최신화', ['script', 'agent']], ['빼기', ['script']], ['레포 더하기', ['ask', 'script', 'agent']], ['배포', ['script']]])
+    assert.deepEqual(wf(n).steps.map(x => x.kind), kinds, n);
   // 두 워크플로우 모두 첫 스크립트 단계 키가 '활동'이라 같은 프롬프트({활동.note} {활동.repo} {활동.local})를 쓴다
-  assert.equal(fs.readFileSync(path.join(PLUGIN, 'scripts/devserver.mjs'), 'utf8'), fs.readFileSync(new URL('../plugins/dev-tools/scripts/devserver.mjs', import.meta.url), 'utf8'), '띄우기는 개발 도구와 같은 파일(같은 상태 파일을 쓴다)');
-  for (const w of ['최신화', '레포 더하기']) assert.ok(r.workflows.find(x => x.name === w).steps.some(x => x.key === '활동'), w);
+  for (const w of ['노트 최신화', '레포 더하기']) assert.ok(wf(w).steps.some(x => x.key === '활동'), w);
+  // 옛 FE 프로젝트 관리의 설정 이름({group}·{repo_dirs})이 남지 않는다 — 개발 도구의 fe_group·projects를 쓴다
+  const keys = new Set(r.manifest.settings.map(x => x.key));
+  const text = [...walk(path.join(PLUGIN, 'feeds')), ...walk(path.join(PLUGIN, 'workflows'))].map(f => fs.readFileSync(f, 'utf8')).join('\n');
+  for (const k of new Set([...text.matchAll(/\{([a-z_]+)\}/g)].map(m => m[1])).difference(new Set(['repo', 'path', 'deploy', 'web', 'command', 'port', 'avoid', 'pid', 'script', 'base', 'dir'])))
+    assert.ok(keys.has(k), `설정에 없는 자리 {${k}}`);
+});
+
+test('배포 탭: repos.mjs와 deploy.mjs가 올릴 곳을 똑같이 읽는다', async () => {
+  const D = await import(path.join(PLUGIN, 'scripts', 'deploy.mjs'));
+  assert.deepEqual(fe.TEST_BRANCHES, D.TEST_BRANCHES);
+  for (const t of ['develop→dev, sandbox→sandbox 자동, prod는 master에 v{yy.mm.dd} 태그', 'deploy/sandbox·deploy/develop push, qa/* 는 아님, sandboxes', 'release 브랜치 push', ''])
+    assert.deepEqual([fe.mentioned(t), fe.tagStyle(t)], [D.mentioned(t), D.tagStyle(t)], t);
 });
 
 test('레포 주소 읽기와 빼 둘 레포 줄 고치기', () => {
@@ -206,8 +222,8 @@ test('받기: 처음이면 받을 폴더에 clone하고 노트의 로컬을 채�
   write(path.join(dir, 'getme.md'), fe.newNote({ repo: 'w/getme' }));
   const base = [`--profile=${profile}`, '--group=FE 프로젝트', '--repo=w/getme', '--api=https://h/api/v3'];
 
-  assert.match((await runGit('fe.mjs', 'get', ...base, `--clone_dir=${path.join(profile, 'code')}`)).error, /노트 폴더와 겹쳐요/);
-  const got = await runGit('fe.mjs', 'get', ...base, `--clone_dir=${path.join(tmp, 'code')}`);
+  assert.match((await runGit('repos.mjs', 'get', ...base, `--clone_dir=${path.join(profile, 'code')}`)).error, /노트 폴더와 겹쳐요/);
+  const got = await runGit('repos.mjs', 'get', ...base, `--clone_dir=${path.join(tmp, 'code')}`);
   assert.equal(got.path, path.join(tmp, 'code', 'getme'));
   assert.equal(fs.readFileSync(path.join(got.path, 'a.txt'), 'utf8'), 'a\n');
   assert.equal(fe.parseNote(fs.readFileSync(path.join(dir, 'getme.md'), 'utf8')).fields.로컬, got.path);
@@ -217,11 +233,11 @@ test('받기: 처음이면 받을 폴더에 clone하고 노트의 로컬을 채�
   assert.equal(fe.originHost(path.join(tmp, 'hostcheck')), 'github.daumkakao.com');
 
   write(path.join(seed, 'b.txt'), 'b\n'); G(seed, 'add', '.'); G(seed, 'commit', '-qm', 'b'); G(seed, 'push', '-q', 'origin', 'master');
-  assert.match((await runGit('fe.mjs', 'get', ...base)).summary, /master를 최신으로\(1개 커밋 받음\)/);
+  assert.match((await runGit('repos.mjs', 'get', ...base)).summary, /master를 최신으로\(1개 커밋 받음\)/);
   assert.ok(fs.existsSync(path.join(got.path, 'b.txt')));
   write(path.join(got.path, 'a.txt'), 'local edit\n');
   write(path.join(seed, 'c.txt'), 'c\n'); G(seed, 'add', '.'); G(seed, 'commit', '-qm', 'c'); G(seed, 'push', '-q', 'origin', 'master');
-  assert.match((await runGit('fe.mjs', 'get', ...base)).summary, /1개 뒤처짐 · 고친 파일이 있어서 merge는 안 했어요/);
+  assert.match((await runGit('repos.mjs', 'get', ...base)).summary, /1개 뒤처짐 · 고친 파일이 있어서 merge는 안 했어요/);
 });
 
 test('배포: 노트의 배포 줄에 있는 테스트 브랜치에만 머지해 push, 운영 태그는 날짜로, 내 작업 폴더는 그대로', async () => {
@@ -263,5 +279,29 @@ test('배포: 노트의 배포 줄에 있는 테스트 브랜치에만 머지해
   // master에서는 테스트 브랜치에 올리지 않는다, 클론이 없으면 받기를 안내
   G(work, 'checkout', '-q', 'master');
   assert.deepEqual((await runGit('deploy.mjs', 'run', ...args)).ask.choices.map(c => c.value.split(':')[0]), ['tag']);
-  assert.match((await runGit('deploy.mjs', 'run', '--path=-', `--deploy=${deploy}`)).error, /\[받기\]/);
+  assert.match((await runGit('deploy.mjs', 'run', '--path=-', `--deploy=${deploy}`)).error, /\[clone\]/);
+});
+
+test('배포 탭 목록: 받은 레포 중 배포 줄에 올릴 곳이 있는 것만, 지금 브랜치와 올릴 곳을 줄에 · 레포 탭 버튼은 받은 뒤 노트 최신화가 먼저', async () => {
+  const { bare } = origin('dlist');
+  const profile = path.join(tmp, 'dlist-profile'), dir = fe.groupDir(profile, 'FE 프로젝트');
+  const work = path.join(tmp, 'dlist-work'); G(tmp, 'clone', '-q', bare, work); G(work, 'checkout', '-qb', 'feature/MPEN-2');
+  const main = path.join(tmp, 'dlist-main'); G(tmp, 'clone', '-q', bare, main);
+  write(path.join(dir, 'a.md'), fe.newNote({ repo: 'w/dlist', fields: { 로컬: work, 배포: 'sandbox 브랜치에 머지하면 자동, 운영은 vYY.MM.DD 태그 (명시)' } }));
+  write(path.join(dir, 'b.md'), fe.newNote({ repo: 'w/onmain', fields: { 로컬: main, 배포: 'develop 머지, v{yy.mm.dd} 태그 (관례)' } }));
+  write(path.join(dir, 'c.md'), fe.newNote({ repo: 'w/actions', fields: { 로컬: work, 배포: 'GitHub Actions 수동 실행 (명시)' } }));
+  write(path.join(dir, 'd.md'), fe.newNote({ repo: 'w/noclone', fields: { 배포: 'sandbox 머지 (관례)' } }));
+  const r = await run('list', '--view=deploy', `--profile=${profile}`, '--group=FE 프로젝트', '--api=https://github.daumkakao.com/api/v3');
+  assert.deepEqual(r.items.map(i => i.id), ['w/dlist', 'w/onmain']);
+  const [a, b] = r.items;
+  assert.deepEqual(a.meta.slice(0, 2), ['지금 feature/MPEN-2', '올릴 곳 sandbox·운영 태그']);
+  assert.deepEqual(a.tags, []);
+  assert.deepEqual(a.vars, { repo: 'w/dlist', path: work, deploy: 'sandbox 브랜치에 머지하면 자동, 운영은 vYY.MM.DD 태그 (명시)', web: 'https://github.daumkakao.com' });
+  assert.deepEqual([b.meta[1], b.tags], ['올릴 곳 운영 태그', ['master — 태그만']], '작업 브랜치가 아니면 태그만');
+  assert.match(r.note, /레포 2개는/);
+  assert.equal(fs.readFileSync(path.join(dir, 'a.md'), 'utf8').includes('- 활동: \n'), true, '배포 목록은 노트를 고치지 않는다');
+  // 레포 탭: 받은 레포는 노트 최신화가 주 버튼, pull이 그다음
+  const list = await run('list', `--profile=${profile}`, '--group=FE 프로젝트', '--members=');
+  assert.deepEqual(list.items.find(i => i.id === 'w/dlist').starts, ['노트 최신화', 'pull', '빼기']);
+  assert.deepEqual(list.items.find(i => i.id === 'w/noclone').starts, ['clone', '노트 최신화', '빼기']);
 });

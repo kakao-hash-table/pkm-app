@@ -91,11 +91,6 @@ test('node 버전: .nvmrc·.node-version을 ~/.nvm 버전에 맞춘다', () => {
   assert.equal(dev.nodeFor(project('nv-eng2', { 'package.json': { engines: { node: '^18' } }, '.nvmrc': '20' })).version, '20.11.1', '.nvmrc가 먼저');
 });
 
-test('devserver.mjs는 개발 도구와 FE 프로젝트가 똑같은 사본을 갖는다(한쪽만 고치지 않게)', () => {
-  const read = id => fs.readFileSync(new URL(`../plugins/${id}/scripts/devserver.mjs`, import.meta.url), 'utf8');
-  assert.equal(read('fe-projects'), read('dev-tools'));
-});
-
 test('projects.mjs와 devserver.mjs의 공통 코드가 같다', () => {
   const block = f => { const t = fs.readFileSync(path.join(SCRIPTS, f), 'utf8'); return t.slice(t.indexOf('// ---- 공통:'), t.indexOf('// ---- 공통 끝 ----')); };
   assert.ok(block('devserver.mjs').length > 1000);
@@ -323,16 +318,16 @@ test('검사기가 개발 도구 플러그인을 받는다', () => {
   const r = P.validate(walk(PLUGIN).map(f => ({ path: path.relative(PLUGIN, f), size: fs.statSync(f).size, text: fs.readFileSync(f, 'utf8') })));
   assert.equal(r.ok, true, r.errors.join('\n'));
   assert.equal(r.manifest.id, 'dev-tools');
-  assert.deepEqual(r.workflows.map(w => w.name), ['띄우기', '멈추기', '포트 종료', 'Cursor로 열기', '실행', '중지', '현재 IP로 fedev 등록', '도메인 더하기', '바꾸기', '경로 넘기기', 'AI로 고치기', 'AI 사용성 점검', 'AI로 에이전트 고치기']);
+  assert.deepEqual(r.workflows.map(w => w.name).filter(n => !['clone', 'pull', '노트 최신화', '빼기', '레포 더하기', '배포'].includes(n)), ['띄우기', '멈추기', '포트 종료', 'Cursor로 열기', '실행', '중지', '현재 IP로 fedev 등록', '도메인 더하기', '바꾸기', '경로 넘기기', 'AI로 고치기', 'AI 사용성 점검', 'AI로 에이전트 고치기']);
   assert.equal(r.workflows[0].steps.length, 1, '띄우기는 한 단계(묻지 않고 바로)');
   assert.equal(P.parseFeeds(fs.readFileSync(path.join(PLUGIN, 'feeds/개발.md'), 'utf8'))[0].view, 'inline');   // 실행기는 parseFeeds 그대로 쓴다
-  assert.deepEqual(r.feeds.map(f => f.name), ['프로젝트', 'domain-proxy', '에이전트']);
+  assert.deepEqual(r.feeds.map(f => f.name), ['로컬 프로젝트', '배포할 레포', '레포 더하기', '팀 레포', 'fedev 도메인', '에이전트']);
   assert.equal(P.parseFeeds(fs.readFileSync(path.join(PLUGIN, 'feeds/개발.md'), 'utf8'))[0].search, '프로젝트 이름·명령·브랜치로 찾기', '프로젝트 목록에 찾는 칸');
   assert.equal(r.workflows.find(w => w.name === 'AI로 고치기').steps[0].kind, 'ask');
   // 도메인 더하기: 도메인을 고르지 않으면(그만두기) 포트 단계는 건너뛴다. 바꾸기는 한 단계 — 줄의 base·path로 어느 줄인지 가른다
   assert.equal(r.workflows.find(w => w.name === '도메인 더하기').steps[1].when, '{도메인.base}');
   assert.match(r.workflows.find(w => w.name === '바꾸기').steps[0].body, /edit --script=\{script\} --base=\{base\} --path=\{path\}$/);
-  assert.deepEqual(r.feeds.find(f => f.name === 'domain-proxy').starts, ['실행', '중지', '현재 IP로 fedev 등록', '도메인 더하기', '경로 넘기기', '바꾸기']);
+  assert.deepEqual(r.feeds.find(f => f.name === 'fedev 도메인').starts, ['실행', '중지', '현재 IP로 fedev 등록', '도메인 더하기', '경로 넘기기', '바꾸기']);
 });
 
 // 가짜 domain-proxy.js — run이면 PROXY_PORT에서 듣고, apply면 한 줄 찍고 끝난다. ROUTES 밖의 코드·주석은 그대로 남아야 한다

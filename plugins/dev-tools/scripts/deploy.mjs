@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// 배포 — 노트의 '배포' 줄에서 올릴 곳을 찾아 고르게 묻고, 고른 것만 한다. 결과는 JSON 한 줄.
+// 배포 탭 — 노트의 '배포' 줄에서 올릴 곳을 찾아 고르게 묻고, 고른 것만 한다. 결과는 JSON 한 줄.
 //   node deploy.mjs run --path=<로컬 클론> --deploy=<노트의 배포 줄> --repo=owner/name --web=https://github.example.com [--answer=merge:sandbox|tag:v26.11.02]
+// 올릴 곳 목록(TEST_BRANCHES·mentioned·tagStyle)은 repos.mjs도 같은 것을 갖는다(배포 탭 줄에 미리 보인다 — 고칠 땐 둘 다)
 // 할 수 있는 것은 두 가지뿐이다(나머지 — PR·Actions 수동 실행·ArgoCD Sync — 는 링크만 준다):
 //   merge:<브랜치>  지금 브랜치를 테스트 브랜치(sandbox·develop·qa·cbtqa·deploy/* …)에 머지해 push. 임시 worktree에서 하고, 충돌이면 멈춘다
 //   tag:<이름>      기본 브랜치(origin) 끝에 운영 태그(vYY.MM.DD[.N])를 달아 push
@@ -46,7 +47,7 @@ async function main(){
   const fail = msg => done({ error: msg }, 1);
   if (cmd !== 'run') fail('명령은 run이에요');
   const dir = path.resolve(home(opt.path)), answer = String(opt.answer || '').trim();
-  if (!opt.path || opt.path === '-' || !fs.existsSync(path.join(dir, '.git'))) fail('로컬 클론이 없어요. 먼저 [받기]로 받아 주세요');
+  if (!opt.path || opt.path === '-' || !fs.existsSync(path.join(dir, '.git'))) fail('로컬 클론이 없어요. 레포 탭에서 먼저 [clone]해 주세요');
   const web = String(opt.web || '').replace(/\/+$/, ''), repo = String(opt.repo || '');
 
   try { git(dir, ['fetch', '--prune', '--tags', 'origin']); } catch (e) { fail(`fetch하지 못했어요(VPN·SSH 키 확인):\n${why(e)}`); }
@@ -72,7 +73,7 @@ async function main(){
   if (kind === 'merge'){
     if (!canMerge) fail(`지금 브랜치(${branch || 'HEAD 분리'})는 테스트 브랜치에 올리지 않아요`);
     if (!targets.includes(value)) fail(`${value}는 노트의 배포 줄에 없거나 origin에 없는 브랜치예요`);
-    const wt = path.join(os.homedir(), '.pkm-app', 'fe-projects', 'deploy', `${path.basename(dir)}-${Date.now()}`);
+    const wt = path.join(os.homedir(), '.pkm-app', 'dev-tools', 'deploy', `${path.basename(dir)}-${Date.now()}`);
     fs.mkdirSync(path.dirname(wt), { recursive: true });
     // process.exit는 finally를 건너뛰므로 실패 이유만 모으고, worktree를 지운 뒤에 멈춘다
     let err = '';
