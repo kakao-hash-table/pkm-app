@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { summarize, coreOf } from './notice.mjs';
+import { summarize, coreOf, withRisk } from './notice.mjs';
 
 const argval = v => { const s = String(v ?? ''); return s.startsWith('@file:') ? fs.readFileSync(s.slice(6), 'utf8') : s; };
 const home = p => String(p || '').trim().replace(/^~(?=\/|$)/, os.homedir());
@@ -122,14 +122,16 @@ export function syncCard({ profile, dir, title, url, report, state = {}, today =
 
 async function main(){
   const o = Object.fromEntries(process.argv.slice(2).filter(a => a.startsWith('--')).map(a => { const i = a.indexOf('='); return i < 0 ? [a.slice(2), ''] : [a.slice(2, i), argval(a.slice(i + 1))]; }));
-  const done = obj => { process.stdout.write(JSON.stringify(obj) + '\n'); process.exit(0); };
+  let risk = null;   // 판정마다 위험도를 붙인다(PR을 올린 뒤에도 목록 줄에서 보이게)
+  const done = obj => { if (obj.verdict) obj.verdict = withRisk(obj.verdict, risk); process.stdout.write(JSON.stringify(obj) + '\n'); process.exit(0); };
   const failWith = msg => { process.stdout.write(JSON.stringify({ error: msg }) + '\n'); process.exit(1); };
 
   const dir = path.resolve(home(o.dir));
   const report = readJSON(path.join(dir, 'report.json'));
   const fixed = ((report && Array.isArray(report.repos)) ? report.repos : []).filter(r => r && r.name && r.status === 'fixed');
   if (!fixed.length) done({ summary: '올릴 것이 없어요' });   // 해당 없음·고친 곳 없음 — 묻지 않고 끝낸다
-  const base = summarize(report, readJSON(path.join(dir, 'risk.json')), { title: o.title, url: o.url });
+  risk = readJSON(path.join(dir, 'risk.json'));
+  const base = summarize(report, risk, { title: o.title, url: o.url });
   const stateFile = path.join(dir, 'ship.json');
   const state = readJSON(stateFile) || {};
   const save = () => fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));

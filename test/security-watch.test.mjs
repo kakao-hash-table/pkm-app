@@ -137,7 +137,13 @@ test('gate: 필수는 바로 점검, 권장·선택은 위험도와 패치 안 �
   assert.equal(skipped.out.verdict.title, '대응 안 함 · 직접 넘겼어요');   // 앞 gate가 남긴 위험도(필수·높음)를 그대로
   fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify({ summary: '1개 고침', repos: [{ name: 'a', status: 'fixed' }] }));
   const done = await run(['report', `--dir=${dir}`, '--relevant=true', '--go=true']);
-  assert.match(done.out.verdict.text, /^필수 · 위험 높음 · 2026-12-31까지 — 패치 안 하면 요청 하나로 SSR 서버가 멈춘다\n1개 고침$/);
+  assert.equal(done.out.verdict.title, '필수 · 위험 높음 · 레포 1개에 수정 커밋을 만들었어요');   // 뒤 단계 판정에도 위험도가 남는다
+  assert.equal(done.out.verdict.text, '기한 2026-12-31. 패치 안 하면: 요청 하나로 SSR 서버가 멈춘다\n1개 고침');
+  const v = { tone: 'ok', title: '티켓과 PR 1개를 올렸어요', text: '' }, rk = { must: '권장', severity: '보통', impact: 'x' };
+  assert.equal(N.withRisk(v, rk).title, '권장 · 위험 보통 · 티켓과 PR 1개를 올렸어요');
+  assert.deepEqual(N.withRisk(N.withRisk(v, rk), rk), N.withRisk(v, rk));   // 두 번 붙이지 않는다
+  assert.equal(N.withRisk(v, { ...rk, declined: true }), v);
+  assert.equal(N.withRisk(v, null), v);
 });
 
 test('워크 공유 리포트: 공지, 패치 안 하면 생길 일, 패치할 레포를 서식 없는 글로', async () => {

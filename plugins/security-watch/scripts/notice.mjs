@@ -64,6 +64,14 @@ export function riskOf(o){
 }
 export const riskTitle = r => [r.must, `위험 ${r.severity}`, r.deadline && `${r.deadline}까지`].filter(Boolean).join(' · ');
 export const riskText = r => [r.impact && `패치 안 하면: ${r.impact}`, r.why && `근거: ${r.why}`].filter(Boolean).join('\n');
+// 뒤 단계(결과·PR 올리기)의 판정에도 위험도를 붙인다 — 목록 줄에는 마지막 판정만 보여서, 붙이지 않으면 한 번 본 위험도가 사라진다
+export function withRisk(verdict, risk){
+  if (!verdict || !risk || !risk.must || risk.relevant === false || risk.declined) return verdict;
+  const tag = `${risk.must} · 위험 ${risk.severity} · `;
+  if (String(verdict.title || '').startsWith(tag)) return verdict;
+  const line = [risk.deadline && `기한 ${risk.deadline}`, risk.impact && `패치 안 하면: ${risk.impact}`].filter(Boolean).join('. ');
+  return { ...verdict, title: `${tag}${verdict.title || ''}`, text: [line, verdict.text].filter(Boolean).join('\n') };
+}
 // 하지 않기로 한 공지: 왜 안 하는지 한마디. 관계없음, 영향이 낮음, 크지 않음, 직접 넘김
 export const whyNot = r => !r || r.relevant === false ? 'FE 프로젝트와 관계없어요' : r.severity === '낮음' ? '영향이 낮아요' : r.severity === '보통' ? '영향이 크지 않아요' : '직접 넘겼어요';
 export const declinedVerdict = r => ({ tone: 'ok', title: `대응 안 함 · ${whyNot(r)}`,
@@ -136,9 +144,8 @@ export function summarize(report, risk, meta){
   const verdict = fixed || failed
     ? { tone: 'bad', title: `레포 ${fixed}개에 수정 커밋을 만들었어요${failed ? `, ${failed}개는 고치지 못했어요` : ''}`, text: String(report.summary || counts) }
     : { tone: 'ok', title: '고칠 곳이 없어요', text: String(report.summary || counts || '점검한 레포가 없어요') };
-  if (risk && risk.must) verdict.text = [`${riskTitle(risk)}${risk.impact ? ` — 패치 안 하면 ${risk.impact}` : ''}`, verdict.text].join('\n');
   if (meta) findings.unshift(shareFinding(shareText({ ...meta, risk, report })));
-  return { verdict, findings, fixed, failed, summary: counts || '점검 결과 없음' };
+  return { verdict: withRisk(verdict, risk), findings, fixed, failed, summary: counts || '점검 결과 없음' };
 }
 
 async function agit(api, p){

@@ -68,7 +68,9 @@ test('묻기 → 올리기: 티켓·브랜치·push·PR·담당자, develop에�
   const a = repo('a'), b = repo('b', { develop: true });
   fs.writeFileSync(path.join(dir, 'notice.md'), '# 제목\n\n- 글 번호: 9\n- 가져온 때: x\n\n## \\[보안공지\\] Node\n본문 CVE-2026-1\n');
   fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify({ summary: '2개 고침', repos: [a, b, { name: 'c', status: 'skip' }] }));
+  fs.writeFileSync(path.join(dir, 'risk.json'), JSON.stringify({ relevant: true, must: '필수', severity: '높음', impact: 'SSR 서버가 멈춘다' }));   // 판정마다 위험도가 남는다
   const q = await run(args([]));
+  assert.match(q.out.verdict.title, /^필수 · 위험 높음 · 레포 2개에 수정 커밋/);
   assert.equal(q.code, 0, JSON.stringify(q.out));
   assert.equal(q.out.ask.inline, true); assert.deepEqual(q.out.ask.choices.map(c => c.value), ['ship', 'done']);
   assert.match(q.out.ask.choices[0].confirm, /MCLP 티켓.*feature\/MCLP-번호.*master/);
@@ -78,7 +80,7 @@ test('묻기 → 올리기: 티켓·브랜치·push·PR·담당자, develop에�
   const one = await run(args(['--answer=ship:a'])); assert.equal(one.code, 0, JSON.stringify(one.out)); assert.equal(prs.length, 1); assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(dir, 'ship.json'), 'utf8'))), ['a']); assert.equal(one.out.findings.find(f => f.where.startsWith('b')).choose.value, 'ship:b'); assert.equal(one.out.findings.find(f => f.where === 'a').choose, undefined); failPR = true;
   const r1 = await run(args(['--answer=ship']));
   assert.equal(r1.code, 0, JSON.stringify(r1.out));
-  assert.match(r1.out.verdict.title, /b 레포를 올리지 못했어요/);
+  assert.match(r1.out.verdict.title, /^필수 · 위험 높음 · b 레포를 올리지 못했어요/);
   
   const st1 = JSON.parse(fs.readFileSync(path.join(dir, 'ship.json'), 'utf8'));
   assert.match(st1.a.key, /^MCLP-10\d$/); assert.equal(st1.a.branch, `feature/${st1.a.key}`); assert.equal(st1.a.base, 'master'); assert.equal(st1.a.assignee, 'hash-table');
