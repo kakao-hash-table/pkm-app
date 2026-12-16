@@ -5,7 +5,6 @@
 // 워크플로우
 //   collect   디시인사이드 검색·다음/네이버 검색 API·유튜브 Data API → 새 글 저장 → _posts(분류 기다리는 글)
 //   sns-prep → (브라우저 단계) → sns-save --result      스레드 검색 화면을 내 로그인으로 본 결과
-//   web-prep → (브라우저 단계) → sns-save --via=web     네이버 블로그·카페·지식iN(·구글) 검색 화면을 로그인 없이 본 결과
 //   paste-prep --text                                    붙여 넣은 글(앱 리뷰·블라인드·사내 VOC)
 //   classify-save --batch --analysis                     AI 분류 → 의견 묶음에 넣기
 //   posts --cid · hide --cid [--answer] · tidy-prep · tidy-save --plan
@@ -13,6 +12,8 @@
 // 공통: [--profile=폴더] [--now=ISO] [--areas=줄] [--days-shown=30]
 // 저장: <프로필>/_플러그인/.data/kakaomap-voc/db.json(글·묶음). 노트는 따로 쓰지 않는다
 import fs from 'node:fs';
+import os from 'node:os';
+import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as E from './engine.mjs';
@@ -60,7 +61,7 @@ const cluster = (db, cid) => E.live(db, cid) || fail('묶음을 찾지 못했어
 const UA = 'pkm-kakaomap-voc/0.1 (personal CS research)';
 const BASE = {
   dc: process.env.KV_DC_BASE || 'https://search.dcinside.com', daum: process.env.KV_DAUM_BASE || 'https://dapi.kakao.com',
-  naver: process.env.KV_NAVER_BASE || 'https://openapi.naver.com', yt: process.env.KV_YT_BASE || 'https://www.googleapis.com/youtube/v3'
+  naver: process.env.KV_NAVER_BASE || 'https://openapi.naver.com', nsearch: process.env.KV_NSEARCH_BASE || 'https://search.naver.com', yt: process.env.KV_YT_BASE || 'https://www.googleapis.com/youtube/v3'
 };
 const GAP = Number(process.env.KV_GAP_MS ?? 700);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -69,6 +70,19 @@ async function get(url, headers = {}){
   if (!r.ok) throw new Error(`${r.status}`);
   return r;
 }
+// 네이버 검색 화면 — 이 컴퓨터의 Chrome을 창 없이(헤드리스) 띄워 화면을 읽는다. 로그인하지 않으려고 따로 빈 프로필을 쓴다.
+// Chrome이 없거나(KV_CHROME=off 포함) 실패하면 보통 요청으로 읽는다(브라우저 흉내 UA)
+const CHROME = [process.env.KV_CHROME, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(c => c && c !== 'off' && fs.existsSync(c));
+const BROWSER_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const headless = url => new Promise((ok, no) => execFile(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--mute-audio', `--user-data-dir=${path.join(os.tmpdir(), 'pkm-kakaomap-voc-chrome')}`, '--virtual-time-budget=5000', '--dump-dom', url],
+  { timeout: 40000, maxBuffer: 20 * 1024 * 1024 }, (e, out) => (e || !/<a\b/i.test(out) ? no(e || new Error('빈 화면')) : ok(out))));
+async function screen(url){
+  if (CHROME && process.env.KV_CHROME !== 'off') try { return { html: await headless(url), by: 'chrome' }; } catch { /* 보통 요청으로 */ }
+  return { html: await (await get(url, { 'user-agent': BROWSER_UA, 'accept-language': 'ko-KR,ko;q=0.9' })).text(), by: 'fetch' };
+}
+const NAVER_TABS = { naver_blog: 'blog', naver_cafe: 'cafe', naver_kin: 'kin' };
+const naverTabUrl = (tab, k, days) => `${BASE.nsearch}/search.naver?ssc=${tab === 'kin' ? 'tab.kin.kqna' : `tab.${tab}.all`}&query=${encodeURIComponent(k)}&sm=tab_opt&nso=so%3Add%2Cp%3A${days <= 1 ? '1d' : days <= 7 ? '1w' : '1m'}`;
+
 const robotsCache = new Map();
 async function allowed(u){
   const { origin, pathname, search } = new URL(u);
@@ -116,22 +130,17 @@ function handOff(db, limit, extra = {}){
 }
 
 /* ---------- 목록 ---------- */
-const ready = () => [`디시 검색`, keys.daum() ? '다음' : '', keys.naver() ? '네이버' : '', keys.yt() ? '유튜브' : ''].filter(Boolean);
+const naverTabs = () => [...new Set(E.lines(String(args.web || '').replace(/,/g, '\n')))].filter(x => NAVER_TABS[x]);
+const ready = () => [`디시 검색`, ...naverTabs().map(x => `네이버 ${E.NAVER_TAB[NAVER_TABS[x]]}`), keys.daum() ? '다음' : '', keys.naver() ? '네이버 API' : '', keys.yt() ? '유튜브' : ''].filter(Boolean);
 function collectList(){
   const db = load(), rounds = int(args.rounds, 2, 1, 6), slot = Math.floor(((NOW.getUTCHours() + 9) % 24) / (24 / rounds));
-  const missing = [keys.daum() ? '' : '다음(KAKAO_REST_API_KEY)', keys.naver() ? '' : '네이버(NAVER_CLIENT_ID·SECRET)', keys.yt() ? '' : '유튜브(YOUTUBE_API_KEY)'].filter(Boolean);
   const last = db.last ? `지난번 ${new Date(+new Date(db.last.at) + 9 * 3600000).toISOString().slice(5, 16).replace('T', ' ')} · 새 글 ${db.last.added}개` : '아직 모은 적 없어요';
   return { items: [{ id: `collect-${TODAY}-${slot}`, title: `${TODAY} ${rounds > 1 ? `${slot + 1}번째 ` : ''}수집`, meta: [`볼 곳: ${ready().join('·')}`, last, ...(pendingOf(db).length ? [`분류 기다림 ${pendingOf(db).length}개`] : [])],
-    detail: missing.length ? [{ kind: '더 넓게 보려면', text: `비밀값을 넣으면 ${missing.join(', ')}도 봐요. 없으면 그곳은 건너뛰어요` }] : [], vars: {} }] };
+    vars: {} }] };
 }
 function snsList(){
   if (!snsOn()) return { items: [], note: "설정에서 '스레드 보기'를 켜면 모아요" };
   return { items: [{ id: `sns-${TODAY}`, title: `${TODAY} 스레드 보기`, meta: [`키워드마다 ${int(args.limit, 20, 5, 50)}개까지`, '로그인은 [준비와 설정 › 브라우저 로그인]에서 한 번만'], vars: {} }] };
-}
-function webList(){
-  const sites = webSites();
-  if (!sites.length) return { items: [], note: "설정에서 '브라우저로 볼 검색'을 적으면 모아요" };
-  return { items: [{ id: `web-${TODAY}`, title: `${TODAY} 검색 보기`, meta: [sites.map(k => WEB[k].name).join('·'), `화면마다 ${int(args.limit, 15, 5, 40)}개까지`, '로그인 없이'], vars: {} }] };
 }
 const pasteList = () => ({ items: [{ id: 'paste', title: '글 붙여 넣기', meta: ['앱 리뷰·블라인드·사내 VOC처럼 직접 모은 글을 주소와 함께 넣어요'], vars: {} }] });
 function item(db, c, s){
@@ -176,6 +185,13 @@ async function collect(){
     await sleep(GAP / 3);
     add('네이버', E.parseNaver(await (await get(`${BASE.naver}/v1/search/${kind}.json?query=${encodeURIComponent(k)}&display=100&sort=date`, { 'x-naver-client-id': process.env.NAVER_CLIENT_ID, 'x-naver-client-secret': process.env.NAVER_CLIENT_SECRET })).json(), kind));
   });
+  // 네이버 블로그·카페·지식iN 검색 화면(키 없이, 헤드리스 Chrome). robots.txt가 막은 화면이지만 내가 쓰는 도구라 한 번에 몇 화면만 본다
+  for (const name of naverTabs()) for (const k of kws.slice(0, 2)) await tryIt(`네이버 ${E.NAVER_TAB[NAVER_TABS[name]]} 검색`, async () => {
+    await sleep(GAP);
+    const tab = NAVER_TABS[name], { html } = await screen(naverTabUrl(tab, k, days));
+    const got = E.parseNaverSearch(html, tab, NOW).filter(h => tab === 'kin' || !E.passing(`${h.title}\n${h.text}`, kws));   // 길 안내에만 쓴 언급은 AI에 넘기지 않는다
+    add(`네이버 ${E.NAVER_TAB[tab]}`, got);
+  });
   if (keys.yt() && on(args.youtube)) for (const k of kws.slice(0, 2)) await tryIt('유튜브', async () => {
     const key = encodeURIComponent(process.env.YOUTUBE_API_KEY);
     const vids = E.parseYtVideos(await (await get(`${BASE.yt}/search?part=snippet&type=video&order=date&regionCode=KR&relevanceLanguage=ko&maxResults=5&q=${encodeURIComponent(k)}&publishedAfter=${new Date(since).toISOString()}&key=${key}`)).json())
@@ -218,33 +234,14 @@ function snsPrep(){
     _browser: { allow: THREADS.hosts, tab: 'sns' } };
 }
 function snsSave(){
-  const r = json(args.result, '브라우저 결과'), db = load(), days = int(args.days, 3, 1, 30), web = args.via === 'web', label = web ? '검색' : 'SNS';
-  const hits = (Array.isArray(r.posts) ? r.posts : []).slice(0, 200).filter(p => p && /^https:\/\//.test(String(p.url || ''))).map(p => ({ url: String(p.url), title: E.str(p.title, 200), text: String(p.text || '').slice(0, 2000), at: E.kst(p.at), via: web ? `${E.str(p.site, 20) || '검색'}(내 브라우저)` : 'SNS(내 브라우저)', site: E.siteOf(p.url) }));
+  const r = json(args.result, '브라우저 결과'), db = load(), days = int(args.days, 3, 1, 30);
+  const hits = (Array.isArray(r.posts) ? r.posts : []).slice(0, 200).filter(p => p && /^https:\/\//.test(String(p.url || ''))).map(p => ({ url: String(p.url), title: E.str(p.title, 200), text: String(p.text || '').slice(0, 2000), at: E.kst(p.at), via: 'SNS(내 브라우저)', site: E.siteOf(p.url) }));
   const s = store(db, hits, { since: +NOW - days * 86400000, exclude: E.lines(args.exclude) });
   const blocked = (Array.isArray(r.blocked) ? r.blocked : []).map(b => `${E.str(b && b.site, 20)}: ${E.str(b && b.why, 120)}`).filter(x => x.length > 2);
   db.last = { at: AT, added: s.added, notes: blocked };
   const out = handOff(db, int(args.limit, 60, 5, 120));
-  return { summary: `${label} 새 글 ${s.added}개${blocked.length ? ` · 못 본 곳 ${blocked.length}` : ''}`, ...out,
-    ...(out.has ? {} : { verdict: { tone: blocked.length ? 'bad' : 'ok', title: `${label}에서 새 카카오맵 이야기가 없어요`, text: blocked.join(' / ') || E.str(r.note, 200) } }) };
-}
-
-/* ---------- 검색 화면(구글·네이버, 로그인 없이 내 브라우저로) ---------- */
-// 키 발급 없이 더 넓게 — 검색 결과 화면만 읽고 글은 열지 않는다. 이 검색 화면들은 robots.txt가 자동 수집을 막아 두어서,
-// 사람이 보듯 내 브라우저로 하루 한 번 몇 화면만 본다(설정에서 끔). 캡차가 뜨면 풀지 않고 넘긴다
-const period = days => (days <= 1 ? { g: 'd', n: '1d' } : days <= 7 ? { g: 'w', n: '1w' } : { g: 'm', n: '1m' });
-const WEB = {
-  google: { name: '구글', hosts: ['www.google.com', 'google.com', 'consent.google.com'], url: (k, d) => `https://www.google.com/search?q=${encodeURIComponent(`"${k}"`)}&tbs=qdr:${period(d).g}&hl=ko&gl=kr&num=30` },
-  naver_blog: { name: '네이버 블로그', hosts: ['search.naver.com'], url: (k, d) => `https://search.naver.com/search.naver?ssc=tab.blog.all&query=${encodeURIComponent(k)}&sm=tab_opt&nso=so%3Add%2Cp%3A${period(d).n}` },
-  naver_cafe: { name: '네이버 카페', hosts: ['search.naver.com'], url: (k, d) => `https://search.naver.com/search.naver?ssc=tab.cafe.all&query=${encodeURIComponent(k)}&sm=tab_opt&nso=so%3Add%2Cp%3A${period(d).n}` },
-  naver_kin: { name: '네이버 지식iN', hosts: ['search.naver.com'], url: (k, d) => `https://search.naver.com/search.naver?ssc=tab.kin.kqna&query=${encodeURIComponent(k)}&sm=tab_opt&nso=so%3Add%2Cp%3A${period(d).n}` } };
-const webSites = () => [...new Set(String(args.sites ?? 'naver_blog, naver_cafe, naver_kin').split(/[\s,]+/).filter(k => WEB[k]))];
-function webPrep(){
-  const sites = webSites();
-  if (!sites.length) fail("설정에서 '브라우저로 볼 검색'을 적어 주세요(google, naver_blog, naver_cafe, naver_kin)");
-  const kws = KEYWORDS().slice(0, 2), limit = int(args.limit, 15, 5, 40), days = int(args.days, 3, 1, 30);
-  const targets = sites.flatMap(k => kws.map(w => `- ${WEB[k].name} · "${w}": ${WEB[k].url(w, days)}`)).join('\n');
-  return { summary: `${sites.map(k => WEB[k].name).join('·')} · 키워드 ${kws.length}개`, targets, limit, since: new Date(+NOW - days * 86400000 + 9 * 3600000).toISOString().slice(0, 10), keywords: kws.join(', '),
-    _browser: { allow: [...new Set(sites.flatMap(k => WEB[k].hosts))], tab: 'web' } };
+  return { summary: `SNS 새 글 ${s.added}개${blocked.length ? ` · 못 본 곳 ${blocked.length}` : ''}`, ...out,
+    ...(out.has ? {} : { verdict: { tone: blocked.length ? 'bad' : 'ok', title: 'SNS에서 새 카카오맵 이야기가 없어요', text: blocked.join(' / ') || E.str(r.note, 200) } }) };
 }
 
 /* ---------- 붙여 넣기 ---------- */
@@ -351,9 +348,9 @@ function tidySave(){
     findings: plan.merges.filter(m => db.clusters[m.into]).map(m => ({ tag: '합침', title: db.clusters[m.into].title, text: m.from.map(f => db.clusters[f] ? db.clusters[f].title : f).join(' · ') })).slice(0, 40) };
 }
 
-const CMD = { 'collect-list': collectList, 'sns-list': snsList, 'web-list': webList, 'paste-list': pasteList, 'clusters-list': clustersList, 'hidden-list': hiddenList, 'tidy-list': tidyList,
+const CMD = { 'collect-list': collectList, 'sns-list': snsList, 'paste-list': pasteList, 'clusters-list': clustersList, 'hidden-list': hiddenList, 'tidy-list': tidyList,
   'redo-list': redoList, 'redo-prep': redoPrep,
-  collect, 'sns-prep': snsPrep, 'sns-save': snsSave, 'web-prep': webPrep, 'paste-prep': pastePrep, 'classify-save': classifySave, posts, hide, 'tidy-prep': tidyPrep, 'tidy-save': tidySave };
+  collect, 'sns-prep': snsPrep, 'sns-save': snsSave, 'paste-prep': pastePrep, 'classify-save': classifySave, posts, hide, 'tidy-prep': tidyPrep, 'tidy-save': tidySave };
 async function main(){
   if (argLost) return { error: '앞 단계 결과 파일을 찾지 못했어요(하루가 지나 지워졌을 수 있어요). 앞 단계부터 다시 해 주세요' };
   if (!fs.existsSync(path.join(profile, '_설정.md'))) return { error: `프로필 폴더를 찾지 못했어요: ${profile}` };

@@ -8,14 +8,14 @@
 - empty: 아직 모은 의견이 없어요. '수집'에서 [지금 모으기]를 눌러 보세요
 
 ## 수집
-디시인사이드·다음·네이버·유튜브에서 새 글을 모아 AI가 의견 묶음으로 나눠요.
-- run: scripts/voc.mjs collect-list --rounds={rounds} --keywords={keywords}
+디시인사이드와 네이버 블로그·카페·지식iN 검색 화면(창 없는 Chrome으로)에서 새 글을 모아 AI가 의견 묶음으로 나눠요.
+- run: scripts/voc.mjs collect-list --rounds={rounds} --keywords={keywords} --web={web}
 - every: 60
 - view: inline
 - start: 자동 수집
 - start_mode: auto
 - start_label: 지금 모으기
-- auto_note: 하루에 정한 횟수만큼 디시인사이드 검색과(비밀값을 넣은) 다음·네이버·유튜브에서 카카오맵 이야기를 모아 AI가 의견 묶음으로 나눠요(AI 한 번). robots.txt를 지키고, 글을 쓰거나 누르지 않아요.
+- auto_note: 하루에 정한 횟수만큼 디시인사이드 검색과 네이버 블로그·카페·지식iN 검색 화면(이 컴퓨터의 Chrome을 창 없이, 로그인 없이)에서 카카오맵 이야기를 모아 AI가 의견 묶음으로 나눠요(AI 한 번). 글을 쓰거나 누르지 않아요.
 - refresh: after
 
 ## SNS 모으기
@@ -29,18 +29,6 @@
 - auto_note: 하루에 한 번 내 브라우저(pkm 전용 프로필)로 스레드에서 카카오맵을 최신순으로 검색해 읽어요(AI 두 번). 로그인이 풀렸으면 알림으로 부탁해요. 좋아요·댓글·팔로우·글쓰기는 하지 않아요.
 - refresh: after
 - empty: 설정에서 '스레드 보기'를 켜면 모아요
-
-## 검색 모으기
-내 브라우저로 네이버 블로그·카페·지식iN 검색 화면(최근 글)을 로그인 없이 읽어 모아요. 키가 필요 없어요. 구글은 설정에서 더해요.
-- run: scripts/voc.mjs web-list --sites={web} --limit={web_limit}
-- every: 60
-- view: inline
-- start: 검색 모으기
-- start_mode: auto
-- start_label: 지금 보기
-- auto_note: 하루에 한 번 내 브라우저(pkm 전용 프로필)로 네이버 블로그·카페·지식iN(설정에 따라 구글) 검색 결과 화면을 로그인 없이 읽어요(AI 두 번). 검색 화면만 보고 글은 열지 않아요. 캡차가 뜨면 풀지 않고 그 검색은 건너뛰어요.
-- refresh: after
-- empty: 설정에서 '브라우저로 볼 검색'을 적으면 모아요
 
 ## 붙여 넣기
 앱스토어·플레이 리뷰, 블라인드, 사내 VOC처럼 직접 모은 글을 넣어요.

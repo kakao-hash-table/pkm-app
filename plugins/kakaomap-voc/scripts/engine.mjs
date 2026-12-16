@@ -245,3 +245,59 @@ export function clusterMarkdown(db, c, now){
   return [`**${TYPE_ICON[c.type] || ''} ${c.title}** · ${c.area} · 글 ${s.n}개(이번 주 +${s.week})`, '',
     ...s.posts.slice(0, 5).map(p => `- ${p.gist || p.title}${p.url ? ` ([${p.site}](${p.url}))` : ''}`)].join('\n');
 }
+
+/* ---------- 네이버 검색 화면(블로그·카페·지식iN 탭) ---------- */
+// 결과 화면의 클래스 이름은 자주 바뀌고 뒤섞여 있어서, 글 주소로 가는 링크를 모아 같은 글끼리 묶는다.
+// 제목 = 그 글의 첫 링크 글, 본문 = 나머지 링크 글(미리보기·답변), 날짜 = 앞 글 끝부터 이 글 끝까지에서 찾은 '3시간 전'·'2026.12.14.'
+const NAVER_POST = [
+  [/^https?:\/\/(?:m\.)?blog\.naver\.com\/([\w-]+)\/(\d+)/, m => `https://blog.naver.com/${m[1]}/${m[2]}`],
+  [/^https?:\/\/(?:m\.)?cafe\.naver\.com\/([\w-]+)\/(\d+)/, m => `https://cafe.naver.com/${m[1]}/${m[2]}`],
+  [/^https?:\/\/(?:m\.)?kin\.naver\.com\/qna\/detail\.naver\?(.*)$/, m => { const q = new URLSearchParams(m[1]); return q.get('docId') && q.get('dirId') ? `https://kin.naver.com/qna/detail.naver?d1id=${q.get('dirId').slice(0, 1)}&dirId=${q.get('dirId')}&docId=${q.get('docId')}` : ''; }]];
+export function naverPostUrl(href){
+  const h = dec(String(href || ''));
+  for (const [re, f] of NAVER_POST){ const m = h.match(re); if (m) return f(m); }
+  return '';
+}
+export function naverAgo(t, now){
+  const s = String(t || ''), base = +new Date(now);
+  let m = s.match(/(\d+)\s*(분|시간|일|주)\s*전/);
+  if (m) return new Date(base - +m[1] * { 분: 60e3, 시간: 3600e3, 일: 86400e3, 주: 7 * 86400e3 }[m[2]]).toISOString();
+  if (/어제/.test(s)) return new Date(base - 86400e3).toISOString();
+  m = s.match(/(20\d\d)\.\s?(\d{1,2})\.\s?(\d{1,2})\./);
+  return m ? kst(`${m[1]}-${m[2]}-${m[3]}`) : '';
+}
+export const NAVER_TAB = { blog: '블로그', cafe: '카페', kin: '지식iN' };
+export function parseNaverSearch(html, kind, now){
+  const s = String(html || '').replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, ' ');
+  const re = /<a\b[^>]*\bhref="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, posts = new Map(); let m;
+  while ((m = re.exec(s))){
+    const url = naverPostUrl(m[1]); if (!url) continue;
+    const t = str(text(m[2]).replace(/새 창 열림/g, ''), 1000);
+    let p = posts.get(url);
+    if (!p){ p = { url, texts: [], first: m.index, last: m.index + m[0].length }; posts.set(url, p); }
+    p.last = m.index + m[0].length;
+    if (t && !p.texts.includes(t) && !/^\d+$/.test(t)) p.texts.push(t);
+  }
+  const list = [...posts.values()].sort((a, b) => a.first - b.first), out = [];
+  list.forEach((p, i) => {
+    if (!p.texts.length) return;
+    // 블로그·카페는 글쓴이 줄(날짜)이 제목 앞에, 지식iN은 답변 뒤에 온다
+    const next = list[i + 1] ? list[i + 1].first : p.last + 3000, prev = i ? list[i - 1].last : Math.max(0, p.first - 3000);
+    const around = kind === 'kin' ? text(s.slice(p.first, next), 4000) : text(s.slice(prev, p.first), 4000);
+    const [title, ...rest] = p.texts;
+    out.push({ url: p.url, title: str(title, 200), text: rest.join('\n').slice(0, 2000) || title, at: naverAgo(around, now), site: siteOf(p.url), via: `네이버 ${NAVER_TAB[kind] || kind} 검색` });
+  });
+  return out;
+}
+// 카카오맵을 길 안내·위치 설명에만 쓴 글(예: "카카오맵 기준 도보 7분", "카카오맵에서 '가게 이름' 검색", 사진 출처 "카카오맵 로드뷰")
+// — 찾을 말이 나온 곳마다 이런 꼴이면 카카오맵 의견이 아니다. 하나라도 다른 꼴이면 둔다(AI가 가린다)
+const PASSING = /^\s*(?:앱\s*)?(?:도보\s*|대중교통\s*|자동차\s*)?(?:기준|링크|로드뷰|스카이뷰|지도\s*링크|에서\s*['‘"“]|으로\s*['‘"“]|이나\s*(?:티맵|네이버)|,\s*(?:티맵|구글맵|네이버|T맵)|·\s*(?:티맵|네이버|구글맵)|\/\s|https?:\/\/|(?:m\.)?(?:place\.)?map\.kakao)/;
+export function passing(t, kws){
+  const s = String(t || ''), ks = kws.map(k => k.replace(/\s+/g, '')).filter(Boolean); let hit = 0;
+  const flat = s.replace(/\s+/g, ' ');
+  for (const k of ks){
+    const re = new RegExp(k.split('').join('\\s*'), 'g'); let m;
+    while ((m = re.exec(flat))){ hit++; if (!PASSING.test(flat.slice(m.index + m[0].length, m.index + m[0].length + 20))) return false; }
+  }
+  return hit > 0;
+}
