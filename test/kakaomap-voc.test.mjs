@@ -62,7 +62,7 @@ after(() => { web.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
 test('규격 검사를 통과하고, 워크플로우의 자리는 모두 앞 단계·항목·설정으로 채워진다', async () => {
   const r = await plugins.inspect({ local: PLUGIN });
   assert.equal(r.ok, true, (r.errors || []).join('\n'));
-  assert.deepEqual(r.feeds.map(f => f.name), ['의견 묶음', '수집', 'SNS 모으기', '붙여 넣기', '묶음 다시 정리', '숨긴 묶음']);
+  assert.deepEqual(r.feeds.map(f => f.name), ['의견 묶음', '수집', 'SNS 모으기', '붙여 넣기', '묶음 다시 정리', '숨긴 묶음', '형식 바뀜 다시 정리']);
 });
 
 test('엔진 — 디시 검색 읽기, 같은 글 주소, 장소 공유 문구 빼기, 본문 꺼내기, 날짜', () => {
