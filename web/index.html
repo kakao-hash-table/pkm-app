@@ -660,6 +660,12 @@ mark{background:var(--primary-weak);color:inherit;font-weight:700;border-radius:
 .ai-reply{margin-top:4px;white-space:pre-wrap;color:var(--text-2);overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
 .ai-steps{margin:8px 0;padding-left:1.25em;display:flex;flex-direction:column;gap:10px}
 .title-input{font-size:1.625rem;font-weight:700;letter-spacing:-.02em;margin:4px 0 8px}
+.rec-click{cursor:text;border-radius:var(--r-sm);margin-inline:-8px;padding-inline:8px}
+.rec-click:hover{background:var(--fill)}
+.rec-click:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+textarea[data-rec-done]{field-sizing:content;max-height:70vh}
+.rec-attach{display:flex;gap:8px;align-items:center;margin:4px 0 0;font-size:.875rem}
+.attach-chip{gap:4px;text-decoration:none;margin:2px 0;color:var(--text)}.attach-chip:hover{background:var(--fill)}
 .onboard{margin-bottom:24px;border-radius:var(--r-lg);padding:24px 20px;background:var(--surface)}
 .onboard h2{font-size:1.1875rem;margin:0 0 10px}
 .onboard p{margin:0 0 8px;color:var(--text-2)}
@@ -1026,6 +1032,29 @@ dialog .dlg-actions{position:sticky;bottom:0;z-index:1;margin:4px -24px -24px;pa
   .chat.web-side .cw-frame{height:auto;min-height:200px}
   .chat.web-side .chat-grip{display:none}
 }
+/* 채팅과 카드 상세에서 같은 방의 HTML을 모아 본다. */
+.chat-html[hidden]{display:none}
+.chat-html{min-height:0;min-width:0;overflow-y:auto;background:var(--surface);overscroll-behavior:contain}
+.hf-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line);background:var(--surface);position:sticky;top:0;z-index:1}
+.hf-head h3{font-size:1rem;margin:0}.hf-card{margin:16px 0;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface)}
+.hf-card>summary{padding:12px 16px;font-weight:700;cursor:pointer}.hf-card[open]>summary{border-bottom:1px solid var(--line)}
+.hf-count{font-size:.8125rem;color:var(--text-2);font-weight:600;margin-left:4px}
+.html-files-list{margin:0;padding:0;list-style:none}.html-files-list>li{padding:13px 16px;overflow-wrap:anywhere}.html-files-list>li+li{border-top:1px solid var(--line)}
+.html-files-list strong{font-size:.9375rem;line-height:1.5}.hf-meta{display:block;color:var(--text-2);font-size:.8125rem;line-height:1.5}
+.hf-actions{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin-top:5px}.hf-actions .btn{min-height:34px}
+.html-files-list details{margin-top:5px;color:var(--text-2);font-size:.8125rem}.html-files-list summary{cursor:pointer;width:fit-content;padding:3px 0}
+.hf-modes{display:flex;gap:3px;margin:9px 12px;border-bottom:1px solid var(--line)}
+.hf-modes .btn{border-radius:0;color:var(--text-2);border-bottom:2px solid transparent}
+.hf-modes .btn[aria-pressed=true]{color:var(--primary);border-bottom-color:var(--primary);font-weight:700}
+.hf-find{display:block;margin:8px 14px 2px}.hf-find input{box-sizing:border-box;width:100%;min-height:36px;padding:5px 9px;font:inherit;font-size:.875rem;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--surface);color:var(--text)}
+.hf-message{margin:7px 15px;font-size:.8125rem;color:var(--text-2)}.hf-category{padding:0 14px;border-top:1px solid var(--line)}.hf-category summary{cursor:pointer;font-weight:650;padding:10px 0}.hf-category summary span{color:var(--text-2);font-weight:400;font-size:.8125rem}
+.hf-category ul{list-style:none;margin:0;padding:0 0 6px}.hf-category li{padding:5px 0 8px;overflow-wrap:anywhere}.hf-category li a{font-size:.875rem;font-weight:600;color:var(--primary);text-decoration:underline;text-underline-offset:3px}.hf-category small{margin-top:2px}
+.hf-related[hidden],.hf-body[hidden]{display:none}.hf-empty,.hf-status{padding:12px 16px;margin:0;color:var(--text-2);font-size:.875rem}
+@media(min-width:840px){.chat.has-files{width:min(calc(var(--chat-w,720px) + 300px),calc(100vw - 48px))}.chat.has-files .chat-html{flex:0 0 clamp(244px,24%,315px);border-left:1px solid var(--line)}}
+@media(min-width:840px) and (max-width:1120px){.chat.has-files .chat-side,.chat.has-files .chat-split{display:none}.chat.has-files .chat-head select{display:block;min-width:0}}
+@media(max-width:839px){.chat.has-files .chat-main{display:none}.chat.has-files .chat-html{display:block;flex:1}.hf-actions .btn,.html-files-list summary{min-height:44px}.html-files-list summary{align-content:center}}
+
+
 /* 플러그인의 브라우저 보기 — 작업 화면(지켜보기·넘겨받기)과 로그인 창. 채팅 창과 같은 화면 조각(cw-*)을 쓴다 */
 .pl-web{display:flex;flex-direction:column;gap:6px;margin:16px 0 0;padding:10px 12px 12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--fill)}
 .pl-web .cw-frame{flex:none;height:auto;aspect-ratio:16/10;min-height:0}
@@ -1403,6 +1432,10 @@ button.pl-stat{cursor:pointer}button.pl-stat:hover{background:var(--fill-strong)
     <div class="chat-send"><button class="btn btn-ghost btn-sm" type="button" data-ch="attach" id="chat-attach">사진·영상 첨부</button><span class="faint" id="chat-hint">Enter 보내기 · Shift+Enter 줄바꿈</span><button class="btn btn-ghost btn-sm" type="button" data-ch="cancel" id="chat-stop" hidden>그만두기</button><button class="btn btn-primary btn-sm" type="submit" id="chat-go">보내기</button></div>
   </form>
   </div>
+  <section class="chat-html" id="chat-html" aria-labelledby="chat-html-h" hidden>
+    <div class="hf-head"><h3 id="chat-html-h">자료 모아보기 <span class="hf-count"></span></h3><button class="btn btn-text btn-sm" type="button" data-ch="hide-html">목록 닫기</button></div>
+    <div class="hf-body"></div>
+  </section>
 </aside>
 
 <!-- 휴대폰 알림 — AI 챗봇에서 내 답이 필요하거나 답이 끝나면 이 기기에 알린다(server/push.js) -->
@@ -1830,6 +1863,7 @@ button.pl-stat{cursor:pointer}button.pl-stat:hover{background:var(--fill-strong)
 </dialog>
 
 <script src="js/pkm-md.js"></script>
+<script src="js/pkm-related-links.js"></script>
 <script src="js/pkm-plugin.js"></script>
 <script src="js/pkm-holdem.js"></script>
 <script src="js/pkm-holdem-ui.js"></script>
@@ -2167,6 +2201,8 @@ function wikilink(t, alias){
 }
 
 /* ---------------- 마크다운 (지원: 제목·목록(중첩)·인용·표·코드·[[링크]]·![[첨부]]·**굵게**·`코드`·[링크](url)) ---------------- */
+// ![[보고서.pdf]] 같은 그림 아닌 첨부 — 누르면 연다(이 컴퓨터면 기본 앱, 아니면 받기)
+const attachChip = n => `<a class="embed attach-chip" href="${attachURL(n)}" data-attach="${esc(n)}" target="_blank" rel="noopener" title="눌러서 열기"><span aria-hidden="true">📎</span> ${esc(n)}</a>`;
 let MD_FILES = null;   // 채팅 답을 그리는 동안만: (id, 글, 그림 자리인지) → HTML(chMd)
 function inline(s){
   let out = esc(s);
@@ -2174,7 +2210,7 @@ function inline(s){
   out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
   out = out.replace(/!\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m, n, alt) => STORE && STORE.kind === 'server' && /\.(svg|png|jpe?g|webp|gif)$/i.test(n)   // 그림은 로컬 서버가 이름으로 찾아 준다
     ? `<img class="embed-img" src="/api/profile/${encodeURIComponent(S.profile)}/image?name=${encodeURIComponent(n.replace(/&amp;/g,'&'))}" alt="${alt || n.replace(/\.\w+$/, '')}" loading="lazy">`
-    : `<span class="embed">첨부 · ${n}</span>`);
+    : STORE && STORE.kind === 'server' && /\.[^.\s]{1,10}$/.test(n) && !/\.md$/i.test(n) ? attachChip(n.replace(/&(amp|lt|gt|quot|#39);/g, (m, c) => ({ amp:'&', lt:'<', gt:'>', quot:'"', '#39':"'" })[c])) : `<span class="embed">첨부 · ${n}</span>`);
   out = out.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m, t, a) => wikilink(t.replace(/&amp;/g,'&'), a));
   if (MD_FILES) out = out.replace(/(!?)\[([^\]]*)\]\(pkm-file:([a-f0-9]{32})\)/g, (m, bang, label, id) => MD_FILES(id, label, !!bang) || m);   // AI 답의 그림·파일(채팅에서만)
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
@@ -4125,17 +4161,19 @@ function vKind(kid){
 function vRecord(id){
   const m = find('meetings', id); if (!m) return vNotFound();
   const k = recKind(m), a = m.appt && find('appts', m.appt), isNew = !!m.draft;
-  const block = (title, key) => isNew
-    ? `<section class="section"><label class="field"><span style="font-size:1.0625rem;font-weight:700">${esc(title)}</span><textarea id="mt-${key}" data-change="meeting-field" data-id="${m.id}" data-key="${key}" style="min-height:96px">${esc(m[key] || '')}</textarea></label></section>`
-    : section(esc(title), m[key] ? `<div class="md">${md(m[key])}</div>` : noneText);
+  // 다 쓴 기록도 [편집하기]로 들어가지 않고 칸을 누르면 그 자리에서 입력 칸이 된다(벗어나면 저장하고 다시 보기로)
+  const ed = key => isNew || S.recEdit === `${m.id}:${key}`, done = key => isNew ? '' : ' data-rec-done';
+  const block = (title, key) => ed(key)
+    ? `<section class="section"><label class="field"><span style="font-size:1.0625rem;font-weight:700">${esc(title)}</span><textarea id="mt-${key}" data-change="meeting-field" data-id="${m.id}" data-key="${key}"${done(key)} style="min-height:96px">${esc(m[key] || '')}</textarea></label><p class="rec-attach"><button class="btn btn-text btn-sm" type="button" data-rec-pick="${key}">파일·사진 넣기</button><span class="faint">붙여 넣거나 끌어다 놓아도 돼요</span></p></section>`
+    : section(esc(title), `<div class="rec-click" data-rec-edit="${key}" data-id="${m.id}" tabindex="0" title="눌러서 바로 고치기">${m[key] ? `<div class="md">${md(m[key])}</div>` : '<p class="md none">비어 있어요 · 눌러서 적기</p>'}</div>`);
   const todos = m.todos.length ? `<ul class="list">${m.todos.map((t, i) => `<li class="idea"><p>${esc(t.t)}</p>${t.task ? `<a class="btn btn-text btn-sm" href="#/action/short/${t.task}">단기에서 보기 ›</a>` : `<button class="btn btn-tonal btn-sm" type="button" data-act="to-task" data-id="${m.id}" data-i="${i}">단기로 보내기</button>`}</li>`).join('')}</ul>` : '';
   return `<div class="page">
     <a class="back" href="#/time/${k.id}"><span aria-hidden="true">‹</span> ${esc(k.name)}</a>
     ${conflictBanner()}
     <p class="eyebrow">${esc(k.name)}</p>
-    ${isNew ? `<label class="field"><span class="sr-only">제목</span><input class="title-input" id="mt-title" data-change="meeting-field" data-id="${m.id}" data-key="title" value="${esc(m.title)}"></label>` : `<h1 tabindex="-1">${esc(m.title)}</h1>`}
+    ${ed('title') ? `<label class="field"><span class="sr-only">제목</span><input class="title-input" id="mt-title" data-change="meeting-field" data-id="${m.id}" data-key="title"${done('title')} value="${esc(m.title)}"></label>` : `<h1 tabindex="-1" class="rec-click" data-rec-edit="title" data-id="${m.id}" title="눌러서 바로 고치기">${esc(m.title)}</h1>`}
     <dl class="meta-dl"><dt>일시</dt><dd class="num">${fmtDateY(m.date)}${recTime(m)}</dd>${k.people ? `<dt>함께한 사람</dt><dd>${m.attendees.length ? m.attendees.map(esc).join(', ') : '나'}</dd>` : ''}${a ? `<dt>약속</dt><dd><a href="#/action/appt/${a.id}">${esc(a.title)}</a></dd>` : ''}</dl>
-    <div class="doc-actions">${isNew ? `<button class="btn btn-primary btn-sm" type="button" data-act="record-done" data-id="${m.id}">다 썼어요</button><span class="faint">적는 대로 저장해요</span>` : editBtn()}${obsBtn()}</div>
+    <div class="doc-actions">${isNew ? `<button class="btn btn-primary btn-sm" type="button" data-act="record-done" data-id="${m.id}">다 썼어요</button><span class="faint">적는 대로 저장해요</span>` : `${editBtn()}<span class="faint">칸을 누르면 바로 고쳐요</span>`}${obsBtn()}</div>
     ${k.fields.map(([key, l]) => block(l, key)).join('')}
     ${k.todos ? `<section class="section"><h2>할 일</h2>${todos}
       <form data-form="meeting-todo" data-id="${m.id}" class="form-row" style="margin-top:12px">
@@ -4309,6 +4347,7 @@ function vTask(id){
     <dl class="meta-dl"><dt>마감</dt><dd>${t.due ? `${fmtDate(t.due)} · ${dueText(t.due, t.status)}` : '없음'}</dd><dt>쌓이는 곳</dt><dd>${t.area ? areaLink(t.area) : '없음'}</dd><dt>만든 날</dt><dd>${md2(t.created)}</dd><dt>ID</dt><dd><code class="num">${esc(t.id)}</code> <button class="btn btn-text btn-sm" type="button" data-act="copy-task-id" data-id="${t.id}" style="padding:0 4px;min-height:28px" aria-label="ID ${esc(t.id)} 복사">복사</button></dd>${t.status === '완료' ? `<dt>결과</dt><dd>${t.result ? esc(t.result) : `<button class="btn btn-text btn-sm" type="button" data-act="result" data-id="${t.id}" style="padding:0;min-height:28px">결과 한 줄 남기기</button>`}</dd>` : ''}${t.status === '기다림' ? `<dt>기다리는 사람</dt><dd>${t.waitOn ? esc(t.waitOn) : '적지 않음'} · ${md2(t.waitSince)}부터</dd>` : ''}${m ? `<dt>나온 곳</dt><dd><a href="${recHref(m)}">${esc(recKind(m).name)} · ${esc(m.title)}</a></dd>` : ''}</dl>
     <div class="doc-actions state-bar" role="group" aria-label="상태">${statusBadge(t.status)}${t.archived ? `<span class="meta">${md2(t.archived)} 보관함으로 옮김</span><button class="btn btn-text btn-sm" type="button" data-act="task-unarchive" data-id="${t.id}">보관함에서 꺼내기</button>` : t.status === '완료' ? `<button class="btn btn-text btn-sm" type="button" data-act="task-archive" data-id="${t.id}">보관하기</button>` : ''}${taskActs(t)}</div>
     <div class="doc-actions" style="margin-top:8px">${editBtn()}${obsBtn()}${chCards() ? (() => { const r = chCardRoom(t.id); return `<button class="btn btn-ghost btn-sm" type="button" data-ch="card" data-id="${t.id}">${CH_ICON}AI Chat${r ? ` · ${CH_LABEL[chState(r)]}` : ''}</button>${t.status === '완료' ? '' : `<button class="btn btn-ghost btn-sm" type="button" data-ch="card-do" data-what="work" data-id="${t.id}">작업 시작</button><button class="btn btn-ghost btn-sm" type="button" data-ch="card-do" data-what="pr" data-id="${t.id}">PR 올리기</button>`}`; })() : ''}${pckCardBtn(t)}</div>
+    ${chHtmlCard(t.id)}
     ${section(`할 일${t.todos.length ? ` <span class="count num">${t.todos.filter(x => x.d).length}/${t.todos.length}</span>` : ''}`, (t.todos.length ? meter(t.todos.filter(x => x.d).length, t.todos.length, 'thin') : '') + todos + `<form data-form="task-todo" data-id="${t.id}" class="form-row" style="margin-top:12px"><label class="field" style="flex:1 1 240px"><span class="sr-only">할 일</span><input name="t" id="ttodo-${t.id}" placeholder="할 일 하나"></label><button class="btn btn-ghost" type="submit">할 일 추가하기</button></form>`)}
     ${section('완료 조건', t.done.filter(Boolean).length ? `<div class="md">${md(t.done.map(x => '- ' + x).join('\n'))}</div>` : noneText)}
     ${section('메모', t.memo ? `<div class="md">${md(t.memo)}</div>` : noneText)}
@@ -5403,6 +5442,11 @@ function plBulk(id, f, runs, rows){
 }
 
 /* 플러그인 화면 — 피드 섹션, 작업을 돌리는 플러그인은 내 차례·진행 중·시작 전·끝난 작업 */
+/* 저장 형식이 바뀌어 다시 정리할 것이 많을 때(목록 redo: yes, AI 호출이 실행기 기준을 넘음) — 몇 번 부를지 보이고 승인받는다 */
+function plRedoBanner(id, x){
+  return x.feeds.filter(f => f.redo === 'yes').map(f => { const h = (x.state.feeds[f.name] || {}).redo_hold; if (!h) return '';
+    return `<div class="ai-state wait" role="status"><b>플러그인이 바뀌어 이전에 모은 것을 다시 정리해야 해요</b><span>${esc(f.name)} · ${h.n}건 · AI를 <span class="num">${h.cost}</span>번쯤 불러요. ${h.over}번이 넘어서 알아서 하지 않고 먼저 물어봐요.</span>${plIsRunner() ? `<div><button class="btn btn-primary btn-sm" type="button" data-pl="redo-all" data-id="${esc(id)}" data-feed="${esc(f.name)}" data-cost="${h.cost}">다시 정리하기</button></div>` : '<span>목록을 가져오는 컴퓨터에서 승인할 수 있어요.</span>'}</div>`; }).join('');
+}
 function vPlugins(id){
   if (!plOK()) return `<div class="page"><h1 tabindex="-1">플러그인</h1><p class="muted" style="margin-top:8px">플러그인 목록은 컴퓨터에서 pkm 서버로 열었을 때 볼 수 있어요.</p></div>`;
   plLoad();
@@ -5449,6 +5493,7 @@ function vPlugins(id){
   const tabBar = !tabbed ? '' : `<div class="seg pl-tabs" role="tablist" aria-label="목록 나눠 보기">${tabNames.map(t => `<button type="button" role="tab" id="pl-ftab-${tabNames.indexOf(t)}" data-pl="feed-tab" data-id="${id}" data-tab="${esc(t)}" aria-selected="${t === tabNow}" aria-controls="pl-ftab-panel" tabindex="${t === tabNow ? 0 : -1}">${esc(t || '할 일')}${tabCount(t) ? ` <span class="num">${tabCount(t)}</span>` : ''}${t !== tabNow && tabMine(t) ? '<span class="pl-tab-dot" aria-hidden="true"></span><span class="sr-only"> 내 확인이 필요해요</span>' : ''}</button>`).join('')}</div>`;
   const body = (tabNow ? '' : extra) + (tabNow && histNames.includes(tabNow) ? plHistory(id, x, feeds.filter(f => histOf(f) === tabNow)) : '') + feeds.filter(f => !tabbed || tabOf(f) === tabNow).map(f => {
     const fs_ = x.state.feeds[f.name] || {}, items = fs_.items || [];
+    if (f.redo === 'yes' && !items.length && fs_.ok !== false) return '';   // 다시 정리할 것이 없으면 목록을 두지 않는다(형식이 바뀌었을 때만 보인다)
     if (f.view === 'inline') return plInlineFeed(id, x, f);
     if (f.view === 'cards') return plCardsFeed(id, x, f);
     if (!f.start){
@@ -5482,7 +5527,7 @@ function vPlugins(id){
     ${tabs}
     <div class="pl-fresh" ${feeds.length ? '' : 'hidden'}>${fresh ? `<span class="num">${fresh}</span>` : ''}${plIsRunner() ? `<button class="btn btn-ghost btn-sm" type="button" data-pl="refresh" data-id="${id}" ${busy ? 'aria-disabled="true"' : ''}>${busy ? '가져오는 중' : '지금 가져오기'}</button>` : ''}<a class="btn btn-text btn-sm" href="#/plugins/${id}/setup">설정</a></div>
     ${stale ? `<p class="faint">${esc(plRunner())}에서 한동안 소식이 없어요. 컴퓨터가 잠들었거나 pkm 서버가 꺼졌을 수 있어요.</p>` : ''}
-    ${plUpdBanner(id)}${gate}${autoLine}${tabBar}${tabbed ? `<div role="tabpanel" id="pl-ftab-panel" aria-labelledby="pl-ftab-${tabNames.indexOf(tabNow)}">${body}</div>` : body}${tabNow ? '' : plLoginBox(id)}
+    ${plUpdBanner(id)}${plRedoBanner(id, x)}${gate}${autoLine}${tabBar}${tabbed ? `<div role="tabpanel" id="pl-ftab-panel" aria-labelledby="pl-ftab-${tabNames.indexOf(tabNow)}">${body}</div>` : body}${tabNow ? '' : plLoginBox(id)}
   </div>`;
 }
 /* 플러그인 메뉴의 탭 — 목록 플러그인 + 목록 없이 자기 화면이 있는 것(체크인 · 레인지 표) */
@@ -6066,7 +6111,9 @@ function plMultiFeed(id, x, f){
   const fs_ = x.state.feeds[f.name] || {}, items = fs_.items || [], runs = (x.state.runs || []).filter(r => r.feed === f.name);
   const err = fs_.ok === false ? plFeedError(id, fs_) : '';
   const live = (it, w) => runs.some(r => r.item.id === it.id && r.workflow === w && !['done', 'canceled'].includes(r.status));
-  const { items:shown, chips } = plSorted(id, f, items.filter(it => !plTrackHidden(id, f, it)));
+  // leave: 그 워크플로우를 누른 항목은 바로 감춘다(그 항목의 가장 최근 실행이 그것이고, 멈추거나 그만두지 않았으면). 다른 목록에서 다시 누르면 그 실행이 최근 것이 된다
+  const all = x.state.runs || [], left = it => { const r = (f.leave || []).length && all.find(z => z.item.id === it.id); return !!r && f.leave.includes(r.workflow) && !['stopped', 'canceled'].includes(r.status); };
+  const { items:shown, chips } = plSorted(id, f, items.filter(it => !plTrackHidden(id, f, it) && !left(it)));
   const first = new Map(); for (const it of items) if (it.group && !first.has(it.group)) first.set(it.group, first.size);
   const ord = f.group ? [...shown].sort((a, b) => (first.get(a.group) ?? -1) - (first.get(b.group) ?? -1)) : shown;   // 정렬 칩을 골라도 묶음 순서는 받은 순서, 묶음 안만 정렬
   const seenFile = new Set();   // 같은 파일이 여러 항목에 붙었으면 처음 한 번만 펼쳐 보인다
@@ -6079,7 +6126,7 @@ function plMultiFeed(id, x, f){
     const btns = plStartsOf(f, it).map((w, i) => ask && live(it, w) ? '' : `<button class="btn ${i ? 'btn-text' : 'btn-tonal'} btn-sm" type="button" data-pl="start" data-id="${id}" data-feed="${esc(f.name)}" data-item="${esc(it.id)}" data-wf="${esc(w)}" data-title="${esc(it.title)}" aria-label="${esc(it.title)} ${esc(w)}" ${locked || live(it, w) || PL.sent[`item:${it.id}`] ? 'disabled' : ''}>${esc(w)}${live(it, w) ? ' 중' : ''}</button>`).join('');
     // 항목에 붙은 내용(예: 볼 파일)은 제목과 버튼 사이에 — 보고 나서 누르게
     const see = (it.detail || []).map((d, k) => { const key = `pl-see-${id}-${it.id}-${k}`;   // 목록을 다시 가져와도 펼친 칸은 그대로
-      const mdText = d.kind === 'file' && /\.md$/i.test(d.who) && d.text.replace(/^#{1,6}\s+(.+)$/gm, '**$1**');   // 목록 항목 안이라 파일의 제목은 강조 글자로
+      const mdText = (d.kind === 'md' || (d.kind === 'file' && /\.md$/i.test(d.who))) && d.text.replace(/^#{1,6}\s+(.+)$/gm, '**$1**');   // 목록 항목 안이라 파일의 제목은 강조 글자로. kind: md는 본문을 읽기 좋게(마크다운)
       const fk = d.kind === 'file' && `${d.who}\n${d.text}`, again = fk && seenFile.has(fk); if (fk) seenFile.add(fk);
       if (again) return `<div class="pl-see"><details class="more" data-key="${esc(key)}"><summary>${esc(d.who)}<span class="faint">&nbsp;· 위 항목과 같은 파일</span></summary>${mdText ? `<div class="md pl-md">${md(mdText)}</div>` : `<p class="pl-text">${esc(d.text)}</p>`}</details></div>`;
       return `<div class="pl-see">${d.who ? `<p class="pl-see-path">${esc(d.who)}</p>` : ''}${mdText ? plMd(mdText, 300, key, it.title) : plText(d.text, 300, key, it.title)}</div>`; }).join('');
@@ -6255,6 +6302,13 @@ document.addEventListener('click', async e => {
     case 'cancel': plAsk({ title:'이 작업을 그만둘까요?', body:'<p>하던 단계를 멈춰요. 만든 브랜치·작업 폴더·커밋은 그대로 남고, 지라 상태는 바꾸지 않아요.</p>', ok:'그만두기', danger:true }, () => plAct(id, { type:'cancel', run }, '그만뒀어요')); break;
     case 'redo': plAsk({ title:'AI에게 다시 시키기', body:'<p class="faint">같은 작업 폴더·브랜치에서 이어서 해요. 지금까지의 커밋은 그대로 남아요.</p>', ok:'다시 시키기', field:{ label:'무엇을 다르게 할까요', placeholder:'예: 버튼 문구는 그대로 두고 API 호출만 바꿔 줘' } },
       v => { if (!v.trim()) return false; plAct(id, { type:'retry', run, step, value:v.trim() }, 'AI에게 다시 시켰어요'); }); break;
+    case 'redo-all': {
+      const cost = b.dataset.cost, feed = b.dataset.feed;
+      plAsk({ title:'이전에 모은 것을 새 형식으로 다시 정리할까요?', ok:`다시 정리하기 · AI 약 ${cost}번`,
+        body:`<p>${esc(feed)}에 있는 옛 형식 결과를 AI가 다시 나눠요. AI를 <b>${esc(cost)}번쯤</b> 부르고, 하나씩 차례로 해요. 하는 동안에도 목록은 그대로 볼 수 있어요.</p>` },
+        () => papi(`/plugins/${id}/act`, { type:'redo_all', feed }).then(() => plLoad(true)).then(() => { render(); toast('다시 정리를 시작했어요'); }).catch(er => toast(er.message)));
+      break;
+    }
     case 'auto': {
       const x = PL.st.plugins[id], on = !!b.dataset.on, feed = x.feeds.find(f => f.start_mode === 'auto'), n = ((x.state.feeds[feed.name] || {}).items || []).length;
       const set = v => papi(`/plugins/${id}/local`, { auto:v }).then(() => plLoad(true)).then(render).catch(er => toast(er.message));
@@ -6695,8 +6749,14 @@ async function chMarkRead(sum){
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && CH.open) chMarkRead(chSum(CH.room)); });
 async function chRoomLoad(){
-  if (!chSum(CH.room)) return;
-  try { CH.rooms[CH.room] = await capi(`/${encodeURIComponent(CH.room)}`); } catch (e) { if (e.status === 404) delete CH.rooms[CH.room]; }
+  const room = CH.room, profile = S.profile;
+  if (!chSum(room)) return;
+  try {
+    const data = await capi(`/${encodeURIComponent(room)}`);
+    if (profile === S.profile){ CH.rooms[room] = data; if (CH.htmlError === room) CH.htmlError = null; }
+  } catch (e) {
+    if (profile === S.profile){ CH.htmlError = room; if (e.status === 404) delete CH.rooms[room]; }
+  }
 }
 function chFab(){
   const f = $('#chat-fab'); if (!f) return;
@@ -6726,6 +6786,7 @@ async function chOpen(room){
 function chClose(quiet){
   if (!CH.open) return;
   chDraftSave(CH.room);
+  chFilesRoom = null;
   CH.open = false; $('#chat').hidden = true; $('#chat-fab').setAttribute('aria-expanded', 'false'); chFab(); chLayer(false);
   const back = CH.opener && CH.opener.isConnected && !CH.opener.closest('#chat') ? CH.opener : !$('#chat-fab').hidden ? $('#chat-fab') : null;
   CH.opener = null;
@@ -6933,6 +6994,205 @@ document.addEventListener('keydown', e => {
   chSizeApply(true);
 });
 addEventListener('resize', () => { if (CH.open) chSizeApply(); });
+function chHtmlGroups(turns) {
+  const groups = new Map(), seen = new Set();
+  const latest = (turns || []).slice().reverse().sort((a, b) =>
+    (Date.parse(b.finished || b.created) || 0) - (Date.parse(a.finished || a.created) || 0));
+  for (const turn of latest) {
+    const files = (turn.files || []).filter(f => f && f.id && /\.html?$/i.test(f.name));
+    if (!files.length) continue;
+    const labels = new Map();
+    let fenced = false;
+    for (const line of (turn.reply || '').split('\n')) {
+      if (/^\s*(```|~~~)/.test(line)) { fenced = !fenced; continue; }
+      if (fenced) continue;
+      const prose = line.replace(/`[^`]*`/g, '');
+      for (const match of prose.matchAll(/\[([^\]\n]*)\]\(pkm-file:([a-f0-9]{32})\)/g)) {
+        const label = match[1].trim();
+        if (label && !labels.has(match[2])) labels.set(match[2], label);
+      }
+    }
+    for (const file of files) {
+      if (seen.has(file.id)) continue;
+      seen.add(file.id);
+      const key = file.name.normalize('NFC');
+      if (!groups.has(key)) groups.set(key, { name: file.name, versions: [] });
+      groups.get(key).versions.push({ file, title: labels.get(file.id) || file.name, at: turn.finished || turn.created || '' });
+    }
+  }
+  return Array.from(groups.values());
+}
+
+function chHtmlList(profile, room, groups) {
+  const download = ({ file, at }, old) => {
+    const label = old ? '사본 내려받기' : '내려받기';
+    const context = old && at ? file.name + ' ' + plTime(at) : file.name;
+    return `<a class="btn btn-text btn-sm" href="${esc(chMediaURL(profile, room, file))}" download="${esc(file.name)}" aria-label="${esc(context)} ${label}">${label}</a>`;
+  };
+  const items = groups.map(({ versions }) => {
+    const [latest, ...older] = versions;
+    const { file, title, at } = latest;
+    const date = at ? plTime(at) : '';
+    const open = file.open === true
+      ? `<button class="btn btn-text btn-sm" type="button" data-ch="open-file" data-room="${esc(room)}" data-id="${esc(file.id)}" aria-label="${esc(title)} 브라우저로 열기">브라우저로 열기</button>`
+      : '';
+    const history = older.length ? `<details class="hf-history"><summary>이전 파일 ${older.length}개</summary><ul>${older.map(v =>
+      `<li><span class="hf-title">${esc(v.title)}</span><small class="hf-meta">${esc(v.file.name)}${v.at ? ' · ' + esc(plTime(v.at)) : ''}</small><span class="hf-actions">${download(v, true)}</span></li>`
+    ).join('')}</ul></details>` : '';
+    return `<li><strong class="hf-title">${esc(title)}</strong><small class="hf-meta">${esc(file.name)}${date ? ' · ' + esc(date) : ''}</small><span class="hf-actions">${open}${download(latest, false)}</span>${history}</li>`;
+  }).join('');
+  return `<ul class="html-files-list">${items || '<li class="hf-empty">이 대화에서 만든 HTML 파일이 아직 없어요.</li>'}</ul>`;
+}
+
+const SHELF_VIEWS = new WeakMap();
+const shelfPrefs = { card:{}, chat:{} };
+let shelfFiles = { profile:null, entries:new Map() };
+function chShelfControls(){
+  return `<div class="hf-modes" role="group" aria-label="자료 종류"><button type="button" class="btn btn-text btn-sm" data-ch="shelf-mode" data-mode="files" aria-pressed="true">HTML</button><button type="button" class="btn btn-text btn-sm" data-ch="shelf-mode" data-mode="links" aria-pressed="false">관련 링크</button></div>
+    <div class="hf-related" hidden><label class="hf-find"><span class="sr-only">관련 링크 검색</span><input type="search" placeholder="제목·주소·출처 검색" autocomplete="off"></label><p class="hf-message" role="status"></p><div class="hf-results"></div></div>`;
+}
+function chTaskSources(task){
+  if (!task) return { text:'', ticket:null };
+  const text = [task.title, task.memo, task.result, ...(task.todos || []).map(x => x.t), ...(task.done || [])].filter(Boolean).join('\n');
+  const ticket = qlOf(task.title);
+  return { text, ticket:ticket && { url:ticket.url, title:ticket.key, source:'카드' } };
+}
+function chLinkFile(profile, room, file){
+  if (shelfFiles.profile !== profile) shelfFiles = { profile, entries:new Map() };
+  const cache = shelfFiles.entries, url = chMediaURL(profile, room, file);
+  if (!cache.has(url)){
+    const request = fetch(url, { mode:'same-origin', redirect:'error' }).then(async response => {
+      if (!response.ok) throw new Error('자료를 읽지 못했어요');
+      return PKMRelatedLinks.fromHtml(await response.text());
+    }).catch(error => { cache.delete(url); throw error; });
+    cache.set(url, request);
+  }
+  return cache.get(url);
+}
+function chLinkResults(box, state){
+  const query = state.pref.query.trim().toLowerCase();
+  const rows = state.links.filter(x => !query || [x.title,x.url,x.category,...x.sources].join(' ').toLowerCase().includes(query));
+  const status = box.querySelector('.hf-message');
+  status.textContent = state.loading ? 'HTML 자료에서 링크를 확인하는 중…' : query ? `관련 링크 ${state.links.length}개 중 ${rows.length}개` : `관련 링크 ${rows.length}개`;
+  const result = box.querySelector('.hf-results');
+  const expanded = new Map([...result.querySelectorAll('details')].map(el => [el.dataset.category, el.open]));
+  const cats = ['아지트','Jira','위키','GitHub','Figma','기타'];
+  const list = cats.map(name => {
+    const group = rows.filter(x => x.category === name); if (!group.length) return '';
+    const open = query || (expanded.has(name) ? expanded.get(name) : name === '아지트' || name === 'Jira' || group.length === rows.length && group.length <= 8);
+    return `<details class="hf-category" data-category="${esc(name)}"${open ? ' open' : ''}><summary>${esc(name)} <span>${group.length}개</span></summary><ul>${group.map(x =>
+      `<li><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" title="${esc(x.url)}">${esc(x.title)} <span aria-hidden="true">↗</span><span class="sr-only"> (새 창)</span></a><small class="hf-meta">${esc(new URL(x.url).host)} · ${esc(x.sources.join(' · '))}</small></li>`).join('')}</ul></details>`;
+  }).join('');
+  const errors = state.missed.length ? `<p class="hf-status">HTML ${state.missed.length}개에서 링크를 읽지 못했어요. <button type="button" class="btn btn-text btn-sm" data-ch="retry-links">다시 확인</button></p>` : '';
+  result.innerHTML = errors + (list || (state.loading ? '' : `<p class="hf-empty">${query ? '검색 결과가 없어요.' : '카드나 대화에 주소를 남기면 여기에 모여요.'}</p>`));
+}
+async function chReadLinks(box, state){
+  if (state.started) return;
+  state.started = true;
+  const entries = [];
+  const add = (links, source) => { for (const link of links) entries.push({ ...link, source }); };
+  if (state.task.ticket) entries.push(state.task.ticket);
+  add(PKMRelatedLinks.fromText(state.task.text), '카드');
+  for (const turn of [...state.turns].reverse()){
+    add(PKMRelatedLinks.fromText(turn.text), '채팅 질문'); add(PKMRelatedLinks.fromText(turn.reply), '채팅 답변');
+  }
+  state.links = PKMRelatedLinks.merge(entries);
+  state.missed = []; state.loading = !!state.groups.length;
+  chLinkResults(box, state);
+  for (const group of state.groups){
+    if (!box.isConnected || SHELF_VIEWS.get(box) !== state) return;
+    const latest = group.versions[0];
+    try { add(await chLinkFile(state.profile, state.room, latest.file), group.name); }
+    catch { state.missed.push(group.name); }
+  }
+  if (!box.isConnected || SHELF_VIEWS.get(box) !== state) return;
+  state.loading = false; state.links = PKMRelatedLinks.merge(entries); chLinkResults(box, state);
+}
+function chShelfMode(box, state){
+  const links = state.pref.mode === 'links';
+  box.querySelector('.hf-body').hidden = links;
+  box.querySelector('.hf-related').hidden = !links;
+  for (const button of box.querySelectorAll('[data-mode]')) button.setAttribute('aria-pressed', String(button.dataset.mode === state.pref.mode));
+  box.querySelector('.hf-find input').value = state.pref.query;
+  if (links && (!box.matches('details') || box.open)) chReadLinks(box, state);
+}
+function chShelfBind(box, profile, room, r, groups){
+  if (!box.querySelector('.hf-modes')) box.querySelector('.hf-body').insertAdjacentHTML('beforebegin', chShelfControls());
+  const task = chTaskSources(room.startsWith('card-') ? find('tasks',room.slice(5)) : null);
+  const turns = r?.turns || [], previous = SHELF_VIEWS.get(box);
+  const sig = JSON.stringify([profile, room, task, groups.map(g => g.versions[0].file.id)]);
+  if (previous?.sig === sig && turns.length === previous.turns.length &&
+      turns.every((t, i) => t.text === previous.turns[i].text && t.reply === previous.turns[i].reply)) return;
+  const kind = box.matches('details') ? 'card' : 'chat', key = JSON.stringify([profile,room]);
+  if (shelfPrefs[kind].key !== key) shelfPrefs[kind] = { key, mode:groups.length ? 'files' : 'links', query:'' };
+  const state = { sig, profile, room, task, turns, groups, pref:shelfPrefs[kind], links:[], missed:[], loading:false, started:false };
+  SHELF_VIEWS.set(box, state);
+  if (previous?.room !== room || previous?.profile !== profile) box.querySelector('.hf-results').replaceChildren();
+  chShelfMode(box, state);
+}
+document.addEventListener('input', e => {
+  if (!e.target.matches('.hf-find input')) return;
+  const box = e.target.closest('.hf-card,.chat-html'), state = SHELF_VIEWS.get(box); if (!state) return;
+  state.pref.query = e.target.value; chLinkResults(box, state);
+});
+document.addEventListener('toggle', e => {
+  if (e.target.id !== 'card-html-files' || !e.target.open) return;
+  const state = SHELF_VIEWS.get(e.target); if (state) chShelfMode(e.target, state);
+}, true);
+
+
+let chFilesRoom = null;
+let chFilesCardCache = null;
+function chHtmlCard(id){
+  const room = 'card-' + id;
+  if (!plOK()) return '';
+  if (CH.p !== S.profile || !chSum(room)){
+    const source = chTaskSources(find('tasks', id));
+    if (!source.ticket && !PKMRelatedLinks.fromText(source.text).length) return '';
+  }
+  return `<details class="hf-card" id="card-html-files" data-key="files-${esc(room)}" data-room="${esc(room)}"><summary>자료 모아보기 <span class="hf-count"></span></summary><div class="hf-body"><p class="hf-status" role="status">파일을 불러오는 중…</p></div></details>`;
+}
+async function chHtmlCardLoad(box, retry = false){
+  const room = box.dataset.room, profile = S.profile, revision = chSum(room)?.updated;
+  if (retry || !chFilesCardCache || chFilesCardCache.profile !== profile || chFilesCardCache.room !== room || chFilesCardCache.revision !== revision){
+    chFilesCardCache = { profile, room, revision, request:chSum(room) && CH.p === profile ? capi('/' + encodeURIComponent(room)) : Promise.resolve(null) };
+  }
+  const request = chFilesCardCache.request;
+  try {
+    const r = await request, groups = chHtmlGroups(r?.turns || []);
+    if (!box.isConnected || S.profile !== profile || chFilesCardCache?.request !== request) return;
+    box.querySelector('.hf-count').textContent = groups.length ? 'HTML ' + groups.length + '개' : '';
+    box.querySelector('.hf-body').innerHTML = chHtmlList(profile, room, groups);
+    chShelfBind(box, profile, room, r, groups);
+  } catch {
+    if (box.isConnected && S.profile === profile && chFilesCardCache?.request === request) box.querySelector('.hf-body').innerHTML = '<p class="hf-status" role="status">파일을 불러오지 못했어요. <button type="button" class="btn btn-text btn-sm" data-ch="retry-html">다시 불러오기</button></p>';
+  }
+}
+function chHtmlPanel(r){
+  const panel = $('#chat-html'), on = chFilesRoom === CH.room && !CH.pick && !cwWant();
+  $('#chat').classList.toggle('has-files', on);
+  panel.hidden = !on;
+  if (!on) return;
+  const groups = chHtmlGroups(r?.turns || []);
+  const html = !r && CH.htmlError === CH.room ? '<p class="hf-status" role="status">파일을 불러오지 못했어요. <button type="button" class="btn btn-text btn-sm" data-ch="retry-html">다시 불러오기</button></p>' : r || !chSum(CH.room) ? chHtmlList(S.profile, CH.room, groups) : '<p class="hf-status" role="status">파일을 불러오는 중…</p>';
+  const body = panel.querySelector('.hf-body');
+  if (body.dataset.room !== CH.room || body.dataset.sig !== html){
+    body.innerHTML = html; body.dataset.sig = html; body.dataset.room = CH.room;
+    panel.querySelector('.hf-count').textContent = groups.length ? 'HTML ' + groups.length + '개' : '';
+  }
+  if (r || !chSum(CH.room)) chShelfBind(panel, S.profile, CH.room, r, groups);
+  else {
+    SHELF_VIEWS.delete(panel); panel.querySelector('.hf-modes')?.remove(); panel.querySelector('.hf-related')?.remove(); body.hidden = false;
+  }
+}
+function chToggleHtml(open){
+  chFilesRoom = open ? CH.room : null;
+  if (open && cwWant()) CW.on[CH.room] = false;
+  chPaint();
+  (open ? $('#chat-html [data-ch="hide-html"]') : $('#chat-tools [data-ch="html-files"]'))?.focus();
+}
+
+
 // PC(840px 이상)에서는 셀렉트 대신 왼쪽 목록 — 지금 보는 방, 제목, 하는 중·확인 요청이 한눈에
 function chRoomsPaint(rooms){
   const ul = $('#chat-rooms'); if (!ul) return;
@@ -6965,6 +7225,7 @@ function chPaint(force){
   const otherHtml = other.length ? `<span class="ch-st wait" style="width:100%">다른 대화에서 답을 기다려요 ${other.length}개 <button class="btn btn-text btn-sm" type="button" data-ch="goto" data-room="${esc(other[0].id)}">보기</button></span>` : '';
   const toolHtml = otherHtml + (CH.pick ? ''
     : `<span class="faint" title="${esc(r && r.cwd ? r.cwd : '')}">${CH.room === 'data' ? `${esc(S.profile)} 프로필 데이터` : r && r.cwd ? `작업 폴더 ${esc(chTail(r.cwd))}` : '작업 폴더 없음'}</span>
+      <button class="btn btn-text btn-sm" type="button" data-ch="html-files" aria-controls="chat-html" aria-expanded="${chFilesRoom === CH.room && !cwWant()}">자료 모아보기</button>
       ${cwAvail() ? `<button class="btn btn-text btn-sm" type="button" data-ch="web" aria-controls="chat-web" aria-expanded="${cwWant()}">${cwWant() ? '브라우저 숨기기' : '브라우저 보기'}</button>` : ''}
       ${card ? `<button class="btn btn-text btn-sm" type="button" data-ch="pick" ${busy ? 'disabled title="하는 중에는 바꿀 수 없어요"' : ''}>${r && r.cwd ? '폴더 바꾸기' : '작업 폴더 고르기'}</button>` : ''}
       ${card ? (sum.kind === 'project' ? '<a class="btn btn-text btn-sm" href="#/action/short">단기 보드 보기</a>' : sum.kind === 'plugin' ? `<a class="btn btn-text btn-sm" href="#/plugins/${esc(card.id)}">플러그인 보기</a>` : `<a class="btn btn-text btn-sm" href="#/action/short/${esc(card.id)}">카드 보기</a>`) : ''}
@@ -6977,6 +7238,7 @@ function chPaint(force){
   if (tools.dataset.sig !== toolHtml){ tools.innerHTML = toolHtml; tools.dataset.sig = toolHtml; }
   chMemoPaint(sum);
   cwPaint();
+  chHtmlPanel(r);
   $('#chat-stop').hidden = !busy;
   $('#chat-form').hidden = !!CH.pick;
   chMediaPaint();
@@ -7295,8 +7557,22 @@ async function chQueueAction(room, turn, kind){
 document.addEventListener('click', async e => {
   const b = e.target.closest && e.target.closest('[data-ch]'); if (!b) return;
   const act = b.dataset.ch;
+  if (act === 'shelf-mode' || act === 'retry-links'){
+    const box = b.closest('.hf-card,.chat-html'), state = SHELF_VIEWS.get(box);
+    if (!state) return;
+    if (act === 'retry-links'){ state.started = false; return chReadLinks(box, state); }
+    state.pref.mode = b.dataset.mode;
+    return chShelfMode(box, state);
+  }
+  if (act === 'html-files') return chToggleHtml($('#chat-html').hidden);
+  if (act === 'hide-html') return chToggleHtml(false);
+  if (act === 'retry-html'){
+    const box = b.closest('#card-html-files');
+    if (box) return chHtmlCardLoad(box, true);
+    await chRoomLoad(); return chPaint();
+  }
   if (act === 'attach') return $('#chat-files').click();
-  if (act === 'open-file') { b.disabled = true; capi(`/${encodeURIComponent(CH.room)}/attachments/${encodeURIComponent(b.dataset.id)}/open`, {}).then(() => toast('브라우저에서 열었어요')).catch(err => toast(err.message || '열지 못했어요')).finally(() => { b.disabled = false; }); return; }
+  if (act === 'open-file') { b.disabled = true; capi(`/${encodeURIComponent(b.dataset.room || CH.room)}/attachments/${encodeURIComponent(b.dataset.id)}/open`, {}).then(() => toast('브라우저에서 열었어요')).catch(err => toast(err.message || '열지 못했어요')).finally(() => { b.disabled = false; }); return; }
   if (act === 'detach') { const draft = chMediaDraft(); draft.splice(Number(b.dataset.index), 1); LS.set(chMediaKey(), draft.filter(a => !a.loading)); chMediaPaint(); return; }
   if (act === 'open') return chOpen();
   if (act === 'close') return chClose();
@@ -7329,7 +7605,7 @@ document.addEventListener('click', async e => {
     if (cwHand(CH.rooms[b.dataset.room]) && cwHand(CH.rooms[b.dataset.room]).id === b.dataset.req) CW.on[b.dataset.room] = true;   // 답한 뒤에도 AI가 이어서 쓰는 브라우저를 지켜볼 수 있게
     return chAnswer(b.dataset.room, b.dataset.req, act === 'allow');
   }
-  if (act === 'web'){ CW.on[CH.room] = !cwWant(); chPaint(true); const t = $('[data-ch="web"]'); if (t) t.focus(); if (CW.on[CH.room]) setTimeout(() => $('#cw-frame').focus({ preventScroll:true }), 0); return; }
+  if (act === 'web'){ chFilesRoom = null; CW.on[CH.room] = !cwWant(); chPaint(true); const t = $('[data-ch="web"]'); if (t) t.focus(); if (CW.on[CH.room]) setTimeout(() => $('#cw-frame').focus({ preventScroll:true }), 0); return; }
   if (act === 'cancel'){ try { await capi(`/${encodeURIComponent(CH.room)}/cancel`, {}); await chLoad(); } catch (er) { toast(er.message); } return; }
   if (act === 'reset') return plAsk({ title:'새 대화를 시작할까요?', body:'<p>이 채팅의 기록과 AI 세션을 비워요. 고친 파일은 그대로예요.</p>', ok:'새 대화 시작하기' }, async () => {
     try { CH.rooms[CH.room] = await capi(`/${encodeURIComponent(CH.room)}/reset`, {}); await chLoad(); chPaint(true); $('#chat-in').focus(); } catch (er) { toast(er.message); } });
@@ -7374,6 +7650,7 @@ document.addEventListener('keydown', e => {
   if (e.target.id === 'chat-in' && e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && !chCoarse()){ e.preventDefault(); chSend(); }   // 터치 기기는 Enter가 줄바꿈, 보내기는 버튼으로
   if (e.target.id === 'chat-memo-in' && e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing){ e.preventDefault(); return chMemoSave(e.target.value); }
   if (e.target.id === 'chat-memo-in' && e.key === 'Escape'){ e.preventDefault(); return chMemoOpen(false); }
+  if (e.key === 'Escape' && CH.open && !$('#chat-html').hidden && e.target.closest?.('#chat') && !document.querySelector('dialog[open]')){ e.preventDefault(); return chToggleHtml(false); }
   if (e.key === 'Escape' && CH.open && e.target.closest && e.target.closest('#chat') && !document.querySelector('dialog[open]')){ e.preventDefault(); chClose(); }
 });
 
@@ -7394,6 +7671,7 @@ function render(){
   const hdIn = document.activeElement && document.activeElement.closest && document.activeElement.closest('.hd-root'), hdAt = hdIn ? document.activeElement : null;   // 홀덤 테이블 조각도 옮겨 붙인다 — 누르던 자리로 포커스를 돌려준다   // 브라우저 보기 조각은 옮겨 붙여도 같은 요소다 — 쓰던 자리로 포커스를 돌려준다
   mdKey = 0; mdShift = 2; WL_BOOK = '';
   main.innerHTML = S.mode === 'connect' ? vConnect() : S.mode === 'loading' ? vLoading() : S.mode === 'error' ? vError() : route(p);
+  const htmlCard = main.querySelector('#card-html-files'); if (htmlCard) chHtmlCardLoad(htmlCard);
   if (S.mode === 'connect' && PKMStore.github.auth() && !GH.repos.length && !GH.loading){
     GH.loading = true; PKMStore.github.repos().then(r => { GH.repos = r; GH.loading = false; render(); }).catch(e => { GH.loading = false; toast(e.message); });
   }
@@ -8026,7 +8304,7 @@ document.addEventListener('change', e => {
     if (el.value === '정리완료' && !r.finished && r.type === '책') r.finished = TODAY;
     render(); toast(`${DISPLAY_STATUS[el.value]}(으)로 옮겼어요`);
   } else if (act === 'meeting-field'){
-    find('meetings', id)[el.dataset.key] = el.value;
+    if (el.dataset.key !== 'title' || el.value.trim()) find('meetings', id)[el.dataset.key] = el.value;
   }
 });
 document.addEventListener('submit', e => {
@@ -8303,6 +8581,81 @@ document.addEventListener('drop', e => {
     const undo = snapshot(); moveInPlan(id, from, to); render(); toast(`${to} 블록으로 옮겼어요`, { label:'되돌리기', fn:undo });
   }
 });
+/* 기록 상세 — 칸을 누르면 [편집하기] 없이 그 자리에서 입력 칸으로. 글을 고르거나 링크를 누를 때는 그대로 둔다 */
+function recEditOpen(c){
+  S.recEdit = `${c.dataset.id}:${c.dataset.recEdit}`; render();
+  const t = document.getElementById(`mt-${c.dataset.recEdit}`); if (t){ t.focus(); const n = t.value.length; t.setSelectionRange(n, n); }
+}
+document.addEventListener('click', e => {
+  const c = e.target.closest && e.target.closest('[data-rec-edit]');
+  if (!c || e.target.closest('a,button,input,summary,details') || String(getSelection()).trim()) return;
+  recEditOpen(c);
+});
+document.addEventListener('keydown', e => {
+  const t = e.target; if (!t.matches) return;
+  if (e.key === 'Enter' && t.matches('[data-rec-edit]')){ e.preventDefault(); recEditOpen(t); }
+  else if (t.matches('[data-rec-done]') && (e.key === 'Escape' || (e.key === 'Enter' && t.tagName === 'INPUT'))){ e.preventDefault(); t.blur(); }
+});
+// 기록 칸에 사진·파일을 붙여 넣거나 끌어 놓거나 [파일·사진 넣기]로 고르면 _첨부/ 에 저장하고 그 자리에 ![[이름]]을 넣는다
+const attachURL = (n, act = 'attach') => `/api/profile/${encodeURIComponent(S.profile)}/${act}?name=${encodeURIComponent(n)}`;
+let REC_PICK = false;   // 파일 고르는 창이 떠 있는 동안은 칸을 닫지 않는다
+async function recAttach(t, files){
+  files = [...files]; if (!files.length) return;
+  if (!STORE || STORE.kind !== 'server'){ toast('사진·파일은 이 컴퓨터의 PKM 서버로 열었을 때만 넣을 수 있어요'); return; }
+  const d = new Date(), pad = n => String(n).padStart(2, '0');
+  const stamp = `붙여넣기 ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+  const wait = `\n(첨부 넣는 중…)\n`; let at = t.selectionEnd;
+  t.setRangeText(wait, t.selectionStart, at, 'end'); at = t.selectionEnd - wait.length;
+  const names = [];
+  for (const f of files){
+    if (f.size > 100 * 1024 * 1024){ toast(`${f.name}: 100MB까지 넣을 수 있어요`); continue; }
+    const name = !f.name || /^image\.\w+$/.test(f.name) ? stamp + (f.name ? f.name.slice(5) : '') : f.name;   // 화면 캡처 붙여넣기는 이름이 image.png
+    try {
+      const r = await fetch(attachURL(name), { method:'POST', headers:{ 'content-type':f.type || 'application/octet-stream' }, body:f });
+      const a = await r.json(); if (!r.ok) throw new Error(a.error || '넣지 못했어요'); names.push(a.name);
+    } catch (e) { toast(`${f.name || '첨부'}: 넣지 못했어요 — ${e.message}`); }
+  }
+  const box = document.getElementById(t.id) || t, i = box.value.indexOf(wait, Math.max(0, at - 50));
+  const put = names.length ? `\n${names.map(n => `![[${n}]]`).join('\n')}\n` : '';
+  if (i >= 0) box.setRangeText(put, i, i + wait.length, 'end'); else box.setRangeText(put, box.value.length, box.value.length, 'end');
+  const m = find('meetings', box.dataset.id); if (m) m[box.dataset.key] = box.value;
+  scheduleSave(); if (!box.isConnected) render();   // 올리는 사이 칸을 벗어났으면 보기 화면을 새로 그린다
+  if (names.length) toast(`${names.length}개를 넣었어요${box.isConnected ? ' · 칸 밖을 누르면 보여요' : ''}`);
+}
+const recField = t => t && t.dataset && t.dataset.change === 'meeting-field' && t.tagName === 'TEXTAREA';
+document.addEventListener('paste', e => { const t = e.target;
+  if (!recField(t) || !e.clipboardData?.files?.length) return;
+  e.preventDefault(); recAttach(t, e.clipboardData.files); });
+document.addEventListener('dragover', e => { if (recField(e.target) && [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
+document.addEventListener('drop', e => { const t = e.target;
+  if (!recField(t) || !e.dataTransfer?.files?.length) return;
+  e.preventDefault(); recAttach(t, e.dataTransfer.files); });
+// [파일·사진 넣기] — 누를 때 칸에서 포커스가 빠지지 않게 하고, 고른 뒤 칸으로 돌아온다
+document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('[data-rec-pick]')) e.preventDefault(); });
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-rec-pick]'); if (!b) return;
+  const t = document.getElementById(`mt-${b.dataset.recPick}`); if (!t) return;
+  const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true;
+  const back = () => { REC_PICK = false; const x = document.getElementById(t.id); x && x.focus(); };
+  inp.addEventListener('change', () => { back(); const x = document.getElementById(t.id) || t; recAttach(x, inp.files); });
+  inp.addEventListener('cancel', back);
+  REC_PICK = true; inp.click();
+});
+// 노트 속 첨부(![[보고서.pdf]]) — 이 컴퓨터에서 열었으면 기본 앱으로 열고, 아니면(휴대폰 등) 링크대로 받는다
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[data-attach]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  if (!['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)) return;
+  e.preventDefault();
+  fetch(attachURL(a.dataset.attach, 'attach-open'), { method:'POST' }).then(r => r.ok ? toast(`${a.dataset.attach}을(를) 열었어요`) : r.json().then(x => { throw new Error(x.error); }))
+    .catch(err => { toast(`열지 못했어요 — ${err.message || ''}`); });
+});
+// 적는 동안에도 기록에 넣어 둔다 — 동기화로 화면이 다시 그려져도 쓰던 글이 남게(제목은 파일 이름이라 다 쓴 뒤에만)
+document.addEventListener('input', e => { const t = e.target;
+  if (t.dataset && t.dataset.change === 'meeting-field' && t.dataset.key !== 'title'){ const m = find('meetings', t.dataset.id); if (m) m[t.dataset.key] = t.value; } });
+document.addEventListener('focusout', e => { const t = e.target; if (!t.dataset || t.dataset.recDone === undefined || REC_PICK || !document.hasFocus()) return;   // 다른 앱으로 갔다 와도 칸은 그대로
+  const m = find('meetings', t.dataset.id), k = t.dataset.key;
+  if (m && (k !== 'title' || t.value.trim())) m[k] = k === 'title' ? t.value.trim() : t.value;
+  S.recEdit = null; scheduleSave(); setTimeout(render, 0); });
 document.addEventListener('input', () => scheduleSave());
 $('#import-input').addEventListener('change', async e => {
   const list = [...e.target.files].filter(f => f.name.endsWith('.md') && !/(^|\/)\./.test(f.webkitRelativePath || f.name));

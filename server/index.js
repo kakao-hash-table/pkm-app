@@ -430,6 +430,9 @@ async function api(req, res, url){
     if (req.method === 'GET' && sub === 'version') return send(res, 200, { version:await versionOf(p), app:APP_COMMIT, sync:SYNC[p] ? { state:SYNC[p].state, at:SYNC[p].at, error:SYNC[p].error } : null });
     if (req.method === 'POST' && sub === 'save') return send(res, 200, await save(p, await body(req)));
     if (req.method === 'GET' && sub === 'image') return image(res, p, url.searchParams.get('name'));
+    if (req.method === 'POST' && (sub === 'image' || sub === 'attach')) return send(res, 201, await saveAttach(p, req, url.searchParams.get('name')));
+    if (req.method === 'GET' && sub === 'attach') return serveAttach(req, res, p, url.searchParams.get('name'));
+    if (req.method === 'POST' && sub === 'attach-open') return send(res, 200, await openAttach(p, url.searchParams.get('name')));
     if (req.method === 'GET' && sub === 'obsidian') return send(res, 200, await obsidianLink(p, url.searchParams.get('file')));
     if (sub === 'runner' && req.method === 'POST') return send(res, 200, await runner.setRunner(p, await body(req)));
     if (sub === 'jobs' && !parts[3] && req.method === 'GET') return send(res, 200, await jobs.status(p));
@@ -541,6 +544,49 @@ async function findImage(dir, name, base = ''){
     else if (e.name === name) return path.join(dir, rel);
   }
   return null;
+}
+// 노트에 붙여 넣은 사진·파일 — 프로필의 _첨부/ 에 두고 이름을 돌려준다. 노트에는 ![[이름]]으로 넣는다.
+// 그림은 위 image()가 이름으로 찾아 보여 주고, 다른 파일은 serveAttach(받기)·openAttach(이 컴퓨터 기본 앱으로 열기)로 연다
+const PASTE_TYPES = { 'image/png':'.png', 'image/jpeg':'.jpg', 'image/webp':'.webp', 'image/gif':'.gif' };
+const ATTACH_DIR = '_첨부', ATTACH_MAX = 100 * 1024 * 1024;
+const attachErr = (status, message) => Object.assign(new Error(message), { status });
+const attachName = name => typeof name === 'string' && name.length <= 200 && !/[\\/\x00-\x1f]/.test(name) && !name.startsWith('.') && /\.[^.\s]{1,10}$/.test(name);
+async function saveAttach(p, req, name){
+  const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  const raw = String(name || ''), m = raw.match(/\.([A-Za-z0-9]{1,10})$/);
+  const ext = m ? `.${m[1].toLowerCase()}` : PASTE_TYPES[type] || '';
+  if (!ext) throw attachErr(415, '확장자가 없는 파일은 넣을 수 없어요');
+  if (ext === '.md') throw attachErr(415, '노트(.md)는 첨부 대신 가져오기로 넣어 주세요');
+  const chunks = []; let size = 0;
+  for await (const c of req){ size += c.length; if (size > ATTACH_MAX) throw attachErr(413, '파일은 100MB까지 넣을 수 있어요'); chunks.push(c); }
+  if (!size) throw attachErr(400, '빈 파일이에요');
+  const stem = (m ? raw.slice(0, -m[0].length) : raw.replace(/\.[^.]*$/, '')).replace(/[\\/:*?"<>|#^[\]\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').slice(0, 80) || '첨부';
+  const dir = path.join(DATA, p, ATTACH_DIR); await fs.mkdir(dir, { recursive:true });
+  for (let i = 0; ; i++){
+    const file = `${stem}${i ? ` ${i + 1}` : ''}${ext}`;
+    if (await findImage(path.join(DATA, p), file)) continue;   // 이름으로 찾으니 프로필 안에서 겹치지 않게
+    try { await fs.writeFile(path.join(dir, file), Buffer.concat(chunks), { flag:'wx' }); } catch (e) { if (e.code === 'EEXIST') continue; throw e; }
+    return { name:file, path:`${ATTACH_DIR}/${file}`, size };
+  }
+}
+async function attachPath(p, name){
+  if (!attachName(name)) throw attachErr(400, '첨부 이름이 아니에요');
+  const abs = await findImage(path.join(DATA, p, ATTACH_DIR), name);
+  if (!abs) throw attachErr(404, '첨부가 없어요');
+  return abs;
+}
+// 같은 출처에서 열리므로 html·svg 같은 것은 화면에 그리지 않고 내려받게만 한다
+const ATTACH_INLINE = { '.pdf':'application/pdf', '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.webp':'image/webp', '.gif':'image/gif', '.txt':'text/plain; charset=utf-8', '.csv':'text/plain; charset=utf-8', '.mp4':'video/mp4', '.mov':'video/quicktime', '.mp3':'audio/mpeg', '.m4a':'audio/mp4' };
+async function serveAttach(req, res, p, name){
+  let abs; try { abs = await attachPath(p, name); } catch (e) { return send(res, e.status || 500, { error:e.message }); }
+  const type = ATTACH_INLINE[path.extname(name).toLowerCase()], buf = await fs.readFile(abs);
+  res.writeHead(200, { ...SEC(req), 'content-type':type || 'application/octet-stream', 'content-length':buf.length, 'cache-control':'no-cache', 'x-content-type-options':'nosniff', 'content-disposition':`${type ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}` });
+  res.end(buf);
+}
+async function openAttach(p, name){
+  const abs = await attachPath(p, name);
+  await (process.platform === 'darwin' ? run('open', [abs]) : process.platform === 'win32' ? run('rundll32', ['url.dll,FileProtocolHandler', abs]) : run('xdg-open', [abs]));
+  return { ok:true };
 }
 async function image(res, p, name){
   if (typeof name !== 'string' || !textbook.IMAGE_RE.test(name) || /[\\/]/.test(name) || name.startsWith('.')) return send(res, 400, { error:'그림 이름이 아니에요' });

@@ -36,7 +36,7 @@
   }
 
   /* 피드 문서: "## 이름" 아래 "- 키: 값" 줄. 키 = run(필수) · every(분) · days(weekdays|daily) · hours(09:00-18:00) · start(워크플로우) · start_mode(auto|button)
-     · view(sections|inline|cards — inline이면 항목 자리에서 진행 상태를, cards면 항목마다 카드 한 장에 다 보이고 끝나면 사라진다) · reveal(cards에서 [이 kind 보기]를 누른 뒤에 보일 detail kind) · undo·undo_for(cards에서 끝난 뒤 토스트 [되돌리기]로 돌릴 워크플로우와 그 대상) · start_label(시작 버튼 글자) · sort(이름=키, 이름=-키 — 설명 아래 정렬 칩, 항목 sort[키]로 브라우저에서 정렬) · reask(yes — 항목 version이 바뀌면 내 확인을 기다리던 스크립트 단계를 다시 돌려 새로 묻는다) · search(검색 칸 안내 글 — 적으면 목록 위에 찾는 칸) · group(fold|open — 항목 group끼리 접는 묶음, open이면 펼쳐 둔다) · dismiss(yes — 확인하고 닫기) · count · notify(yes — 사이드바 알림) · empty. 다른 줄은 설명 */
+     · view(sections|inline|cards — inline이면 항목 자리에서 진행 상태를, cards면 항목마다 카드 한 장에 다 보이고 끝나면 사라진다) · reveal(cards에서 [이 kind 보기]를 누른 뒤에 보일 detail kind) · undo·undo_for(cards에서 끝난 뒤 토스트 [되돌리기]로 돌릴 워크플로우와 그 대상) · start_label(시작 버튼 글자) · sort(이름=키, 이름=-키 — 설명 아래 정렬 칩, 항목 sort[키]로 브라우저에서 정렬) · reask(yes — 항목 version이 바뀌면 내 확인을 기다리던 스크립트 단계를 다시 돌려 새로 묻는다) · search(검색 칸 안내 글 — 적으면 목록 위에 찾는 칸) · group(fold|open — 항목 group끼리 접는 묶음, open이면 펼쳐 둔다) · dismiss(yes — 확인하고 닫기) · leave(워크플로우 이름 — 누르면 그 항목을 바로 감춘다) · redo(yes — 저장 형식이 바뀌어 이전 것을 다시 정리할 목록. AI 호출(항목 cost 합)이 적으면 알아서 시작하고 많으면 먼저 묻는다) · count · notify(yes — 사이드바 알림) · empty. 다른 줄은 설명 */
   function parseFeeds(text){
     const out = []; let cur = null;
     for (const line of String(text || '').split('\n')){
@@ -255,6 +255,9 @@
     if (!ID_RE.test(String(fm.id || ''))) err('id는 소문자·숫자·-로 2~41자예요');
     if (!fm.name) err('name이 없어요');
     if (!/^\d+\.\d+\.\d+/.test(String(fm.version || ''))) err('version은 1.2.3 형식이에요');
+    // data_format — 플러그인이 저장하는 결과의 형식 번호. 템플릿·프롬프트·저장 꼴이 바뀌면 올린다. 스크립트는 {data_format}으로 받아 옛 형식을 가린다(목록 redo: yes)
+    const dataFormat = fm.data_format == null ? null : Number(fm.data_format);
+    if (dataFormat != null && !(Number.isInteger(dataFormat) && dataFormat >= 1 && dataFormat <= 9999)) err('data_format은 1~9999 정수예요');
 
     const perm = fm.permissions || {};
     const ai = Array.isArray(perm.ai) ? perm.ai.map(String) : [];
@@ -345,6 +348,9 @@
         if (d.auto_scope && (d.auto_scope !== 'all' || d.start_mode !== 'auto')) err(`${where}: auto_scope는 all만, start_mode: auto와 함께 써요`);
         if (d.history && d.view !== 'inline') err(`${where}: history는 view: inline과 함께 써요`);
         const starts = startsOf(d.start);   // "실행, 멈추기" — 항목마다 버튼 하나씩, 첫 번째가 주 버튼
+        const leave = startsOf(d.leave);   // 누르면 그 항목을 바로 감출 워크플로우(예: 도움 안 돼요)
+        if (leave.some(w => !starts.includes(w))) err(`${where}: leave에는 start에 적은 워크플로우만 써요`);
+        if (leave.length && (d.view === 'inline' || d.view === 'cards')) err(`${where}: leave는 view: inline·cards와 함께 쓰지 않아요`);
         for (const w of starts) if (!workflows.some(x => x.name === w)) err(`${where}: 워크플로우 "${w}"가 없어요`);
         if (d.view && !['inline', 'sections', 'cards'].includes(d.view)) err(`${where}: view는 inline·sections·cards 중 하나`);
         if (['inline', 'cards'].includes(d.view) && !d.start) err(`${where}: view: ${d.view}은 start와 함께 써요`);
@@ -363,6 +369,8 @@
         if (d.dismiss && d.start) err(`${where}: dismiss는 start가 없는 목록에만 써요`);
         if (d.notify && !['yes', 'no', 'push'].includes(d.notify)) err(`${where}: notify는 yes·no·push 중 하나`);
         if (d.reask && (d.reask !== 'yes' || !d.start)) err(`${where}: reask는 yes만, start가 있는 목록에 써요`);
+        if (d.redo && (d.redo !== 'yes' || !d.start || d.start_mode === 'auto')) err(`${where}: redo는 yes만, start가 있고 start_mode: auto가 아닌 목록에 써요(시작은 실행기가 AI 호출 수를 보고 정해요)`);
+        if (d.redo && !/\{data_format\}/.test(String(d.run || ''))) warn(`${where}: redo 목록은 run에 {data_format}을 넘겨 옛 형식을 가리는 편이 좋아요`);
         const sorts = sortsOf(d.sort);
         for (const x of sorts.filter(x => x.bad)) err(`${where}: sort는 "이름=키" 또는 "이름=-키"(큰 것부터)를 쉼표로 이어 써요: ${x.bad}`);
         if (sorts.length > 4) err(`${where}: sort는 4개까지예요`);
@@ -372,7 +380,7 @@
         if (d.group && (d.view === 'cards' || d.controls)) err(`${where}: group은 view: cards·controls와 함께 쓰지 않아요`);
         if (feeds.some(x => x.name === d.name)) err(`${where}: 피드 이름이 겹쳐요`);
         feeds.push({ name: d.name, file: f.path, description: d.description, run: String(d.run || ''), every: every || 60, ...(live ? { live } : {}), days: d.days || 'daily', hours: d.hours || null,
-          ...(d.tab ? { tab: String(d.tab).trim().slice(0, 20) } : {}), ...(d.group ? { group: d.group } : {}), start: starts[0] || null, starts, start_mode: starts.length ? d.start_mode || 'button' : null, ...(d.auto_scope === 'all' ? { auto_scope: 'all' } : {}), ...(d.history && d.view === 'inline' ? { history: String(d.history).trim().slice(0, 20) } : {}), empty: d.empty || '', count: d.count || null, notify: ['yes', 'push'].includes(d.notify), ...(d.notify === 'push' ? { push: true } : {}) });
+          ...(d.tab ? { tab: String(d.tab).trim().slice(0, 20) } : {}), ...(d.group ? { group: d.group } : {}), start: starts[0] || null, starts, ...(leave.length ? { leave } : {}), start_mode: starts.length ? d.start_mode || 'button' : null, ...(d.auto_scope === 'all' ? { auto_scope: 'all' } : {}), ...(d.history && d.view === 'inline' ? { history: String(d.history).trim().slice(0, 20) } : {}), empty: d.empty || '', count: d.count || null, notify: ['yes', 'push'].includes(d.notify), ...(d.notify === 'push' ? { push: true } : {}), ...(d.redo === 'yes' ? { redo: 'yes' } : {}) });
       }
     }
     // 검색 — 찾기 화면에서 사람이 누를 때만. {q}가 찾는 말
@@ -511,7 +519,7 @@
     if (mode === 'full') warn('에이전트가 모든 확인을 건너뛰는 full 모드를 요구해요');
 
     const manifest = { spec: SPEC, id: String(fm.id || ''), name: String(fm.name || ''), version: String(fm.version || ''), description: String(fm.description || doc.pre || '').slice(0, 500),
-      author: fm.author ? String(fm.author) : null, homepage: fm.homepage ? String(fm.homepage) : null, requires: fm.requires || {},
+      author: fm.author ? String(fm.author) : null, homepage: fm.homepage ? String(fm.homepage) : null, requires: fm.requires || {}, data_format: dataFormat,
       collects, permissions: { ai, agent_mode: mode, scripts, bundled, secrets: secrets.map(x => x.name), ...(secrets.some(x => x.plain) ? { plain: secrets.filter(x => x.plain).map(x => x.name) } : {}), browser }, secrets, logins,
       settings: settings.map(s => ({ key: String(s.key), label: String(s.label), hint: s.hint ? String(s.hint) : '', type: SETTING_TYPES.includes(String(s.type)) ? String(s.type) : 'text',
         default: s.default == null ? (s.type === 'toggle' ? false : '') : s.type === 'toggle' ? s.default === true : String(s.default), placeholder: s.placeholder ? String(s.placeholder) : '',

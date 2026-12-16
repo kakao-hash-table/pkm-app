@@ -234,7 +234,8 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
   }
   function settingsFor(x, conf){
     const v = conf.settings || {};
-    return Object.fromEntries(x.manifest.settings.map(s => [s.key, v[s.key] ?? s.default]));
+    // {data_format} — plugin.md의 저장 형식 번호(없으면 1). 같은 이름의 설정이 있으면 설정이 먼저
+    return { data_format: String(x.manifest.data_format || 1), ...Object.fromEntries(x.manifest.settings.map(s => [s.key, v[s.key] ?? s.default])) };
   }
 
   /* ---------- 같은 설정은 한 번만 — 다른 플러그인 값을 빌려 쓴다(자동화 기능 share_settings) ----------
@@ -295,6 +296,7 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
     return {
       id: clip(it.id, 200), title: clip(it.title || it.id, 300), url: /^https?:\/\//.test(String(it.url || '')) ? String(it.url) : '',
       meta: strs(it.meta, 6), tags: strs(it.tags, 4, 30), ...(String(it.group ?? '').trim() ? { group: clip(String(it.group).trim(), 40) } : {}), at: it.at ? String(it.at) : null, version: it.version != null ? clip(it.version, 100) : null,
+      ...(Number(it.cost) > 0 ? { cost: Math.min(10000, Math.ceil(Number(it.cost))) } : {}),   // redo 목록: 이 항목을 끝까지 하는 데 드는 AI 호출 수
       detail: (Array.isArray(it.detail) ? it.detail : []).slice(0, 8).map(d => ({ who: clip(d.who, 120), at: d.at ? String(d.at) : null, text: clip(d.text, 2000), url: /^https?:\/\//.test(String(d.url || '')) ? String(d.url) : '', kind: d.kind ? clip(d.kind, 30) : '' })),
       ...(P.normChart(it.chart) ? { chart: P.normChart(it.chart) } : {}),   // 버튼 없는 목록이 그리는 선 그래프(예: 누적 손익)
       ...(P.normFold(it.fold) ? { fold: P.normFold(it.fold) } : {}),   // 버튼 없는 목록에서 항목 아래 펼치는 줄(예: 최근 올인 판)
@@ -400,7 +402,32 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
         }
       }
     }
+    if (f.ok && feed.redo === 'yes' && feed.start) redoCheck(st, x, feed, f);
     writeState(p, x.id, st);
+  }
+
+  /* ---------- redo: yes — 저장 형식이 바뀌어 이전 것을 다시 정리할 목록 ----------
+     목록 스크립트가 옛 형식으로 남은 것을 항목으로 내고, 항목 cost에 끝까지 하는 데 드는 AI 호출 수를 적는다(없으면 1).
+     아직 돌리지 않은 항목(같은 id·version으로 돈 실행이 없는 것)의 cost 합이 REDO_ASK_OVER 이하면 알아서 시작하고, 넘으면 멈추고 묻는다.
+     한 번 승인한 항목은 version이 바뀌어도(남은 양이 줄어도) 다시 묻지 않는다 — 형식이 또 바뀌면 항목 id가 바뀌어 다시 묻는다 */
+  const REDO_ASK_OVER = Number(process.env.PKM_REDO_ASK_OVER) > 0 ? Number(process.env.PKM_REDO_ASK_OVER) : 20;
+  const redoTodo = (st, feed, f) => (f.items || []).filter(it => !st.runs.some(r => r.feed === feed.name && r.item.id === it.id
+    && ((r.item.version ?? null) === (it.version ?? null) || ['queued', 'running', 'waiting', 'input'].includes(r.status))));
+  function redoCheck(st, x, feed, f, approve = false){
+    const todo = redoTodo(st, feed, f), ok = f.redo_ok ||= {};
+    for (const k of Object.keys(ok)) if (!(f.items || []).some(it => it.id === k)) delete ok[k];   // 끝나 목록에서 빠진 항목은 승인도 지운다
+    if (approve) for (const it of todo) ok[it.id] = now();
+    const cost = todo.filter(it => !ok[it.id]).reduce((a, it) => a + (it.cost || 1), 0);
+    if (!todo.length){ delete f.redo_hold; return 0; }
+    if (cost > REDO_ASK_OVER){
+      const hold = { n: todo.length, cost, over: REDO_ASK_OVER, at: now() };
+      if (!f.redo_hold || f.redo_hold.cost !== cost) addNote(st, { kind: 'input', feed: feed.name, item: '', run: '', title: `${x.manifest.name} · 다시 정리할까요?`,
+        text: `형식이 바뀌어 이전에 모은 것을 다시 정리해야 해요. AI를 ${cost}번쯤 불러서(${REDO_ASK_OVER}번 넘음) 먼저 물어봐요`, url: '' });
+      f.redo_hold = hold; return 0;
+    }
+    delete f.redo_hold;
+    for (const it of todo) newRun(st, x, feed, it, 'redo');
+    return todo.length;
   }
 
   function newRun(st, x, feed, item, by, wname = feed.start, answer, preset){
@@ -806,6 +833,13 @@ ${squeeze(result, 12000)}`;
     const cancelJob = async s => { if (s && s.job && (['running', 'waiting'].includes(s.status) || handed(s))) await ai(conn, `/v1/jobs/${s.job}`, { method: 'DELETE' }).catch(() => {}); };
     switch (a.type){
       case 'refresh': { const feed = x.feeds.find(f => f.name === a.feed); if (!feed) throw fail(404, '없는 목록이에요'); await refreshFeed(p, x, conf, feed, st, conn); return; }
+      case 'redo_all': {   // 다시 정리 — 사람이 AI 호출 수를 보고 승인했다
+        const feed = x.feeds.find(f => f.name === a.feed && f.redo === 'yes');
+        if (!feed || !feed.start) throw fail(404, '다시 정리할 목록이 아니에요');
+        const f = st.feeds[feed.name]; if (!f || !f.ok) throw fail(409, '목록을 먼저 새로 가져와 주세요');
+        if (!redoCheck(st, x, feed, f, true)) throw fail(409, '다시 정리할 것이 없어요');
+        return;
+      }
       case 'start': {
         const feed = x.feeds.find(f => f.name === a.feed), wname = feed && (a.workflow || feed.start);
         // 되돌리기는 이미 처리돼 목록에서 빠진 항목도 받는다 — 마지막으로 그 항목을 돌린 실행의 항목 그대로(카드는 누르자마자 빠지니 되돌릴 때는 목록에 없을 수 있다)
