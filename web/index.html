@@ -1077,6 +1077,9 @@ dialog .cw-addr,dialog .cw-type{padding:0;flex-direction:row;gap:6px}
 .pl-tabs [role="tab"][aria-selected="true"]{color:var(--text);border-bottom-color:var(--text)}
 .pl-tabs [role="tab"]:focus-visible{outline:2px solid var(--primary);outline-offset:-2px}
 .pl-tabs .num{font-weight:500;font-size:.8125rem;color:var(--text-3)}
+.pl-itabs{margin-bottom:8px}
+.pl-inav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 8px}.pl-inav .btn{max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+a.pl-stat{cursor:pointer;text-decoration:none}a.pl-stat:hover{background:var(--fill-strong)}a.pl-stat:focus-visible{outline:2px solid var(--primary);outline-offset:2px}a.pl-lines-go{color:inherit;text-decoration:none}
 .pl-tab-dot{width:8px;height:8px;border-radius:50%;background:var(--s-review)}
 .ch-empty{color:var(--text-2);font-size:.9375rem;margin:auto 8px;text-align:center}
 .ch-sums{display:flex;flex-direction:column;gap:6px}
@@ -1126,6 +1129,7 @@ dialog .cw-addr,dialog .cw-type{padding:0;flex-direction:row;gap:6px}
 .ch-ico .dot{position:absolute;top:-3px;right:-5px}
 .ch-ico .lbl{font-size:.75rem;font-weight:700;white-space:nowrap}
 .pl-head-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.pn-frame{display:block;width:100%;border:0;height:calc(100dvh - 150px);background:transparent}
 .pl-ai{display:inline-flex;align-items:center;gap:6px}
 .pl-ai .i{position:relative;display:inline-flex}
 .pl-ai .dot{position:absolute;top:-3px;right:-5px;width:10px;height:10px;border-radius:50%;background:var(--s-review);box-shadow:0 0 0 2px var(--surface)}
@@ -1178,6 +1182,10 @@ body.has-chat-fab main{padding-bottom:120px}
 .pl-wait,.badge.pl-wait{background:var(--s-wait-bg);color:var(--s-wait)}
 .badge.pl-review{background:var(--s-review-bg);color:var(--s-review)}
 .badge.pl-done{background:var(--s-done-bg);color:var(--s-done)}
+.pl-fresh{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-4px 0 8px;font-size:.8125rem;color:var(--text-3);font-variant-numeric:tabular-nums}
+.pl-live-dot{width:7px;height:7px;border-radius:50%;background:currentColor;animation:pl-live 1.6s ease-in-out infinite}
+@keyframes pl-live{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.pl-live-dot{animation:none}}
 .badge.pl-bad{background:var(--danger-bg);color:var(--danger)}
 .pl-chart{padding:0 20px 16px}
 .pl-chart:focus-visible{outline:2px solid var(--primary);outline-offset:-2px;border-radius:var(--r-sm)}
@@ -1230,6 +1238,8 @@ button.pl-stat{cursor:pointer}button.pl-stat:hover{background:var(--fill-strong)
 .pkc-pos{padding:0 5px;border-radius:5px;background:var(--fill-strong);font-size:.75rem;font-weight:700;color:var(--text-2);line-height:1.6}.pkc-pos.pkc-me{background:var(--primary-weak);color:var(--on-primary-weak)}
 .pkc-hand{display:inline-flex;flex-direction:row;flex:none;gap:1px;padding:1px;border-radius:5px}.pkc-hand.pkc-me{box-shadow:0 0 0 1.5px var(--primary)}
 .pkc{display:inline-flex;align-items:center;justify-content:center;min-width:21px;height:21px;padding:0 1px;border-radius:4px;background:#fff;color:#191F28;border:1px solid #D1D6DB;font-size:.71875rem;font-weight:700;letter-spacing:-.03em;flex:none}.pkc.pkc-red{color:#C4271D}.pkc-x{color:#8B95A1;background:#F2F4F6}
+.pl-lines-rows>li[data-go]{padding:0}.pl-lines-go{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:6px;width:100%;min-height:44px;padding:6px 4px 6px 10px;cursor:pointer;border-radius:6px}
+.pl-lines-go:hover{background:var(--fill)}.pl-lines-go:focus-visible{outline:2px solid var(--primary);outline-offset:-2px}.pl-lines-gi{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}.pl-lines-ar{color:var(--text-3);font-size:1.125rem}
 .pl-lines-t{font-size:.875rem;font-variant-numeric:tabular-nums}.pl-lines-s{font-size:.8125rem;color:var(--text-2)}.pl-lines-rows>li.pl-tone-up,.pl-lines-rows>li.pl-tone-down{box-shadow:inset 3px 0 0 var(--tone)}
 .pl-excerpt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--text-2);font-size:.875rem;margin-top:6px;overflow-wrap:anywhere}
 .row .title{overflow-wrap:anywhere}
@@ -4625,8 +4635,19 @@ const PL = { p:null, st:null, list:null, machine:{}, scripts:{}, bundled:null, a
 const plOK = () => !!STORE && STORE.kind === 'server';
 const papi = (sub, body, method) => STORE.json(`/api/profile/${encodeURIComponent(S.profile)}${sub}`,
   body !== undefined || method ? { method:method || 'POST', headers:{ 'content-type':'application/json' }, body:body !== undefined ? JSON.stringify(body) : undefined } : undefined);
+// 보는 동안 가져오는 목록(live·stream) 제목 아래 한 줄 — 실시간인지와 마지막으로 가져온 시각('n초 전'은 1초마다 고침)
+const plAgo = iso => { const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000)); return s < 60 ? `${s}초 전` : s < 3600 ? `${Math.floor(s / 60)}분 전` : plTime(iso); };
+function plFresh(f, fs_){
+  if (!f.live || !fs_.at) return '';
+  const at = fs_.at, old = Date.now() - Date.parse(at) > 30000;
+  const badge = f.streaming && !old ? '<span class="badge pl-done"><span class="pl-live-dot" aria-hidden="true"></span>실시간</span>'
+    : f.streaming ? '<span class="badge pl-review">새 값 기다리는 중</span>' : `<span class="badge pl-wait">${f.live}초마다</span>`;
+  return `<p class="pl-fresh">${badge}<span><time datetime="${esc(at)}">${new Date(at).toTimeString().slice(0, 8)}</time>에 가져옴 · <span data-pl-ago="${esc(at)}">${plAgo(at)}</span></span></p>`;
+}
+setInterval(() => { if (!document.hidden) document.querySelectorAll('[data-pl-ago]').forEach(e => { e.textContent = plAgo(e.dataset.plAgo); }); }, 1000);
 const plTime = iso => { if (!iso) return ''; const d = new Date(iso), hhmm = d.toTimeString().slice(0, 5); return ymd(d) === TODAY ? hhmm : `${d.getMonth() + 1}월 ${d.getDate()}일 ${hhmm}`; };
 const plMin = iso => Math.max(1, Math.round((Date.now() - Date.parse(iso)) / 60000));
+const plAgeNow = iso => { const sec = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000)); return sec < 60 ? `${sec}초째` : `${Math.round(sec / 60)}분째`; };   // 하는 중 — 1분 전엔 초로(누르자마자 '1분째'로 보이지 않게)
 const plName = id => { const x = (PL.list || []).find(x => x.id === id); return x && x.manifest ? x.manifest.name : id; };
 const plHere = () => (PL.st && PL.st.here) || {};
 const plRunner = () => plHere().runner || null;
@@ -4709,7 +4730,7 @@ async function plLoad(force){
   if (!force && PL.at && Date.now() - PL.at < 10000) return;
   PL.loading = true;
   try {
-    const [got, list] = await Promise.all([plStateGet(), papi('/plugins')]);   // got: 바뀌지 않았으면 null(서버가 304)
+    const [got, list] = await Promise.all([plStateGet(), force === 'live' && PL.list ? { plugins:PL.list, updates:PL.updates } : papi('/plugins')]);   // got: 바뀌지 않았으면 null(서버가 304)
     const before = JSON.stringify(PL.updates || {});
     Object.assign(PL, { st:got ? got.st : PL.st, etag:got ? got.etag : PL.etag, list:list.plugins, updates:list.updates || {}, at:Date.now(), error:null });
     for (const [rid, a] of Object.entries(PL.sent)) if (Date.now() - a > 15 * 60000) delete PL.sent[rid];
@@ -4867,7 +4888,7 @@ const plEvery = n => n >= 60 && n % 60 === 0 ? `${n / 60}시간` : `${n}분`;
 const plEverySel = (v, attrs) => `<select ${attrs}>${[...new Set([...PL_EVERY, v])].sort((a, b) => a - b).map(n => `<option value="${n}" ${n === v ? 'selected' : ''}>${plEvery(n)}마다</option>`).join('')}</select>`;
 // 확인하고 닫은 항목(피드 dismiss: yes) — 버전이 같을 때만 숨긴다(새 답이 오면 다시)
 const plHidden = (x, f, it) => { const h = (x.state.hidden || {})[f.name] || {}; return it.id in h && h[it.id] === (it.version == null ? '*' : String(it.version)); };
-const plVisible = (x, f) => (((x.state.feeds[f.name] || {}).items) || []).filter(it => !plHidden(x, f, it));
+const plVisible = (x, f) => (((x.state.feeds[f.name] || {}).items) || []).filter(it => !it.drill && !plHidden(x, f, it));   // drill 항목은 세부 화면으로만
 const plUpd = id => { const u = PL.updates && PL.updates[id]; return u && !u.check && u.files && u.files.length ? u : null; };
 const plUpdBtn = (id, label, cls = 'btn-primary') => `<button class="btn ${cls} btn-sm" type="button" data-pl="update" data-id="${id}" ${PL.busy === `update:${id}` ? 'aria-disabled="true"' : ''}>${PL.busy === `update:${id}` ? '가져오는 중…' : label}</button>`;
 function plUpdBanner(id){
@@ -4880,7 +4901,7 @@ const plStepNow = r => r.steps.find(s => !['done', 'skipped'].includes(s.status)
 function plRunLine(x, r){
   const s = plStepNow(r), i = r.steps.indexOf(s) + 1, n = r.steps.length;
   if (r.status === 'queued'){ const ahead = (x.state.runs || []).filter(z => z !== r && (['running', 'waiting'].includes(z.status) || (z.status === 'queued' && z.created < r.created))).length; /* 내 답을 기다리는 작업은 다음 차례를 막지 않는다 */ return ahead ? `앞에 ${ahead}개` : '곧 시작해요'; }
-  if (r.status === 'running') return `${i}/${n} ${s.name} · ${plMin(s.started || r.updated)}분째`;
+  if (r.status === 'running') return `${i}/${n} ${s.name} · ${plAgeNow(s.started || r.updated)}`;
   if (r.status === 'waiting' && s.reason === 'cap') return '오늘 AI 상한 · 내일 이어서';
   if (r.status === 'waiting' && s.reason === 'retry') return `잠깐 실패 · ${s.until ? plTime(new Date(s.until).toISOString()) + '에 ' : ''}다시 해요 (${s.retries || 1}/3)`;
   if (r.status === 'waiting') return s.reason === 'limit' ? `AI 한도 · ${s.until ? plTime(new Date(s.until).toISOString()) + '에 이어서' : '풀리면 이어서'}` : s.reason === 'login' ? 'AI 로그인을 기다려요' : '기다리는 중';
@@ -5012,24 +5033,41 @@ const plPart = x => typeof x === 'string' ? `<span class="pl-pt">${esc(x)}</span
 function plLines(it, key){
   const f = it.fold; if (!f || !f.rows || !f.rows.length || !key) return '';
   const tg = `fold:${key}:${it.id}`, open = LS.get(`pkm:v1:tg:${S.profile}:${tg}`, !!f.open);
-  return `<details class="more pl-lines" data-tg="${esc(tg)}"${f.open ? ' data-def="1"' : ''}${open ? ' open' : ''}><summary>${esc(f.label)}</summary><ul class="pl-lines-rows">${f.rows.map(r => `<li${plTone(r) ? ` class="${plTone(r)}"` : ''}>${r.parts ? `<span class="pl-lines-p" aria-hidden="true">${r.parts.map(plPart).join('')}</span><span class="sr-only">${esc(r.text)}</span>` : `<span class="pl-lines-t">${esc(r.text)}</span>`}${r.sub ? `<span class="pl-lines-s">${esc(r.sub)}</span>` : ''}</li>`).join('')}</ul></details>`;
+  const inner = r => `${r.parts ? `<span class="pl-lines-p" aria-hidden="true">${r.parts.map(plPart).join('')}</span><span class="sr-only">${esc(r.text)}</span>` : `<span class="pl-lines-t">${esc(r.text)}</span>`}${r.sub ? `<span class="pl-lines-s">${esc(r.sub)}</span>` : ''}`;
+  // to 가 있는 줄은 버튼 — 누르면 그 항목으로(plJump, 숫자 칸과 같음). 오른쪽 › 로 누를 수 있음을 보인다
+  const row = r => r.to && plDrillHref(key, r.feed, r.to) ? `<a class="pl-lines-go" href="${esc(plDrillHref(key, r.feed, r.to))}" aria-label="${esc(`${r.text} — 자세히 보기`)}"><span class="pl-lines-gi">${inner(r)}</span><span class="pl-lines-ar" aria-hidden="true">›</span></a>`
+    : r.to ? `<button type="button" class="pl-lines-go" data-pl="jump" data-to="${plItemDom(r.feed ? `${key.slice(0, key.indexOf(':'))}:${r.feed}` : key, r.to)}"${r.fold ? ' data-fold="1"' : ''} aria-label="${esc(`${r.text} — ${r.fold ? '펼쳐서 ' : ''}여기로 이동`)}"><span class="pl-lines-gi">${inner(r)}</span><span class="pl-lines-ar" aria-hidden="true">›</span></button>` : inner(r);
+  return `<details class="more pl-lines" data-tg="${esc(tg)}"${f.open ? ' data-def="1"' : ''}${open ? ' open' : ''}><summary>${esc(f.label)}</summary><ul class="pl-lines-rows">${f.rows.map(r => `<li${plTone(r) ? ` class="${plTone(r)}"` : ''}${r.to ? ' data-go="1"' : ''}>${row(r)}</li>`).join('')}</ul></details>`;
 }
 // 항목의 숫자 칸(stats) — 라벨·값·보조 글, bar(-1~1)는 0 기준 좌우 막대(양수 오른쪽 up 색·음수 왼쪽 down 색). 막대는 그림일 뿐이라 숨기고, 뜻은 값 글(부호)로
 // to(같은 목록의 항목 id)가 있는 칸은 버튼 — 누르면 그 항목으로 스크롤(plJump). 칸 오른쪽 위 ↓ 로 누를 수 있음을 보인다
 const plItemDom = (key, iid) => plGroupId(`it:${key}:${iid}`).replace('plg-', 'pli-');
+// 항목 탭 — 플러그인의 목록 항목에 붙은 tab 을 처음 나온 순서대로
+const plItemTabs = x => [...new Set(x.feeds.flatMap(f => (((x.state.feeds[f.name] || {}).items) || []).map(it => it.tab).filter(Boolean)))];
+// to 가 drill 항목(목록엔 없고 세부 화면만 있는 것)을 가리키면 그 세부 화면 주소, 아니면 '' (같은 화면 스크롤)
+function plDrillHref(key, feed, to){
+  const i = String(key || '').indexOf(':'); if (i < 0) return '';
+  const id = key.slice(0, i), fn = feed || key.slice(i + 1), x = PL.st && PL.st.plugins[id];
+  const it = x && (((x.state.feeds[fn] || {}).items) || []).find(z => z.id === to);
+  return it && it.drill ? `#/plugins/${encodeURIComponent(id)}/item/${encodeURIComponent(fn)}/${encodeURIComponent(to)}` : '';
+}
 function plStats(it, key){
   const a = it.stats; if (!a || !a.length) return '';
   const bar = x => x.bar != null ? `<span class="pl-stat-bar" aria-hidden="true"><i class="${x.bar >= 0 ? 'up' : 'down'}" style="width:${Math.round(Math.abs(x.bar) * 50)}%"></i></span>` : '';
-  if (key && a.some(x => x.to)) return `<ul class="pl-stats pl-stats-go">${a.map(x => x.to
-    ? `<li><button type="button" class="pl-stat" data-pl="jump" data-to="${plItemDom(key, x.to)}" aria-label="${esc(`${x.label} ${x.value}${x.sub ? ` · ${x.sub}` : ''} — 여기로 이동`)}"><span class="pl-stat-l">${esc(x.label)}</span><span class="pl-stat-v">${esc(x.value)}</span>${x.sub ? `<span class="pl-stat-s">${esc(x.sub)}</span>` : ''}<span class="pl-stat-go" aria-hidden="true">↓</span>${bar(x)}</button></li>`
+  const tile = x => `<span class="pl-stat-l">${esc(x.label)}</span><span class="pl-stat-v">${esc(x.value)}</span>${x.sub ? `<span class="pl-stat-s">${esc(x.sub)}</span>` : ''}`;
+  if (key && a.some(x => x.to)) return `<ul class="pl-stats pl-stats-go">${a.map(x => x.to && plDrillHref(key, x.feed, x.to)
+    ? `<li><a class="pl-stat" href="${esc(plDrillHref(key, x.feed, x.to))}" aria-label="${esc(`${x.label} ${x.value}${x.sub ? ` · ${x.sub}` : ''} — 자세히 보기`)}">${tile(x)}<span class="pl-stat-go" aria-hidden="true">›</span>${bar(x)}</a></li>`
+    : x.to ? `<li><button type="button" class="pl-stat" data-pl="jump" data-to="${plItemDom(x.feed ? `${key.slice(0, key.indexOf(':'))}:${x.feed}` : key, x.to)}"${x.fold ? ' data-fold="1"' : ''} aria-label="${esc(`${x.label} ${x.value}${x.sub ? ` · ${x.sub}` : ''} — ${x.fold ? '펼쳐서 ' : ''}여기로 이동`)}"><span class="pl-stat-l">${esc(x.label)}</span><span class="pl-stat-v">${esc(x.value)}</span>${x.sub ? `<span class="pl-stat-s">${esc(x.sub)}</span>` : ''}<span class="pl-stat-go" aria-hidden="true">↓</span>${bar(x)}</button></li>`
     : `<li><div class="pl-stat"><span class="pl-stat-l">${esc(x.label)}</span><span class="pl-stat-v">${esc(x.value)}</span>${x.sub ? `<span class="pl-stat-s">${esc(x.sub)}</span>` : ''}${bar(x)}</div></li>`).join('')}</ul>`;
   return `<dl class="pl-stats">${a.map(x => `<div class="pl-stat"><dt>${esc(x.label)}</dt><dd><span class="pl-stat-v">${esc(x.value)}</span>${x.sub ? `<span class="pl-stat-s">${esc(x.sub)}</span>` : ''}</dd>${bar(x)}</div>`).join('')}</dl>`;
 }
-function plJump(domId){
+function plJump(domId, fold){
   const el = document.getElementById(domId);
   if (!el){ toast('그 항목이 목록에서 빠졌어요'); return; }
   for (let d = el.closest('details:not([open])'); d; d = d.parentElement && d.parentElement.closest('details:not([open])')) d.open = true;   // '더 보기'에 접혀 있으면 펼침
-  el.scrollIntoView({ block:'start', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  const lines = fold && el.querySelector('details.pl-lines');   // fold: 그 항목의 펼치는 줄(예: 최근 올인)을 열고 거기로
+  if (lines) lines.open = true;
+  (lines || el).scrollIntoView({ block:lines ? 'center' : 'start' });   // 바로 — 실시간 목록은 1.5초마다 다시 그려 부드러운 스크롤이 중간에 끊긴다
   el.focus({ preventScroll:true });
   el.classList.remove('pl-flash'); void el.offsetWidth; el.classList.add('pl-flash');
 }
@@ -5045,10 +5083,10 @@ function plPeople(it, key){
   const panels = a.map((x, i) => x.detail ? `<div class="pl-pdetail" id="${pid}-${i}" role="region" aria-label="${esc(x.name)} 자세히"${i === open ? '' : ' hidden'}><p class="pl-pdh">${esc(x.name)}</p>${x.detail.stats ? plStats({ stats:x.detail.stats }) : ''}${(x.detail.lines || []).map(l => `<p class="pl-pdl">${esc(l)}</p>`).join('')}</div>` : '').join('');
   return `<div class="pl-pwrap">${row}${panels}</div>`;
 }
-function plItemRow(it, hide, key){
+function plItemRow(it, hide, key, noTitle){
   const ex = it.detail && it.detail.length ? it.detail[it.detail.length - 1] : null;
   const excerpt = ex ? `${ex.who ? `${ex.who}${ex.kind ? ` · ${ex.kind}` : ''}: ` : ''}${ex.text || (ex.kind ? '' : '')}` : '';
-  const inner = `<span class="body"><span class="title">${esc(it.title || '(제목 없음)')}</span>
+  const inner = `<span class="body">${noTitle ? '' : `<span class="title">${esc(it.title || '(제목 없음)')}</span>`}
     <span class="meta">${(it.tags || []).map(t => plBadge(t, /변경|멈|오류/.test(t) ? 'bad' : 'wait')).join('')}${(it.meta || []).slice(0, 6).map(m => `<span>${esc(m)}</span>`).join('')}</span>
     ${plPeople(it, key)}${plStats(it, plUrl(it.url) ? null : key)}${excerpt.trim() && ex.text ? `<span class="pl-excerpt">${esc(excerpt)}</span>` : ''}</span>`;
   const x = hide ? `<button class="pl-x" type="button" data-pl="hide" data-id="${hide.id}" data-feed="${esc(hide.feed)}" data-item="${esc(it.id)}" data-version="${esc(it.version == null ? '' : it.version)}" aria-label="${esc(it.title || '이 항목')} 확인하고 닫기" title="확인하고 닫기">×</button>` : '';
@@ -5374,7 +5412,7 @@ function plInlineFeed(id, x, f){
       acts = gone ? '' : multi || startBtn(stale ? `다시 ${label}` : label);
     } else if (PL.sent[r.id]) { tone = 'wait'; head = '보냈어요'; body = `<span>${esc(plRunner() || '돌리는 컴퓨터')}가 받으면 이어서 해요</span>`; }
     else if (['queued', 'running', 'waiting'].includes(r.status) && !(vd && plFindAct(r, vd))){ tone = 'wait'; head = esc(PL.picked[r.id] ? `${PL.picked[r.id]} 하는 중…` : r.status === 'queued' ? '차례를 기다려요' : r.status === 'waiting' ? plRunLine(x, r) : `${s.name} 하는 중`);
-      body = PL.picked[r.id] || r.status === 'waiting' ? '' : `<span>${r.status === 'queued' ? esc(plRunLine(x, r)) : `${r.steps.indexOf(s) + 1}/${r.steps.length} · ${plMin(s.started || r.updated)}분째`}</span>`; }
+      body = PL.picked[r.id] || r.status === 'waiting' ? '' : `<span>${r.status === 'queued' ? esc(plRunLine(x, r)) : `${r.steps.indexOf(s) + 1}/${r.steps.length} · ${plAgeNow(s.started || r.updated)}`}</span>`; }
     else if ((['input', 'done'].includes(r.status) || plFindAct(r, vd)) && vd){
       tone = vd.v.tone === 'bad' ? 'bad' : 'ok'; head = esc(vd.v.title || ''); body = `${vd.v.text ? `<span>${esc(vd.v.text)}</span>` : ''}${plFinds(vd.findings, id, plFoldOf(r, vd), plFindAct(r, vd))}`;
       const oc = vd.step.output.outcome;
@@ -5473,6 +5511,8 @@ function vPlugins(id){
   else if (!plRunner()) gate = `<div class="ai-state wait"><b>아직 목록을 가져오는 컴퓨터가 없어요</b><span>회사처럼 GitHub·Jira에 닿는 컴퓨터에서 켜 두면, 브라우저를 닫아도 그 컴퓨터가 가져와요.</span><div><a class="btn btn-primary btn-sm" href="#/plugins/${id}/setup">이 컴퓨터에서 돌리기</a></div></div>`;
   else if (plIsRunner() && m && m.at){ const left = plMissing(id); if (left.length) gate = `<div class="ai-state wait"><b>준비가 ${left.length}개 남았어요</b><span>${esc(left.join(' · '))}</span><div><a class="btn btn-primary btn-sm" href="#/plugins/${id}/setup">준비 마치기</a></div></div>`; }
   const tabs = plTabs(id);
+  const home = (x.panels || []).find(g => g.home);   // 패널이 첫 화면인 플러그인 — 목록(피드)은 뒤에서 계속 모으고 화면에는 패널만
+  if (home) return vPanel(id, home.name, `${tabs}${plUpdBanner(id)}${gate}`);
   const autoFeed = feeds.find(f => f.start && f.start_mode === 'auto');
   const autoLine = autoFeed ? `<p class="pl-auto">새로 들어오면 자동 시작 · <b>${plAuto(x) ? '켜짐' : '꺼짐'}</b> ${plIsRunner() ? `<button class="btn btn-text btn-sm" type="button" data-pl="auto" data-id="${id}" data-on="${plAuto(x) ? '' : '1'}" aria-label="새로 들어오면 자동 시작 ${plAuto(x) ? '끄기' : '켜기'}">${plAuto(x) ? '끄기' : '켜기'}</button>` : ''}</p>` : '';
   const extra = [
@@ -5490,6 +5530,9 @@ function vPlugins(id){
   const tabKey = `pkm:v1:pl-ftab:${S.profile}:${id}`, tabNow = tabbed && tabNames.includes(LS.get(tabKey, '')) ? LS.get(tabKey, '') : '';
   const tabMine = t => (x.state.runs || []).some(r => plMine(r) && tabOf(feeds.find(f => f.name === r.feed) || {}) === t);
   const tabCount = t => feeds.filter(f => tabOf(f) === t && f.count !== 'no').reduce((n, f) => n + plVisible(x, f).length, 0);
+  // 항목의 tab(예: 계정) — 목록마다 항목에 tab 이 있으면 플러그인 화면 위에 항목 탭 줄. 고른 탭의 항목과 tab 없는 항목만 보인다. 고른 탭은 이 브라우저에 기억
+  const itabs = plItemTabs(x), itKey = `pkm:v1:pl-itab:${S.profile}:${id}`, itNow = itabs.includes(LS.get(itKey, '')) ? LS.get(itKey, '') : itabs[0] || '';
+  const itBar = itabs.length < 2 ? '' : `<div class="seg pl-tabs pl-itabs" role="tablist" aria-label="${esc(plName(id))} 나눠 보기">${itabs.map((t, i) => `<button type="button" role="tab" id="pl-itab-${i}" data-pl="item-tab" data-id="${id}" data-tab="${esc(t)}" aria-selected="${t === itNow}" aria-controls="pl-itab-panel" tabindex="${t === itNow ? 0 : -1}">${esc(t)}</button>`).join('')}</div>`;
   const tabBar = !tabbed ? '' : `<div class="seg pl-tabs" role="tablist" aria-label="목록 나눠 보기">${tabNames.map(t => `<button type="button" role="tab" id="pl-ftab-${tabNames.indexOf(t)}" data-pl="feed-tab" data-id="${id}" data-tab="${esc(t)}" aria-selected="${t === tabNow}" aria-controls="pl-ftab-panel" tabindex="${t === tabNow ? 0 : -1}">${esc(t || '할 일')}${tabCount(t) ? ` <span class="num">${tabCount(t)}</span>` : ''}${t !== tabNow && tabMine(t) ? '<span class="pl-tab-dot" aria-hidden="true"></span><span class="sr-only"> 내 확인이 필요해요</span>' : ''}</button>`).join('')}</div>`;
   const body = (tabNow ? '' : extra) + (tabNow && histNames.includes(tabNow) ? plHistory(id, x, feeds.filter(f => histOf(f) === tabNow)) : '') + feeds.filter(f => !tabbed || tabOf(f) === tabNow).map(f => {
     const fs_ = x.state.feeds[f.name] || {}, items = fs_.items || [];
@@ -5497,11 +5540,11 @@ function vPlugins(id){
     if (f.view === 'inline') return plInlineFeed(id, x, f);
     if (f.view === 'cards') return plCardsFeed(id, x, f);
     if (!f.start){
-      const err = fs_.ok === false ? plFeedError(id, fs_) : '', vis = plVisible(x, f), hid = items.length - vis.length;
+      const err = fs_.ok === false ? plFeedError(id, fs_) : '', vis = plVisible(x, f).filter(it => !it.tab || it.tab === itNow), hid = items.filter(it => !it.drill && (!it.tab || it.tab === itNow)).length - vis.length, drills = items.some(it => it.drill);
       const hide = f.dismiss === 'yes' ? { id, feed:f.name } : null;
       const list = vis.length ? f.group ? plGrouped(id, f, vis.map(it => ({ it, html:plItemRow(it, hide, `${id}:${f.name}`) })), []) : plList(vis.map(it => plItemRow(it, hide, `${id}:${f.name}`))) : fs_.at || fs_.ok ? `<p class="faint">${esc(f.empty || '비어 있어요')}${hid ? ` · 닫은 ${hid}개는 새 소식이 오면 다시 보여요` : ''}</p>` : '';
       const note = fs_.note && vis.length ? `<p class="faint" style="margin:-4px 0 12px">${esc(fs_.note)}</p>` : '';   // 스크립트가 낸 한 줄(예: 언제 기준인지)
-      return section(`${esc(f.name)}${vis.length ? ` <span class="count">${vis.length}</span>` : ''}`, `${note}${err}${err && vis.length ? `<p class="faint" style="margin:8px 0">${plTime((fs_.items_at || fs_.at))}에 가져온 목록이에요</p>` : ''}${list}`);
+      return section(`${esc(f.name)}${vis.length && !drills ? ` <span class="count">${vis.length}</span>` : ''}`, `${plFresh(f, fs_)}${note}${err}${err && vis.length ? `<p class="faint" style="margin:8px 0">${plTime((fs_.items_at || fs_.at))}에 가져온 목록이에요</p>` : ''}${list}`);
     }
     if ((f.starts || []).length > 1 || f.start_mode !== 'auto') return plMultiFeed(id, x, f);   // 늘 남는 목록(프로젝트·에이전트) — 들어온 티켓을 하나씩 처리하는 자동 시작 목록만 '시작 전' 꼴
     const runs = (x.state.runs || []).filter(r => r.feed === f.name), active = new Set(runs.filter(r => !['done', 'canceled'].includes(r.status)).map(r => r.item.id));
@@ -5523,12 +5566,26 @@ function vPlugins(id){
       ${ended.length ? `<details class="more" data-key="pl-ended-${id}"><summary>끝난 작업 ${ended.length}</summary>${plList(ended.map(r => plRunRow(id, x, r)))}</details>` : ''}`;
   }).join('');
   return `<div class="page">
-    <header class="page-head"><h1 tabindex="-1">${ids.length > 1 ? '플러그인' : esc(plName(id))}</h1><div class="pl-head-acts">${chPluginBtn(id)}<a class="btn btn-ghost btn-sm" href="#/plugins/_manage">관리</a></div></header>
+    <header class="page-head"><h1 tabindex="-1">${ids.length > 1 ? '플러그인' : esc(plName(id))}</h1><div class="pl-head-acts">${id ? pnBtns(id) : ''}${chPluginBtn(id)}<a class="btn btn-ghost btn-sm" href="#/plugins/_manage">관리</a></div></header>
     ${tabs}
     <div class="pl-fresh" ${feeds.length ? '' : 'hidden'}>${fresh ? `<span class="num">${fresh}</span>` : ''}${plIsRunner() ? `<button class="btn btn-ghost btn-sm" type="button" data-pl="refresh" data-id="${id}" ${busy ? 'aria-disabled="true"' : ''}>${busy ? '가져오는 중' : '지금 가져오기'}</button>` : ''}<a class="btn btn-text btn-sm" href="#/plugins/${id}/setup">설정</a></div>
     ${stale ? `<p class="faint">${esc(plRunner())}에서 한동안 소식이 없어요. 컴퓨터가 잠들었거나 pkm 서버가 꺼졌을 수 있어요.</p>` : ''}
-    ${plUpdBanner(id)}${plRedoBanner(id, x)}${gate}${autoLine}${tabBar}${tabbed ? `<div role="tabpanel" id="pl-ftab-panel" aria-labelledby="pl-ftab-${tabNames.indexOf(tabNow)}">${body}</div>` : body}${tabNow ? '' : plLoginBox(id)}
+    ${plUpdBanner(id)}${plRedoBanner(id, x)}${gate}${autoLine}${itBar}${tabBar}${(b => itBar ? `<div role="tabpanel" id="pl-itab-panel" aria-labelledby="pl-itab-${itabs.indexOf(itNow)}">${b}</div>` : b)(tabbed ? `<div role="tabpanel" id="pl-ftab-panel" aria-labelledby="pl-ftab-${tabNames.indexOf(tabNow)}">${body}</div>` : body)}${tabNow ? '' : plLoginBox(id)}
   </div>`;
+}
+/* 항목 세부 화면(item.drill) — 목록의 요약 칸(stats.to)·펼치는 줄(fold.rows.to)에서 들어온다. 같은 목록의 세부 항목끼리 이전·다음으로 오가고,
+   보는 동안 실시간 목록은 계속 새로 그린다. 항목이 목록에서 빠지면(테이블을 떠남) 그 말과 돌아가는 길을 둔다 */
+function vPluginItem(id, feed, iid){
+  if (!plOK() || !PL.st || !PL.st.plugins[id]) return vPlugins(id);
+  const x = PL.st.plugins[id], f = x.feeds.find(z => z.name === feed), fs_ = x.state.feeds[feed] || {};
+  const back = `<a class="back" href="#/plugins/${encodeURIComponent(id)}"><span aria-hidden="true">‹</span> ${esc(plName(id))}</a>`;
+  const sibs = (fs_.items || []).filter(it => it.drill), i = sibs.findIndex(it => it.id === iid), it = sibs[i];
+  if (!f || !it) return `<div class="page">${back}<h1 tabindex="-1">${esc(iid || '')}</h1><p class="muted" style="margin-top:8px">${f ? '지금 목록에서 빠졌어요. 다시 나타나면 여기서 이어서 보여요.' : '이 목록을 찾지 못했어요.'}</p><a class="btn btn-tonal" style="margin-top:16px" href="#/plugins/${encodeURIComponent(id)}">${esc(plName(id))}로 돌아가기</a></div>`;
+  const href = z => `#/plugins/${encodeURIComponent(id)}/item/${encodeURIComponent(feed)}/${encodeURIComponent(z.id)}`;
+  const nav = sibs.length < 2 ? '' : `<nav class="pl-inav" aria-label="${esc(feed)} 다른 항목">${i > 0 ? `<a class="btn btn-ghost btn-sm" href="${href(sibs[i - 1])}"><span aria-hidden="true">‹</span> ${esc(sibs[i - 1].title.split(' · ')[0])}</a>` : '<span></span>'}<span class="faint num">${i + 1} / ${sibs.length}</span>${i < sibs.length - 1 ? `<a class="btn btn-ghost btn-sm" href="${href(sibs[i + 1])}">${esc(sibs[i + 1].title.split(' · ')[0])} <span aria-hidden="true">›</span></a>` : '<span></span>'}</nav>`;
+  return `<div class="page pl-ipage">${back}
+    <header class="page-head"><div><p class="eyebrow">${esc(feed)}</p><h1 tabindex="-1">${esc(it.title)}</h1></div></header>
+    ${plFresh(f, fs_)}${nav}<ul class="list">${plItemRow(it, null, `${id}:${feed}`, true)}</ul></div>`;
 }
 /* 플러그인 메뉴의 탭 — 목록 플러그인 + 목록 없이 자기 화면이 있는 것(체크인 · 레인지 표) */
 function plTabs(cur){
@@ -5635,6 +5692,61 @@ function vTable(id, name){
     <div id="hd-slot"></div>
     ${g.note ? `<p class="faint rg-note">${esc(g.note)}</p>` : ''}
   </div>`;
+}
+/* ---------------- 실시간 패널 ----------------
+   규격: docs/PLUGIN.md › 실시간 패널. 플러그인 html을 샌드박스 iframe(allow-scripts — 이 앱의 쿠키·API에 닿지 않음)에 띄우고 postMessage로만 주고받는다.
+   앱 → 패널 { pkm:'hello', theme } · { pkm:'live', data }(run이 낸 줄 그대로) · { pkm:'status', ok, error } · { pkm:'reply', id, ok, out, error }
+   패널 → 앱 { pkm:'cmd', id, args:[…] } (cmd 스크립트에 인자로 붙는다) */
+const PN = { key:'', frame:null, es:null, onMsg:null, last:null };
+const pnHref = (id, name) => `#/plugins/${encodeURIComponent(id)}/panel/${encodeURIComponent(name)}`;
+const pnBtns = id => ((PL.st && PL.p === S.profile && PL.st.plugins[id] || {}).panels || []).map(g => `<a class="btn btn-primary btn-sm" href="${pnHref(id, g.name)}">${esc(g.name)}</a>`).join('');
+function vPanel(id, name, top){
+  if (plOK() && !PL.st) plLoad();
+  const home = top != null, back = home ? `<a class="btn btn-ghost btn-sm" href="#/plugins/${encodeURIComponent(id)}/setup">설정</a>` : `<a class="btn btn-ghost btn-sm" href="#/plugins/${encodeURIComponent(id)}">${esc(plName(id))} 목록</a>`;
+  return `<div class="page page-pn">
+    <header class="page-head"><h1 tabindex="-1">${esc(home ? plName(id) : name)}</h1><div class="pl-head-acts">${back}${home ? '<a class="btn btn-ghost btn-sm" href="#/plugins/_manage">관리</a>' : ''}</div></header>
+    ${top || ''}<p class="faint" id="pn-status" role="status">불러오는 중…</p>
+    <iframe id="pn-frame" class="pn-frame" title="${esc(name)}" data-id="${esc(id)}" data-name="${esc(name)}" sandbox="allow-scripts allow-forms"></iframe>
+  </div>`;
+}
+function pnClose(){ if (PN.offBack) PN.offBack(); if (PN.es) PN.es.close(); if (PN.onMsg) window.removeEventListener('message', PN.onMsg); Object.assign(PN, { key:'', frame:null, es:null, onMsg:null, last:null, offBack:null }); }
+async function pnMount(){
+  const frame = $('#pn-frame');
+  if (!frame){ if (PN.key) pnClose(); return; }
+  if (frame === PN.frame) return;
+  pnClose();
+  const id = frame.dataset.id, name = frame.dataset.name, key = location.hash, sub = `/plugins/${encodeURIComponent(id)}/panel/${encodeURIComponent(name)}`;
+  Object.assign(PN, { key, frame });
+  const status = (t, bad) => { const el = $('#pn-status'); if (el){ el.textContent = t; el.hidden = !t; el.classList.toggle('bad', !!bad); } };
+  const post = m => { if (frame.contentWindow) frame.contentWindow.postMessage(m, '*'); };
+  let info; try { info = await papi(sub); } catch (e) { return status(e.message, true); }
+  if (PN.key !== key) return;
+  PN.onMsg = async e => {
+    if (e.source !== frame.contentWindow || !e.data) return;
+    if (e.data.pkm === 'size'){ const h = Math.round(+e.data.height); if (h > 0) frame.style.height = `${Math.min(Math.max(h, 200), 20000)}px`; return; }
+    if (e.data.pkm !== 'cmd') return;
+    const rid = e.data.id;
+    try { const r = await papi(`${sub}/cmd`, { args:Array.isArray(e.data.args) ? e.data.args.map(String) : [] }); post({ pkm:'reply', id:rid, ok:r.ok, out:r.out, error:r.error }); }
+    catch (x) { post({ pkm:'reply', id:rid, ok:false, error:x.message }); }
+  };
+  window.addEventListener('message', PN.onMsg);
+  const theme = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  frame.addEventListener('load', () => { post({ pkm:'hello', theme }); if (PN.last) post(PN.last); }, { once:true });
+  frame.srcdoc = info.html; status('');
+  if (info.live){
+    // 앱을 잠시 다른 화면·다른 앱에 두었다 돌아오면 연결이 말없이 멈춰 있을 수 있다 — 20초 넘게 아무것도 안 왔으면 다시 잇는다
+    const open = () => { const es = PN.es = new EventSource(`/api/profile/${encodeURIComponent(S.profile)}${sub}/live`); PN.got = Date.now(); return es; };
+    const back = () => { if (document.visibilityState !== 'visible' || PN.key !== key || !PN.es || Date.now() - PN.got < 20000) return; PN.es.close(); wire(open()); };
+    document.addEventListener('visibilitychange', back); window.addEventListener('focus', back);
+    PN.offBack = () => { document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back); };
+    const wire = es => {
+    es.onmessage = ev => { PN.got = Date.now(); let m; try { m = JSON.parse(ev.data); } catch { return; }
+      if (m.type === 'live'){ PN.last = { pkm:'live', data:m.data }; post(PN.last); } else post({ pkm:'status', ok:false, error:m.error }); };
+    es.onerror = () => post({ pkm:'status', ok:false, error:'연결이 끊겨 다시 잇는 중이에요' });
+    es.onopen = () => { PN.got = Date.now(); post({ pkm:'status', ok:true }); };
+    };
+    wire(open());
+  }
 }
 function hdMount(){ const slot = $('#hd-slot'); if (slot && HD_NOW && window.PKMHoldemUI) PKMHoldemUI.mount(slot, HD_NOW); }
 const chipNav = (items, cur, label) => `<nav class="chip-bar rg-tables" aria-label="${label}">${items.map(([n, href]) => `<a class="chip-btn" href="${href}" ${n === cur ? 'aria-current="page"' : ''}>${esc(n)}</a>`).join('')}</nav>`;
@@ -5777,7 +5889,7 @@ function vPluginRun(id, rid){
   else if (sent) card = ['wait', '답을 보냈어요', `${esc(plRunner() || '돌리는 컴퓨터')}가 받으면 이어서 해요. 동기화에 몇 분 걸릴 수 있어요.`, ''];
   else if (r.status === 'queued') card = ['wait', '차례를 기다려요', esc(plRunLine(x, r)), cancel];
   else if (r.status === 'running' && s.phase === 'review') card = ['wait', `${i}/${n} ${esc(s.name)} — 답을 한 번 더 검토하는 중이에요`, '작업 과정을 모르는 AI가 요청과 결과만 보고 채점해요. 짚은 점이 있으면 한 번 다시 만들어요', cancel];
-  else if (r.status === 'running') card = ['wait', `${i}/${n} ${esc(s.name)} 하는 중이에요`, `${plMin(s.started || r.updated)}분째 · ${s.kind === 'browser' ? '이 창' : '브라우저'}을 닫아도 ${esc(plWho())}에서 계속해요`, cancel];
+  else if (r.status === 'running') card = ['wait', `${i}/${n} ${esc(s.name)} 하는 중이에요`, `${plAgeNow(s.started || r.updated)} · ${s.kind === 'browser' ? '이 창' : '브라우저'}을 닫아도 ${esc(plWho())}에서 계속해요`, cancel];
   else if (r.status === 'waiting' && s.reason === 'cap') card = ['wait', '오늘 AI 사용 상한에 걸려 쉬어요', '이 플러그인이 오늘 AI를 정해 둔 만큼 써서 내일 0시가 지나면 이어서 해요. 상한은 [준비와 설정 › 자동화 기능]에서 끌 수 있어요.', cancel];
   else if (r.status === 'waiting' && s.reason === 'retry') card = ['wait', `${esc(s.name)} — 잠깐 실패해서 다시 할게요`, `${s.until ? plTime(new Date(s.until).toISOString()) + '에 ' : '곧 '}알아서 다시 해요 (${s.retries || 1}/3번째)${s.retry_why ? ` · ${esc(s.retry_why)}` : ''}. 손댈 것은 없어요.`, cancel];
   else if (r.status === 'waiting') card = ['wait', s.reason === 'limit' ? 'AI 사용 한도로 기다려요' : s.reason === 'login' ? 'AI 로그인을 기다려요' : '기다리는 중이에요', s.until ? `${plTime(new Date(s.until).toISOString())}에 이어서 해요` : '풀리면 이어서 해요', cancel];
@@ -6277,13 +6389,14 @@ document.addEventListener('click', async e => {
     case 'confirm': plAct(id, { type:'confirm', run, step }, b.dataset.msg || '끝난 것으로 옮겼어요'); break;
     case 'hand': b.disabled = true; plAct(id, { type:'answer', run, step, value:b.dataset.value }, b.dataset.value === 'done' ? 'AI가 이어서 해요' : 'AI에게 못 했다고 알렸어요'); break;   // 브라우저에서 넘겨받은 일
     case 'give-skip': b.disabled = true; plAct(id, { type:'answer', run, step, skip:true }, '건너뛰고 이어서 해요'); break;
-    case 'jump': plJump(b.dataset.to); break;   // 숫자 칸의 to — 같은 목록의 그 항목으로
+    case 'jump': plJump(b.dataset.to, b.dataset.fold === '1'); break;   // 숫자 칸의 to — 그 항목으로(feed 면 다른 목록, fold 면 펼치는 줄까지)
     case 'person': {   // 사람 줄 — 한 번에 한 명만 펼침. 다시 그리지 않고 그 자리에서 바꿈(펼친 사람은 PLPEOPLE에 이름으로 기억)
       const wrap = b.closest('.pl-pwrap'), pk = b.dataset.pk, on = b.getAttribute('aria-expanded') !== 'true';
       PLPEOPLE[pk] = on ? b.dataset.name : null;
       wrap.querySelectorAll('button.pl-person').forEach(x => { const open = on && x === b; x.setAttribute('aria-expanded', String(open)); const pnl = document.getElementById(x.getAttribute('aria-controls')); if (pnl) pnl.hidden = !open; });
       break;
     }
+    case 'item-tab': { LS.set(`pkm:v1:pl-itab:${S.profile}:${id}`, b.dataset.tab); render(); focusEl($(`.pl-itabs [role="tab"][aria-selected="true"]`)); break; }
     case 'feed-tab': { LS.set(`pkm:v1:pl-ftab:${S.profile}:${id}`, b.dataset.tab); render(); focusEl($(`.pl-tabs [role="tab"][aria-selected="true"]`)); break; }
     case 'login': pwLogin(id, b.dataset.url, b.dataset.name); break;
     case 'web-check': pwState(id, true); break;
@@ -6455,12 +6568,19 @@ document.addEventListener('submit', async e => {
   }
 });
 setInterval(() => { if (plOnPage()) plLoad(); }, PL_POLL_MS);
-// live 목록(보는 동안 몇 초마다 가져오는 목록)이 있는 플러그인 화면을 보고 있으면 5초마다 묻고, 서버에 보고 있다고 알린다(?live=<id>) — 바뀌지 않았으면 서버가 304만 준다
+// live 목록(보는 동안 몇 초마다 가져오는 목록)이 있는 플러그인 화면을 보고 있으면 5초마다 묻고, 서버에 보고 있다고 알린다(?live=<id>) — 바뀌지 않았으면 서버가 304만 준다.
+// 흘려보내기 목록(stream)이 있으면 바뀌는 대로 보이게 0.6초마다(상태만 — 플러그인 목록은 다시 묻지 않는다)
 function plLiveId(){
-  const m = /^#\/plugins\/([^/?]+)$/.exec(location.hash || ''); if (!m) return '';
+  const m = /^#\/plugins\/([^/?]+)(?:\/item\/[^?]+)?$/.exec(location.hash || ''); if (!m) return '';   // 세부 화면(item)도 보는 동안 실시간
   const id = decodeURIComponent(m[1]); return (PL.st?.plugins?.[id]?.feeds || []).some(f => f.live) ? id : '';
 }
-setInterval(() => { if (!document.hidden && plLiveId()) plLoad(true); }, 5000);
+let plLiveAt = 0;
+setInterval(() => {
+  const id = !document.hidden && plLiveId(); if (!id) return;
+  const fast = (PL.st?.plugins?.[id]?.feeds || []).some(f => f.stream);
+  if (Date.now() - plLiveAt < (fast ? 600 : 5000)) return;
+  plLiveAt = Date.now(); plLoad(fast ? 'live' : true);
+}, 200);
 
 /* ---------------- 알림 ---------------- */
 // 플러그인 피드에 notify: yes를 적은 목록의 새 항목·내 차례·멈춤·끝남. 사이드바 맨 위(휴대폰은 위 막대) 종 버튼에 안 읽은 수, 누르면 목록
@@ -6558,7 +6678,7 @@ function route(p){
       return vAction(b);
     }
     case 'plugins': if (p[1] === '_manage') return vPluginManage(); if (p[1] === '_add') return vPluginAdd();
-      if (p[2] === 'setup') return vPluginSetup(p[1]); if (p[2] === 'run') return vPluginRun(p[1], p[3]); if (p[2] === 'edit') return vPluginEditor(p[1], p[3]); if (p[2] === 'checkin') return vCheckin(p[1], p[3], p[4], p[5]); if (p[2] === 'range') return vRange(p[1], p[3]); if (p[2] === 'table') return vTable(p[1], p[3]); return vPlugins(p[1]);
+      if (p[2] === 'setup') return vPluginSetup(p[1]); if (p[2] === 'run') return vPluginRun(p[1], p[3]); if (p[2] === 'edit') return vPluginEditor(p[1], p[3]); if (p[2] === 'checkin') return vCheckin(p[1], p[3], p[4], p[5]); if (p[2] === 'range') return vRange(p[1], p[3]); if (p[2] === 'table') return vTable(p[1], p[3]); if (p[2] === 'panel') return vPanel(p[1], p[3]); if (p[2] === 'item') return vPluginItem(p[1], p[3], p[4]); return vPlugins(p[1]);
     default: return vNotFound();
   }
 }
@@ -7657,6 +7777,7 @@ document.addEventListener('keydown', e => {
 function render(){
   if (plOK() && S.mode === 'data' && !CH.loading && (!CH.timer || CH.p !== S.profile)) setTimeout(chLoad, 0);
   buildNav(); const main = $('#main'); const p = parse();
+  if (S.mode === 'data' && PN.frame && PN.frame.isConnected && PN.key === location.hash) return;   // 실시간 패널은 스스로 그린다 — 다시 그리면 iframe이 처음부터 다시 뜬다
   const sec = p[0] === 'refine' ? 'knowledge' : p[0];
   document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === sec ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   const navChanged = lastHash !== location.hash; lastHash = location.hash;
@@ -7678,6 +7799,7 @@ function render(){
   openKeys.forEach(k => { const d = main.querySelector(`details[data-key="${CSS.escape(k)}"]`); if (d) d.open = true; });
   pwMount(); if (pwAt && pwAt.isConnected) pwAt.focus({ preventScroll:true });
   hdMount(); if (hdAt && hdAt.isConnected) hdAt.focus({ preventScroll:true });
+  pnMount();
   const cur = main.querySelector('.seg-scroll a[aria-current]'); if (cur) cur.parentElement.scrollLeft = cur.offsetLeft - 48;   // 왼쪽 탭이 반쯤 보이게 — 옆에 탭이 더 있다는 단서
   const wd0 = main.querySelector('.week a.day[aria-current]'); if (wd0){ const ol = wd0.closest('ol'); if (ol.scrollWidth > ol.clientWidth) ol.scrollLeft = wd0.parentElement.offsetLeft - ol.clientWidth / 2; }   // 큰 글씨에서도 고른 날이 보이게   // 기록 종류가 많아도 지금 탭이 보이게
   const h1 = main.querySelector('h1');

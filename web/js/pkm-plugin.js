@@ -6,6 +6,7 @@
   const DIR = '_플러그인';
   const MODES = ['read', 'auto', 'full'];
   const AI = ['chat', 'agent'];
+  const PANEL_HTML = /^panels\/[^/]+\.html$/;
   const DOC_EXT = /\.(md|json|ya?ml|txt)$/i, IMG_EXT = /\.(png|jpe?g|gif|webp)$/i, SCRIPT_EXT = /\.(mjs|cjs|js|sh|py)$/i;
   const LIMITS = { files: 200, file: 1024 * 1024, total: 5 * 1024 * 1024 };
   const ID_RE = /^[a-z0-9][a-z0-9-]{1,40}$/, NAME_RE = /^[\w.-]{1,40}$/, KEY_RE = /^[a-z_][a-z0-9_]{0,40}$/, SECRET_RE = /^[A-Z][A-Z0-9_]{1,63}$/;
@@ -162,13 +163,16 @@
   }
   function normFold(f){
     if (!f || typeof f !== 'object' || !Array.isArray(f.rows)) return null;
-    const rows = f.rows.slice(0, 10).map(r => r && typeof r === 'object' && String(r.text ?? '').trim() ? { text: String(r.text).trim().slice(0, 200), ...(normParts(r.parts) ? { parts: normParts(r.parts) } : {}), ...(String(r.sub ?? '').trim() ? { sub: String(r.sub).trim().slice(0, 200) } : {}), ...(['up', 'down'].includes(r.tone) ? { tone: r.tone } : {}) } : null).filter(Boolean);
+    // 줄의 to·feed·fold 는 숫자 칸(stats)과 같은 뜻 — 줄이 버튼이 되어 누르면 그 항목(의 펼치는 줄)으로
+    const go = r => { const to = String(r.to ?? '').trim().slice(0, 200), feed = to ? String(r.feed ?? '').trim().slice(0, 60) : ''; return to ? { to, ...(feed ? { feed } : {}), ...(r.fold === true ? { fold: true } : {}) } : {}; };
+    const rows = f.rows.slice(0, 10).map(r => r && typeof r === 'object' && String(r.text ?? '').trim() ? { text: String(r.text).trim().slice(0, 200), ...(normParts(r.parts) ? { parts: normParts(r.parts) } : {}), ...(String(r.sub ?? '').trim() ? { sub: String(r.sub).trim().slice(0, 200) } : {}), ...(['up', 'down'].includes(r.tone) ? { tone: r.tone } : {}), ...go(r) } : null).filter(Boolean);
     if (!rows.length) return null;
     return { label: String(f.label || '').trim().slice(0, 40) || `${rows.length}줄 더 보기`, ...(f.open === true ? { open: true } : {}), rows };
   }
   /* 목록 항목의 숫자 칸(stats) — [{ label, value, sub, bar, to }] 12개까지. 줄글 대신 한눈에 보는 칸(예: 결과·운·운 빼면·스틸).
      label 14자·value 16자·sub 30자. bar는 -1~1(0 기준 좌우 막대, 양수 오른쪽·음수 왼쪽) — 칸끼리 크기를 견주는 그림이라 뜻은 value 글로도 적는다.
-     to: 같은 목록의 다른 항목 id(200자) — 있으면 칸이 버튼이 되어 누르면 그 항목으로 스크롤(예: 맨 위 요약 칸 → 그 테이블) */
+     to: 같은 목록의 다른 항목 id(200자) — 있으면 칸이 버튼이 되어 누르면 그 항목으로 스크롤(예: 맨 위 요약 칸 → 그 테이블).
+     feed: to 가 같은 플러그인의 다른 목록 항목이면 그 목록 이름(60자). fold: true 면 그 항목의 펼치는 줄(fold)을 열고 거기로 */
   function normStats(a){
     if (!Array.isArray(a)) return null;
     const out = a.slice(0, 12).map(x => {
@@ -176,7 +180,8 @@
       const label = String(x.label ?? '').trim().slice(0, 14), value = String(x.value ?? '').trim().slice(0, 16);
       if (!label || !value) return null;
       const b = x.bar == null || x.bar === '' ? NaN : Number(x.bar), to = String(x.to ?? '').trim().slice(0, 200);
-      return { label, value, ...(String(x.sub ?? '').trim() ? { sub: String(x.sub).trim().slice(0, 30) } : {}), ...(Number.isFinite(b) ? { bar: Math.max(-1, Math.min(1, b)) } : {}), ...(to ? { to } : {}) };
+      const feed = to ? String(x.feed ?? '').trim().slice(0, 60) : '';
+      return { label, value, ...(String(x.sub ?? '').trim() ? { sub: String(x.sub).trim().slice(0, 30) } : {}), ...(Number.isFinite(b) ? { bar: Math.max(-1, Math.min(1, b)) } : {}), ...(to ? { to } : {}), ...(feed ? { feed } : {}), ...(to && x.fold === true ? { fold: true } : {}) };
     }).filter(Boolean);
     return out.length ? out : null;
   }
@@ -295,7 +300,7 @@
 
     // 파일 종류 — 문서·이미지·선언한 스크립트만
     for (const f of list){
-      if (DOC_EXT.test(f.path) || IMG_EXT.test(f.path)) continue;
+      if (DOC_EXT.test(f.path) || IMG_EXT.test(f.path) || PANEL_HTML.test(f.path)) continue;
       if (bundled.includes(f.path)) continue;
       err(SCRIPT_EXT.test(f.path) ? `permissions.bundled에 선언하지 않은 스크립트예요: ${f.path}` : `받을 수 없는 파일 종류예요: ${f.path}`);
     }
@@ -342,6 +347,7 @@
         if (!(every >= 1 && every <= 1440)) err(`${where}: every는 1~1440분이에요`);
         const live = d.live == null ? null : Number(String(d.live).replace(/초$/, ''));
         if (live != null && !(Number.isInteger(live) && live >= 10 && live <= 300)) err(`${where}: live는 10~300초예요`);
+        if (d.stream != null && (d.stream !== 'yes' || !live)) err(`${where}: stream은 yes만, live와 함께 써요(흘려보내기를 못 쓸 때 live 주기로 가져와요)`);
         if (d.days && !['weekdays', 'daily'].includes(d.days)) err(`${where}: days는 weekdays 또는 daily`);
         if (d.hours && !HOURS_RE.test(d.hours)) err(`${where}: hours는 09:00-18:00 형식이에요`);
         if (d.start_mode && !['auto', 'button'].includes(d.start_mode)) err(`${where}: start_mode는 auto 또는 button`);
@@ -379,7 +385,7 @@
         if (d.group && !['fold', 'open'].includes(d.group)) err(`${where}: group은 fold 또는 open`);
         if (d.group && (d.view === 'cards' || d.controls)) err(`${where}: group은 view: cards·controls와 함께 쓰지 않아요`);
         if (feeds.some(x => x.name === d.name)) err(`${where}: 피드 이름이 겹쳐요`);
-        feeds.push({ name: d.name, file: f.path, description: d.description, run: String(d.run || ''), every: every || 60, ...(live ? { live } : {}), days: d.days || 'daily', hours: d.hours || null,
+        feeds.push({ name: d.name, file: f.path, description: d.description, run: String(d.run || ''), every: every || 60, ...(live ? { live } : {}), ...(d.stream === 'yes' && live ? { stream: true } : {}), days: d.days || 'daily', hours: d.hours || null,
           ...(d.tab ? { tab: String(d.tab).trim().slice(0, 20) } : {}), ...(d.group ? { group: d.group } : {}), start: starts[0] || null, starts, ...(leave.length ? { leave } : {}), start_mode: starts.length ? d.start_mode || 'button' : null, ...(d.auto_scope === 'all' ? { auto_scope: 'all' } : {}), ...(d.history && d.view === 'inline' ? { history: String(d.history).trim().slice(0, 20) } : {}), empty: d.empty || '', count: d.count || null, notify: ['yes', 'push'].includes(d.notify), ...(d.notify === 'push' ? { push: true } : {}), ...(d.redo === 'yes' ? { redo: 'yes' } : {}) });
       }
     }
@@ -515,7 +521,18 @@
           bots: Array.from({ length: seats }, (_, i) => bots[i] || 'regular'), strategy_file: d.strategy || '', strategy, note: d.note ? String(d.note).slice(0, 500) : '' });
       }
     }
-    if (!workflows.length && !feeds.length && !searches.length && !editors.length && !chats.length && !links.length && !ranges.length && !tables.length) warn('워크플로우·피드·검색·편집기·채팅·퀵링크·레인지 표·홀덤 테이블이 하나도 없어요(workflows/ feeds/ searches/ editors/ chats/ links/ ranges/ tables/)');
+    // 실시간 패널 — 플러그인이 그린 화면(panels/<이름>.html)을 앱이 샌드박스 iframe에 띄운다. run(흘려보내기 스크립트)이 낸 줄을 바로 넘기고, 패널이 보낸 명령은 cmd 스크립트에 인자로 붙여 실행한다
+    const panels = [];
+    for (const f of list.filter(f => /^panels\/[^/]+\.md$/.test(f.path))){
+      for (const d of parseFeeds(f.text)){
+        const where = `${f.path} › ${d.name}`, html = String(d.html || '').trim();
+        if (!PANEL_HTML.test(html) || !byPath[html]) err(`${where}: html(panels/…html)이 없어요`);
+        for (const k of ['run', 'cmd']) if (d[k] != null){ const ref = String(d[k]).trim().split(/\s+/)[0]; if (!ref || !bundled.includes(ref)) err(`${where}: ${k}가 permissions.bundled에 선언하지 않은 스크립트 "${ref}"예요`); }
+        if (panels.some(x => x.name === d.name)) err(`${where}: 실시간 패널 이름이 겹쳐요`);
+        panels.push({ name: d.name, file: f.path, description: d.description, html, run: d.run ? String(d.run).trim() : '', cmd: d.cmd ? String(d.cmd).trim() : '', home: /^(yes|true|예)$/i.test(String(d.home || '').trim()) });
+      }
+    }
+    if (!workflows.length && !feeds.length && !searches.length && !editors.length && !chats.length && !links.length && !ranges.length && !tables.length && !panels.length) warn('워크플로우·피드·검색·편집기·채팅·퀵링크·레인지 표·홀덤 테이블이 하나도 없어요(workflows/ feeds/ searches/ editors/ chats/ links/ ranges/ tables/)');
     if (mode === 'full') warn('에이전트가 모든 확인을 건너뛰는 full 모드를 요구해요');
 
     const manifest = { spec: SPEC, id: String(fm.id || ''), name: String(fm.name || ''), version: String(fm.version || ''), description: String(fm.description || doc.pre || '').slice(0, 500),
@@ -524,7 +541,7 @@
       settings: settings.map(s => ({ key: String(s.key), label: String(s.label), hint: s.hint ? String(s.hint) : '', type: SETTING_TYPES.includes(String(s.type)) ? String(s.type) : 'text',
         default: s.default == null ? (s.type === 'toggle' ? false : '') : s.type === 'toggle' ? s.default === true : String(s.default), placeholder: s.placeholder ? String(s.placeholder) : '',
         ...(s.type === 'pairs' ? { columns: pairColumns(s) } : {}) })) };
-    return { ok: !errors.length, manifest, workflows, feeds, searches, editors, checkins, chats, links, ranges, tables, scripts: bundled, errors, warnings };
+    return { ok: !errors.length, manifest, workflows, feeds, searches, editors, checkins, chats, links, ranges, tables, panels, scripts: bundled, errors, warnings };
   }
 
   /* 누른 항목의 실행 — 같은 목록·항목·워크플로우에서 누른 뒤에 만든 것 중 가장 새것(누르기 전에 있던 skip은 빼고). 시계 차이는 1분까지 본다 */

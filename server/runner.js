@@ -56,7 +56,7 @@ const profConf = (c, p) => (c.profiles[p] ||= { on: false, plugins: {} });
 const plugConf = (c, p, id) => (profConf(c, p).plugins[id] ||= { settings: {}, auto: false, auto_since: null });
 const everyOf = (pc, feed) => (pc.every && pc.every[feed.name]) || feed.every;   // 이 컴퓨터에서 바꾼 주기가 먼저
 // live: 그 플러그인 화면을 누군가 보고 있는 동안(마지막으로 읽은 지 LIVE_SEEN_MS 안)에만 every 대신 live초마다 가져온다. 화면을 닫으면 every로 돌아간다
-const LIVE_SEEN_MS = 45000;
+const LIVE_SEEN_MS = Number(process.env.PKM_LIVE_SEEN_MS || 45000);
 const liveOf = d => { const n = d.live == null ? 0 : Number(String(d.live).replace(/초$/, '')); return Number.isInteger(n) && n >= 10 && n <= 300 ? n : 0; };
 const gateKey = (workflow, step) => `${workflow}|${step}`;
 export const EVERY_MIN = 1, EVERY_MAX = 1440;
@@ -200,6 +200,7 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
     onWrite(p);
   }
   const busy = new Set();   // 프로필|플러그인 — 한 번에 한 차례만
+  const holding = new Map();   // 프로필|플러그인 → 차례(tick)가 쥐고 있는 상태 객체 — 긴 목록 새로고침 중에도 실시간 줄을 그 객체에 바로 반영(차례가 마지막에 같은 객체를 씀)
   const retry = new Map();  // 프로필|플러그인 → 'failed'(실패한 목록) | 'all' — 승인·비밀값·설정을 바꾼 뒤 주기를 기다리지 않고 다시 가져온다
   function kick(p, id, what){ const k = `${p}|${id}`; if (retry.get(k) !== 'all') retry.set(k, what); tick(p).catch(e => console.error(`플러그인 실행기: ${e.message}`)); }
   // 돌리는 컴퓨터는 프로필마다 하나 — 동기화되는 runner.json에 적는다. 다른 컴퓨터로 옮기면 앞 컴퓨터는 받는 대로 멈춘다
@@ -220,17 +221,18 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
     const docs = async dir => Object.values(Object.fromEntries((await fs.promises.readdir(path.join(x.path, dir)).catch(() => [])).filter(f => f.endsWith('.md')).map(f => [f, fs.readFileSync(path.join(x.path, dir, f), 'utf8')])));
     const workflows = Object.values(wf).flatMap(t => P.parseWorkflows(t));
     const feeds = Object.values(files).flatMap(t => P.parseFeeds(t)).map(d => { const starts = P.startsOf(d.start);
-      return { ...d, every: Number(String(d.every || 60).replace(/분$/, '')) || 60, live: liveOf(d), days: d.days || 'daily', start: starts[0] || null, starts, start_mode: starts.length ? d.start_mode || 'button' : null }; });
+      return { ...d, every: Number(String(d.every || 60).replace(/분$/, '')) || 60, live: liveOf(d), stream: d.stream === 'yes' && !!liveOf(d), days: d.days || 'daily', start: starts[0] || null, starts, start_mode: starts.length ? d.start_mode || 'button' : null }; });
     // 검색·편집기·퀵링크는 검사기가 정리한 꼴 그대로 쓴다(설치할 때 이미 검사했다)
     const v = P.validate([{ path: 'plugin.md', size: 0, text: fs.readFileSync(path.join(x.path, 'plugin.md'), 'utf8') },
       ...(await docs('searches')).map((t, i) => ({ path: `searches/${i}.md`, size: t.length, text: t })), ...(await docs('editors')).map((t, i) => ({ path: `editors/${i}.md`, size: t.length, text: t })),
       ...(await docs('links')).map((t, i) => ({ path: `links/${i}.md`, size: t.length, text: t })),
       ...(await docs('ranges')).map((t, i) => ({ path: `ranges/${i}.md`, size: t.length, text: t })),
       ...(await tableFiles()),
+      ...(await fs.promises.readdir(path.join(x.path, 'panels')).catch(() => [])).filter(f => /\.(md|html)$/.test(f)).map(f => ({ path: `panels/${f}`, size: 0, text: f.endsWith('.md') ? fs.readFileSync(path.join(x.path, 'panels', f), 'utf8') : '' })),
       ...(await docs('checkins')).map((t, i) => ({ path: `checkins/${i}.md`, size: t.length, text: t })),
       ...(await named('prompts')),
       ...x.manifest.permissions.bundled.map(b => ({ path: b, size: 0, text: '' }))]);
-    return { ...x, feeds, workflows, searches: v.searches || [], editors: v.editors || [], checkins: v.checkins || [], links: v.links || [], ranges: v.ranges || [], tables: v.tables || [] };
+    return { ...x, feeds, workflows, searches: v.searches || [], editors: v.editors || [], checkins: v.checkins || [], links: v.links || [], ranges: v.ranges || [], tables: v.tables || [], panels: v.panels || [] };
   }
   function settingsFor(x, conf){
     const v = conf.settings || {};
@@ -303,6 +305,8 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
       ...(P.normStats(it.stats) ? { stats: P.normStats(it.stats) } : {}),   // 버튼 없는 목록에서 제목 아래 숫자 칸(라벨·값·작은 막대)
       ...(P.normPeople(it.people) ? { people: P.normPeople(it.people) } : {}),   // 버튼 없는 목록에서 동그란 프로필 줄(예: 같은 테이블 상대)
       ...(['up', 'down'].includes(it.tone) ? { tone: it.tone } : {}),   // 손익 색 — up 빨강(이익)·down 파랑(손해)
+      ...(String(it.tab ?? '').trim() ? { tab: clip(String(it.tab).trim(), 20) } : {}),   // 항목 탭(예: 계정) — 플러그인 화면 위 탭 줄에서 고른 탭의 항목만
+      ...(it.drill === true ? { drill: true } : {}),   // 목록에는 안 보이고, 숫자 칸·펼치는 줄의 to 로 들어가는 세부 화면
       ...(Array.isArray(it.starts) ? { starts: it.starts.slice(0, 10).map(x => clip(x, 60)) } : {}),   // 이 항목에 둘 워크플로우 버튼(목록 start 중에서)   // 손익 색 — up 빨강(이익)·down 파랑(손해)
       vars: Object.fromEntries(Object.entries(it.vars && typeof it.vars === 'object' ? it.vars : {}).slice(0, 20).map(([k, v]) => [clip(k, 40), clip(v, k === 'project' ? 30000 : 6000)])),
       // 정렬 칩이 읽는 값 — 숫자나 ISO 날짜 글자. 모르는 값(null·빈 글)은 화면이 늘 맨 뒤로 둔다
@@ -310,8 +314,8 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
         .map(([k, v]) => [k, typeof v === 'number' && Number.isFinite(v) ? v : v == null || v === '' ? null : clip(v, 40)]))
     };
   }
-  async function scriptJob(conn, x, ref, args, cwd){
-    const body = { plugin: { id: x.id, root: x.path }, args, tag: `plugin:${x.id}` };
+  async function scriptJob(conn, x, ref, args, cwd, extra){
+    const body = { plugin: { id: x.id, root: x.path }, args, tag: `plugin:${x.id}`, ...extra };
     if (/^scripts\//.test(ref)) body.plugin_script = ref; else body.script = ref;
     if (cwd) body.cwd = cwd;
     return (await ai(conn, '/v1/jobs', { method: 'POST', body: JSON.stringify(body) })).job;
@@ -332,20 +336,41 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
     return clip(tail || j.error || j.message || '실패했어요', 500);
   };
 
+  function feedArgs(x, conf, feed){
+    const missing = [], settings = settingsFor(x, conf), args = tokens(feed.run).map(a => fill(a, { item: { id: '', title: '', vars: {} }, steps: [] }, settings, missing));
+    if (missing.length) throw fail(400, `설정이 비어 있어요: ${missing.join(' ')}`);
+    return args;
+  }
   async function refreshFeed(p, x, conf, feed, st, conn){
     const f = st.feeds[feed.name] ||= { items: [], first: {} };
     f.running = true; f.started = now(); writeState(p, x.id, st);
-    let fresh = [];
+    let out = null, err = null;
     try {
-      const missing = [], settings = settingsFor(x, conf), args = tokens(feed.run).map(a => fill(a, { item: { id: '', title: '', vars: {} }, steps: [] }, settings, missing));
-      if (missing.length) throw fail(400, `설정이 비어 있어요: ${missing.join(' ')}`);
+      const args = feedArgs(x, conf, feed);
       let job = await scriptJob(conn, x, args[0], args.slice(1));
-      for (let i = 0; i < 60 && !['done', 'error', 'canceled'].includes(job.status); i++){
-        await new Promise(r => setTimeout(r, 2000));
-        job = (await ai(conn, `/v1/jobs/${job.id}`)).job;
+      // 차례(tick)가 쥔 상태라면 기다리는 동안 잠금을 풀어 둔다 — 버튼·실시간 줄이 그 사이 같은 상태 객체(holding)에 바로 반영되게
+      const key = `${p}|${x.id}`, lend = holding.get(key) === st && busy.has(key);
+      if (lend) busy.delete(key);
+      try {
+        // 처음엔 자주 묻는다 — 몇 초 걸리는 목록이 다음 2초를 기다리지 않게
+        for (let i = 0, t0 = Date.now(); Date.now() - t0 < 120000 && !['done', 'error', 'canceled'].includes(job.status); i++){
+          await new Promise(r => setTimeout(r, i < 10 ? 300 : 2000));
+          job = (await ai(conn, `/v1/jobs/${job.id}`)).job;
+        }
+      } finally {
+        if (lend){ while (busy.has(key)) await new Promise(r => setTimeout(r, 50)); busy.add(key); }
       }
       if (job.status !== 'done') throw fail(502, job.status === 'error' ? jobError(job) : '가져오기가 2분 안에 끝나지 않았어요');
-      const out = parseOut(job.result.stdout);
+      out = parseOut(job.result.stdout);
+    } catch (e) { err = e; }
+    await applyFeed(p, x, conf, feed, st, conn, out, err);
+  }
+  // 스크립트 결과(한 번 돌린 것이든 흘려보내기의 한 줄이든)를 목록에 반영한다 — 알림·자동 시작·빠진 항목 처리까지
+  async function applyFeed(p, x, conf, feed, st, conn, out, err){
+    const f = st.feeds[feed.name] ||= { items: [], first: {} };
+    let fresh = [];
+    try {
+      if (err) throw err;
       if (!out || !Array.isArray(out.items)) throw fail(502, '스크립트 결과에 items 목록이 없어요');
       tell(p, x, out);
       const items = out.items.map(normItem).filter(Boolean).slice(0, feed.group ? 600 : 200);   // 묶어 접는 목록(group)은 더 많이 받는다
@@ -1021,6 +1046,7 @@ ${squeeze(result, 12000)}`;
         busy.add(key);
         try {
           const x = await pluginOf(p, x0.id), pc = plugConf(readConf(), p, x.id), st = readState(p, x.id), again = retry.get(key);
+          holding.set(key, st);
           retry.delete(key);
           for (const a of inboxActions(p, x.id)){
             if (st.applied.includes(a.id)) continue;
@@ -1030,6 +1056,7 @@ ${squeeze(result, 12000)}`;
           for (const feed of x.feeds){
             const f = st.feeds[feed.name];
             const watched = feed.live && Date.now() - (viewed.get(key) || 0) < LIVE_SEEN_MS;
+            if (watched && feed.stream && streaming(p, x.id, feed.name)) continue;   // 흘려보내기가 받고 있다
             const interval = watched ? feed.live * 1000 : feed.controls === 'project' ? Math.min(everyOf(pc, feed) * 60000, 30000) : everyOf(pc, feed) * 60000;
             const force = again === 'all' || (again && f && !f.ok);
             if (!force && (!inWindow(feed) || (f && f.at && Date.now() - Date.parse(f.at) < interval))) continue;
@@ -1045,12 +1072,75 @@ ${squeeze(result, 12000)}`;
           st.auto = !!pc.auto;   // 다른 기기도 돌리는 컴퓨터의 자동 시작 상태를 보게
           writeState(p, x.id, st);
         } catch (e) { console.error(`플러그인 실행기 ${p}/${x0.id}: ${e.message}`); }
-        finally { busy.delete(key); }
+        finally { holding.delete(key); busy.delete(key); }
       }
     }
   }
-  let timer = null;
-  function start(){ if (!timer){ timer = setInterval(() => track(tick()).catch(e => console.error(`플러그인 실행기: ${e.message}`)), TICK); timer.unref(); } }
+  /* ---------- 흘려보내기 목록(stream: yes) ----------
+     화면을 보는 동안 스크립트를 --stream 으로 한 번 띄워 두고(pkm-ai-server 의 stream 작업), 스크립트가 바뀔 때마다 내는 JSON 한 줄을
+     STREAM_POLL 마다 받아 바로 목록에 반영한다 — 몇 초마다 스크립트를 새로 띄우지 않는다. 화면을 닫으면(LIVE_SEEN_MS) 끝내고 every 로 돌아간다.
+     AI 서버가 stream 을 모르는 옛 버전이면 live 주기로 가져온다 */
+  const streams = new Map();   // '프로필|플러그인|목록' → { p, id, feed, job, seen, dead, unsupported }
+  const STREAM_POLL = Number(process.env.PKM_STREAM_POLL || 300), STREAM_RETRY_MS = 10000, STREAM_RECHECK_MS = 5 * 60000;
+  const streamKey = (p, id, name) => `${p}|${id}|${name}`;
+  const streaming = (p, id, name) => { const s = streams.get(streamKey(p, id, name)); return !!s && !s.dead && !s.unsupported; };   // dead·unsupported 면 live 주기로
+  let streamBusy = false;
+  async function streamTick(){
+    if (streamBusy) return;
+    streamBusy = true;
+    try {
+      const conf = readConf(), want = new Map();
+      for (const [key, t] of viewed){
+        if (Date.now() - t >= LIVE_SEEN_MS || !conf.ai) continue;
+        const i = key.lastIndexOf('|'), p = key.slice(0, i), id = key.slice(i + 1);
+        if (!mine(p)) continue;
+        let x; try { x = await pluginOf(p, id); } catch { continue; }
+        for (const feed of x.feeds.filter(f => f.stream)) want.set(streamKey(p, id, feed.name), { p, x, feed });
+      }
+      for (const [k, s] of streams) if (!want.has(k)){   // 아무도 안 보면 끝낸다
+        streams.delete(k);
+        if (s.job && !s.dead) ai(conf.ai, `/v1/jobs/${s.job}`, { method: 'DELETE' }).catch(() => {});
+      }
+      for (const [k, { p, x, feed }] of want){
+        let s = streams.get(k);
+        if (s && s.unsupported && Date.now() - s.dead < STREAM_RECHECK_MS) continue;   // 옛 AI 서버 — 업데이트됐을 수 있으니 가끔 다시 본다
+        if (s && !s.unsupported && s.dead && Date.now() - s.dead < STREAM_RETRY_MS) continue;
+        const lock = `${p}|${x.id}`;
+        try {
+          if (!s || s.dead || s.unsupported){
+            const pc = plugConf(conf, p, x.id), args = feedArgs(x, pc, feed);
+            const body = { plugin: { id: x.id, root: x.path }, args: [...args.slice(1), '--stream'], tag: `plugin:${x.id}:stream`, plugin_script: args[0], stream: true };
+            const job = (await ai(conf.ai, '/v1/jobs', { method: 'POST', body: JSON.stringify(body) })).job;
+            s = { p, id: x.id, feed: feed.name, job: job.id, seen: '', dead: job.stream ? 0 : Date.now(), unsupported: !job.stream };
+            streams.set(k, s);
+            if (s.unsupported){ ai(conf.ai, `/v1/jobs/${job.id}`, { method: 'DELETE' }).catch(() => {}); continue; }
+          }
+          const j = (await ai(conf.ai, `/v1/jobs/${s.job}`)).job;
+          const ended = ['done', 'error', 'canceled'].includes(j.status);
+          const fresh = j.last && j.last.out && `${j.last.n}|${j.last.at}` !== s.seen;
+          if (!fresh && !ended) continue;
+          if (busy.has(lock)) continue;   // 그 플러그인의 다른 차례가 상태를 쓰는 중 — 다음에(0.3초 뒤). 긴 새로고침은 기다리는 동안 잠금을 풀어 둠
+          busy.add(lock);
+          try {
+            const st = holding.get(lock) || readState(p, x.id), pc = plugConf(readConf(), p, x.id);
+            if (fresh){ s.seen = `${j.last.n}|${j.last.at}`; let out = null; try { out = JSON.parse(j.last.out); } catch {} await applyFeed(p, x, pc, feed, st, conf.ai, out, null); }
+            if (ended){
+              s.dead = Date.now();
+              if (j.status !== 'canceled') await applyFeed(p, x, pc, feed, st, conf.ai, null, fail(502, j.status === 'error' ? `실시간 연결이 끊겼어요: ${jobError(j)}` : '실시간 연결이 끝났어요'));
+            }
+          } finally { busy.delete(lock); }
+        } catch (e) {
+          if (s) s.dead = Date.now(); else streams.set(k, { p, id: x.id, feed: feed.name, job: null, seen: '', dead: Date.now() });
+          console.error(`흘려보내기 ${k}: ${e.message}`);
+        }
+      }
+    } finally { streamBusy = false; }
+  }
+  let timer = null, streamTimer = null;
+  function start(){
+    if (!timer){ timer = setInterval(() => track(tick()).catch(e => console.error(`플러그인 실행기: ${e.message}`)), TICK); timer.unref(); }
+    if (!streamTimer){ streamTimer = setInterval(() => streamTick().catch(e => console.error(`흘려보내기: ${e.message}`)), STREAM_POLL); streamTimer.unref(); }
+  }
 
   /* ---------- API에서 부르는 것 ---------- */
   function here(p){
@@ -1066,7 +1156,7 @@ ${squeeze(result, 12000)}`;
     const out = {};
     for (const x of list){
       const st = readState(p, x.id), pc = plugConf(c, p, x.id), full = await pluginOf(p, x.id);
-      out[x.id] = { state: st, feeds: full.feeds.map(f => ({ ...f, input_values: !!f.inputs, every: everyOf(pc, f), every_default: f.every })), searches: full.searches.map(s => ({ name: s.name, description: s.description, limit: s.limit })), editors: full.editors, checkins: full.checkins, links: full.links, ranges: full.ranges, tables: full.tables, chats: (x.chats || []).map(c => ({ scope: c.scope, name: c.name, label: c.label })), workflows: full.workflows.map(w => ({ name: w.name, note: w.note || '', ok: w.ok || '', steps: w.steps.map(s => ({ key: s.key, name: s.name, kind: s.kind, ...(s.kind === 'ask' ? { placeholder: s.body } : {}) })) })),
+      out[x.id] = { state: st, feeds: full.feeds.map(f => ({ ...f, input_values: !!f.inputs, every: everyOf(pc, f), every_default: f.every, ...(f.stream ? { streaming: streaming(p, x.id, f.name) } : {}) })), searches: full.searches.map(s => ({ name: s.name, description: s.description, limit: s.limit })), editors: full.editors, checkins: full.checkins, links: full.links, ranges: full.ranges, tables: full.tables, panels: full.panels.map(({ name, description, home }) => ({ name, description, home: !!home })), chats: (x.chats || []).map(c => ({ scope: c.scope, name: c.name, label: c.label })), workflows: full.workflows.map(w => ({ name: w.name, note: w.note || '', ok: w.ok || '', steps: w.steps.map(s => ({ key: s.key, name: s.name, kind: s.kind, ...(s.kind === 'ask' ? { placeholder: s.body } : {}) })) })),
         local: { settings: settingsFor(x, pc), auto: !!pc.auto, auto_since: pc.auto_since || null, every: pc.every || {}, gates: pc.gates || {}, features: featureState(pc), borrowed: pc.borrowed || {} } };
     }
     return { here: here(p), plugins: out, features: FEATURES.map(({ key, label, hint }) => ({ key, label, hint })) };
@@ -1132,6 +1222,37 @@ ${squeeze(result, 12000)}`;
     for (const y of lent) if (y !== id) kick(p, y, 'all');
     return { settings: settingsFor(x, pc), auto: !!pc.auto, auto_since: pc.auto_since, every: pc.every || {}, gates: pc.gates || {}, features: featureState(pc), borrowed: pc.borrowed || {} };
   }
+  // 누른 뒤 3초 안에 안 끝난 스크립트 단계 — 다음 차례(10초)를 기다리지 않고 0.4초마다 잠깐씩 잠가 확인(최대 1분). 잠금을 쥐고 기다리지 않아 실시간 목록을 막지 않음
+  const following = new Set();
+  async function followUp(p, id){
+    const key = `${p}|${id}`;
+    if (following.has(key)) return;
+    following.add(key);
+    try {
+      for (const until = Date.now() + 60000; Date.now() < until;){
+        await new Promise(res => setTimeout(res, 400));
+        if (busy.has(key)) continue;
+        busy.add(key);
+        let more = false;
+        try {
+          const c = readConf(), x = await pluginOf(p, id), pc = plugConf(c, p, id), st = holding.get(key) || readState(p, id);
+          const prior = new Map(st.runs.map(r => [r.id, r.status]));
+          await advance(p, x, pc, st, c.ai).catch(() => {});
+          noteRuns(x, st, p);
+          writeState(p, id, st);
+          const ended = st.runs.filter(r => ['done', 'stopped'].includes(r.status) && prior.get(r.id) !== r.status);
+          if (ended.length){
+            for (const feed of x.feeds.filter(f => f.controls === 'project' || (f.refresh === 'after' && ended.some(r => r.feed === f.name)))) await refreshFeed(p, x, pc, feed, st, c.ai);
+            writeState(p, id, st);
+          }
+          more = st.runs.some(r => ['running', 'queued'].includes(r.status) && (r.steps.find(s => s.status === 'running') || {}).kind === 'script');
+        } catch (e) { console.error(`플러그인 바로 확인 ${key}: ${e.message}`); }
+        finally { busy.delete(key); }
+        if (!more) break;
+      }
+    } finally { following.delete(key); }
+  }
+
   // 누른 것 — 켠 컴퓨터면 바로, 아니면 이 컴퓨터 이름의 받은편지함에 남겨 동기화로 보낸다
   async function act(p, id, a){
     const x = await pluginOf(p, id), action = { ...a, id: 'a' + crypto.randomBytes(6).toString('hex'), at: now(), from: HOST };
@@ -1141,7 +1262,7 @@ ${squeeze(result, 12000)}`;
       for (let i = 0; busy.has(key) && i < 100; i++) await new Promise(r => setTimeout(r, 100));
       busy.add(key);
       try {
-        const st = readState(p, id);
+        const st = holding.get(key) || readState(p, id);
         const prior = new Map(st.runs.map(r => [r.id, r.status]));
         await apply(p, x, st, action, c.ai);
         if (a.type !== 'refresh' && a.type !== 'read_notes'){
@@ -1154,7 +1275,11 @@ ${squeeze(result, 12000)}`;
           }
           noteRuns(x, st, p);
           const ended = st.runs.filter(r => ['done', 'stopped'].includes(r.status) && prior.get(r.id) !== r.status);
-          if (ended.length) for (const feed of x.feeds.filter(f => f.controls === 'project' || (f.refresh === 'after' && ended.some(r => r.feed === f.name)))) await refreshFeed(p, x, plugConf(c, p, id), feed, st, c.ai);
+          if (ended.length){
+            writeState(p, id, st);   // '끝남'을 먼저 보이게 — 목록 새로고침은 그 뒤에
+            for (const feed of x.feeds.filter(f => f.controls === 'project' || (f.refresh === 'after' && ended.some(r => r.feed === f.name)))) await refreshFeed(p, x, plugConf(c, p, id), feed, st, c.ai);
+          }
+          if (st.runs.some(r => ['running', 'queued'].includes(r.status) && (r.steps.find(s => s.status === 'running') || {}).kind === 'script')) followUp(p, id);
         }
         writeState(p, id, st);
         return { applied: true, state: st };
@@ -1276,5 +1401,76 @@ ${squeeze(result, 12000)}`;
     throw fail(404, '없는 주소예요');
   }
 
-  return { tick, start, status, setRunner, setLocal, act, approve, machine, setSecret, here, search, notes, readNotes, browser };
+  /* ---------- 실시간 패널 (docs/PLUGIN.md › 실시간 패널) ----------
+     보는 사람이 있는 동안만 run 스크립트를 흘려보내기로 띄우고 0.15초마다 새 줄을 보는 사람에게 바로 넘긴다(상태 파일·목록을 거치지 않음).
+     명령은 cmd 스크립트에 패널이 준 인자를 붙여 한 번 돌리고 결과(JSON)를 돌려준다 */
+  const panels = new Map();   // 프로필|플러그인|이름 → { subs, job, seen, last, timer, retryAt }
+  async function panelOf(p, id, name){
+    const x = await pluginOf(p, id), g = x.panels.find(g => g.name === name);
+    if (!g) throw fail(404, '그런 실시간 패널이 없어요');
+    return { x, g };
+  }
+  const panelArgs = (x, conf, run) => {
+    const missing = [], args = tokens(run).map(a => fill(a, { item: { id: '', title: '', vars: {} }, steps: [] }, settingsFor(x, conf), missing));
+    if (missing.length) throw fail(400, `설정이 비어 있어요: ${missing.join(' ')}`);
+    return args;
+  };
+  async function panelHtml(p, id, name){
+    const { x, g } = await panelOf(p, id, name);
+    return { name: g.name, description: g.description || '', live: !!g.run, cmd: !!g.cmd, html: await fs.promises.readFile(path.join(x.path, g.html), 'utf8') };
+  }
+  async function panelPoll(s){
+    if (s.busy) return;
+    s.busy = true;
+    const tell = m => { s.last = m.type === 'live' ? m : s.last; for (const f of s.subs) try { f(m); } catch {} };
+    try {
+      const conf = readConf();
+      if (!s.job){
+        if (Date.now() < s.retryAt) return;
+        s.retryAt = Date.now() + 3000;
+        const { x, g } = await panelOf(s.p, s.id, s.name), args = panelArgs(x, plugConf(conf, s.p, s.id), g.run);
+        const job = (await ai(conf.ai, '/v1/jobs', { method: 'POST', body: JSON.stringify({ plugin: { id: x.id, root: x.path }, args: [...args.slice(1), '--stream'], tag: `plugin:${x.id}:panel`, plugin_script: args[0], stream: true }) })).job;
+        if (!job.stream){ ai(conf.ai, `/v1/jobs/${job.id}`, { method: 'DELETE' }).catch(() => {}); s.retryAt = Date.now() + 60000; return tell({ type: 'error', error: '이 컴퓨터의 pkm-ai-server가 흘려보내기를 모르는 옛 버전이에요' }); }
+        s.job = job.id; s.seen = '';
+      }
+      const j = (await ai(conf.ai, `/v1/jobs/${s.job}`)).job;
+      if (j.last && j.last.out && `${j.last.n}|${j.last.at}` !== s.seen){ s.seen = `${j.last.n}|${j.last.at}`; tell({ type: 'live', data: j.last.out }); }
+      if (['done', 'error', 'canceled'].includes(j.status)){ s.job = null; s.retryAt = Date.now() + 1500; tell({ type: 'error', error: j.status === 'error' ? jobError(j) : '실시간 연결이 끊겨 다시 잇는 중이에요' }); }
+    } catch (e) { s.job = null; tell({ type: 'error', error: e.message }); }
+    finally { s.busy = false; }
+  }
+  // 보는 사람(send) 하나를 붙인다. 돌려주는 함수를 부르면 뗀다 — 마지막 사람이 떠나면 흘려보내기를 끝낸다
+  async function panelLive(p, id, name, send){
+    const { g } = await panelOf(p, id, name);
+    if (!g.run) throw fail(400, '이 패널에는 run이 없어요');
+    const key = `${p}|${id}|${name}`;
+    let s = panels.get(key);
+    if (!s){ s = { p, id, name, subs: new Set(), job: null, seen: '', last: null, timer: null, retryAt: 0 }; panels.set(key, s); }
+    s.subs.add(send);
+    if (s.last) send(s.last);
+    if (!s.timer){ s.timer = setInterval(() => panelPoll(s), 150); s.timer.unref?.(); panelPoll(s); }
+    return () => {
+      s.subs.delete(send);
+      if (s.subs.size) return;
+      clearInterval(s.timer); panels.delete(key);
+      const c = readConf(); if (s.job && c.ai) ai(c.ai, `/v1/jobs/${s.job}`, { method: 'DELETE' }).catch(() => {});
+    };
+  }
+  async function panelCmd(p, id, name, args){
+    if (!Array.isArray(args) || args.length > 20 || args.some(a => typeof a !== 'string' || a.length > 4000)) throw fail(400, '명령 인자는 글자 20개까지예요');
+    const { x, g } = await panelOf(p, id, name);
+    if (!g.cmd) throw fail(400, '이 패널에는 cmd가 없어요');
+    const conf = readConf(), base = panelArgs(x, plugConf(conf, p, id), g.cmd);
+    let job = await scriptJob(conf.ai, x, base[0], [...base.slice(1), ...args], null, { quick: true });   // 화면에서 누른 짧은 명령 — 목록 새로고침 뒤에 줄 서지 않게(옛 AI 서버는 이 칸을 무시)
+    for (const t0 = Date.now(); !['done', 'error', 'canceled'].includes(job.status);){
+      if (Date.now() - t0 > 30000) throw fail(504, '명령이 30초 안에 끝나지 않았어요');
+      await new Promise(r => setTimeout(r, 30));
+      job = (await ai(conf.ai, `/v1/jobs/${job.id}`)).job;
+    }
+    if (job.status !== 'done') return { ok: false, error: jobError(job) };
+    const out = parseOut(job.result.stdout);
+    return { ok: !(out && out.ok === false), out };
+  }
+
+  return { tick, start, status, setRunner, setLocal, act, approve, machine, setSecret, here, search, notes, readNotes, browser, streamTick, panelHtml, panelLive, panelCmd };
 }
