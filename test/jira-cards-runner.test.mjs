@@ -115,7 +115,7 @@ test("'나한테 할당된 티켓' 자동 시작: 카드가 있는 티켓은 건
   for (let i = 0; i < 20; i++) await runner.tick();
   const runs = (await state()).runs.filter(r => r.feed === MINE);
   assert.deepEqual(runs.map(r => [r.item.id, r.workflow, r.by, r.status]), [['MPEN-8', '카드에 추가', 'auto', 'input']]);
-  assert.deepEqual(runs[0].steps[0].ask.choices.map(c => c.value), ['todo', 'card', 'no'], '상위 티켓 카드가 있으면 할 일 줄로 먼저 권한다');
+  assert.deepEqual(runs[0].steps[0].ask.choices.map(c => c.value), ['todo:t3', 'card', 'no'], '상위 티켓 카드가 있으면 할 일 줄로 먼저 권한다');
   assert.equal(posts.length, before);
   await runner.setLocal(P, ID, { auto: false });
 });

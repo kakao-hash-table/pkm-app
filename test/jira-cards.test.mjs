@@ -81,7 +81,7 @@ test('cards: 카드 상태와 지라 상태가 어긋난 내 티켓만 — 대�
   ], '배포를 기다리는 카드(규칙 없음)·이미 맞는 것·남의 티켓·보관한 카드·지라에 없는 키·티켓 없는 카드는 뺀다');
   assert.equal(r.items.find(i => i.id === 'MPEN-3').version, 'waiting|PR중|3', '카드 상태나 지라 상태가 바뀌면 version이 달라져 멈춘 실행을 새로 시작할 수 있다');
   assert.equal(r.items[0].url, `${base}/browse/${r.items[0].id}`);
-  assert.match(r.note, /카드 11장 가운데 지라 티켓과 이어진 9장/);
+  assert.match(r.note, /카드 11장과 끝낸 할 일 줄에서 지라 티켓 9개를 봤어요/);
   assert.equal(posts.length, 0, '목록은 읽기만 한다');
   // 규칙을 설정에서 바꿀 수 있다: 줄이 없는 상태는 건드리지 않고, 괄호 없는 기다림은 모든 기다림
   const custom = await run('cards', '--map=기다림 -> Resolved\n완료 => In Dev');
@@ -197,6 +197,17 @@ test('on_card: 10초 안에 되돌리면 하지 않고, 기다리는 이유만 �
   assert.equal(b.calls.length, 0);
 });
 
+test('on_card: 상위 카드의 할 일 줄을 체크해도 맞추고, 그 카드에 이어진 항목(줄마다 티켓)을 모두 시작한다', async () => {
+  const b = board_();
+  b.tasks[0].todos = [{ t: 'MPEN-31 하위 하나', d: false }, { t: 'MPEN-32 하위 둘', d: false }];
+  b.watch();
+  b.tasks[0].todos = [{ t: 'MPEN-31 하위 하나', d: true }, { t: 'MPEN-32 하위 둘', d: true }]; b.watch();
+  assert.deepEqual(b.timers.map(t => t.ms), [10000], '줄 체크도 바뀐 것');
+  b.items.fresh = [{ id: 'MPEN-31', vars: { key: 'MPEN-31', card: 't3', to: 'Closed' } }, { id: 'MPEN-32', vars: { key: 'MPEN-32', card: 't3', to: 'Closed' } }, { id: 'MPEN-6', vars: { key: 'MPEN-6', card: 't6' } }];
+  await b.fire();
+  assert.deepEqual(b.calls.filter(c => c[1] === 'start').map(c => c[3]), ['MPEN-31', 'MPEN-32']);
+});
+
 test('검사기: on_card는 start에 적은 워크플로우 이름이어야 한다 — 지라 자동 작업의 목록·워크플로·설정', async () => {
   const { createRequire } = await import('node:module');
   const P = createRequire(import.meta.url)('../web/js/pkm-plugin.js');
@@ -233,8 +244,8 @@ test('add: 카드에 넣을지 묻고 — 상위 카드가 있으면 할 일 줄
   fs.writeFileSync(path.join(board, 'ADD-10 상위 작업.md'), '---\ntype: project\nid: tp10\ntitle: ADD-10 상위 작업\nstatus: doing\ncreated: "2026-11-20"\n---\n\n# 할 일\n- [x] ADD-9 먼저 한 것\n- [ ] 다른 일\n\n# 메모\n- 메모\n');
   let r = await run('add', '--key=ADD-11', '--summary=하위 작업 하나', '--parent=ADD-10');
   assert.equal(r.ask.inline, true);
-  assert.deepEqual(r.ask.choices.map(c => [c.value, !!c.recommended]), [['todo', true], ['card', false], ['no', false]]);
-  r = await run('add', '--key=ADD-11', '--summary=하위 작업 하나', '--parent=ADD-10', '--answer=todo');
+  assert.deepEqual(r.ask.choices.map(c => [c.value, !!c.recommended]), [['todo:tp10', true], ['card', false], ['no', false]]);
+  r = await run('add', '--key=ADD-11', '--summary=하위 작업 하나', '--parent=ADD-10', '--answer=todo:tp10');
   assert.equal(r.card, 'tp10');
   assert.match(fs.readFileSync(path.join(board, 'ADD-10 상위 작업.md'), 'utf8'), /# 할 일\n- \[x\] ADD-9 먼저 한 것\n- \[ \] 다른 일\n- \[ \] ADD-11 하위 작업 하나\n\n# 메모/);
   r = await run('add', '--key=ADD-11', '--summary=하위 작업 하나', '--parent=ADD-10');
@@ -242,9 +253,11 @@ test('add: 카드에 넣을지 묻고 — 상위 카드가 있으면 할 일 줄
 
   r = await run('add', '--key=ADD-12', '--summary=혼자 하는 일');
   assert.deepEqual(r.ask.choices.map(c => [c.value, !!c.recommended]), [['card', true], ['no', false]]);
+  issue('ADD-12', '혼자 하는 일', 'prog');
   r = await run('add', '--key=ADD-12', '--summary=혼자 하는 일', '--answer=card');
   const made = fs.readFileSync(path.join(board, 'ADD-12 혼자 하는 일.md'), 'utf8');
-  assert.match(made, /^---\ntype: project\nid: t\w+\ntitle: ADD-12 혼자 하는 일\nstatus: todo\n/);
+  assert.match(made, /^---\ntype: project\nid: t\w+\ntitle: ADD-12 혼자 하는 일\nstatus: doing\n/, '지라가 진행 중이면 카드도 진행 — 대기로 만들면 상태 맞추기가 지라를 Open으로 되돌리자고 한다');
+  delete issues['ADD-12'];
   assert.match(made, new RegExp(`- 지라: \\[ADD-12\\]\\(${base}/browse/ADD-12\\)`));
   assert.match(made, new RegExp(`id: ${r.card}\\n`));
 
@@ -252,6 +265,34 @@ test('add: 카드에 넣을지 묻고 — 상위 카드가 있으면 할 일 줄
   assert.equal(r.outcome.title, '안 넣음');
   assert.equal(fs.existsSync(path.join(board, 'ADD-13 안 넣을 일.md')), false);
   assert.equal(posts.length, before, '지라 상태는 바꾸지 않는다');
+});
+
+test('add: 되풀이되는 일 — 제목 [태그]가 든 최근 카드의 할 일 줄로 먼저 권하고(오래된 카드·보관한 카드는 빼고), 이미 끝난 티켓은 체크해서 넣는다', async () => {
+  const today = new Date(), d = n => { const x = new Date(today - n * 86400000); return `"${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}"`; };
+  card('이번 주 리포트정리 하기', { id: 'tw1', title: '이번 주 리포트정리 하기', status: 'done', created: d(1) });
+  card('옛 리포트정리', { id: 'tw0', title: '옛 리포트정리', status: 'done', created: d(40) });
+  card('보관한 리포트정리', { id: 'tw9', title: '보관한 리포트정리', status: 'done', created: d(1), archived: d(1) });
+  issue('ADD-20', '[리포트정리] 3주차 PC 리포트', 'open', { created: new Date().toISOString() });
+  let r = await run('add', '--key=ADD-20', '--summary=[리포트정리] 3주차 PC 리포트');
+  assert.deepEqual(r.ask.choices.map(c => [c.value, !!c.recommended]), [['todo:tw1', true], ['card', false], ['no', false]]);
+  issues['ADD-20'].fields.status = ST.closed;
+  r = await run('add', '--key=ADD-20', '--summary=[리포트정리] 3주차 PC 리포트', '--answer=todo:tw1');
+  assert.match(fs.readFileSync(path.join(board, '이번 주 리포트정리 하기.md'), 'utf8'), /# 할 일\n- \[x\] ADD-20 \[리포트정리\] 3주차 PC 리포트\n/);
+  delete issues['ADD-20'];
+});
+
+test('cards·sync: 상위 카드의 할 일 줄을 체크하면 그 티켓을 완료 규칙(Closed)으로 — 체크 안 한 줄은 건드리지 않는다', async () => {
+  fs.writeFileSync(path.join(board, 'LINE-1 상위.md'), '---\ntype: project\nid: tl1\ntitle: LINE-1 상위\nstatus: waiting\nwaiting_on: 배포\ncreated: "2026-11-20"\n---\n\n# 할 일\n- [x] LINE-2 끝낸 하위 (PR #1)\n- [ ] LINE-3 남은 하위\n- [x] 키 없는 줄\n\n# 메모\n');
+  issue('LINE-1', '상위', 'prog'); issue('LINE-2', '끝낸 하위', 'prog'); issue('LINE-3', '남은 하위', 'prog');
+  const list = await run('cards', '--jql=x');
+  const mine = list.items.filter(i => i.id.startsWith('LINE-'));
+  assert.deepEqual(mine.map(i => [i.id, i.vars.card, i.vars.to, i.meta[0]]), [['LINE-2', 'tl1', 'Closed', "카드 'LINE-1 상위' 할 일 ✓"]], '상위 카드는 기다림(배포)이라 맞출 것이 없고, 남은 줄은 그대로');
+  let r = await sync('LINE-2', '--card=tl1');
+  assert.equal(r.changed, true); assert.equal(issues['LINE-2'].fields.status, ST.closed);
+  r = await sync('LINE-3', '--card=tl1');
+  assert.equal(r.changed, false); assert.match(r.summary, /할 일 남음/);
+  assert.equal(issues['LINE-3'].fields.status, ST.prog);
+  for (const k of ['LINE-1', 'LINE-2', 'LINE-3']) delete issues[k];
 });
 
 test('on_card: 저장이 끝났을 때와 밖에서 바뀐 내용을 다시 읽었을 때 카드 변화를 본다', () => {

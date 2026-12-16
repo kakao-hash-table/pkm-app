@@ -4984,7 +4984,7 @@ function plCardLine(c){
    토스트의 [되돌리기]로 바로 물릴 수 있으니 마지막으로 바뀐 뒤 10초를 기다리고, 그 사이 처음 상태로 돌아왔으면 하지 않는다.
    이 컴퓨터가 플러그인을 돌릴 때만 한다. 새로 생긴 카드와 화면을 처음 열 때 읽은 상태는 '바뀐 것'으로 치지 않는다 */
 const PLC = { seen:{}, from:{}, timers:{}, wait:10000 };
-const plCardSig = t => `${t.status}|${t.status === '기다림' ? t.waitOn || '' : ''}`;
+const plCardSig = t => `${t.status}|${t.status === '기다림' ? t.waitOn || '' : ''}|${(Array.isArray(t.todos) ? t.todos : []).filter(x => x && x.d).length}`;   // 할 일 줄 체크도 — 상위 카드의 할 일 줄로 다루는 티켓
 function plCardsWatch(n){   // 저장이 끝났을 때와 밖에서 바뀐 내용을 불러왔을 때 부른다(파일이 이미 디스크에 있을 때)
   const D = PROFILES[n]; if (!D || !Array.isArray(D.tasks)) return;
   const was = PLC.seen[n], now = Object.fromEntries(D.tasks.map(t => [t.id, plCardSig(t)]));
@@ -5010,9 +5010,10 @@ async function plCardChanged(n, cardId){
       if (!wf || !(f.starts || []).includes(wf)) continue;
       await papi(`/plugins/${id}/act`, { type:'refresh', feed:f.name });
       await settle();
-      const hit = (feedOf(id, f.name).items || []).find(i => i.vars && i.vars.card === cardId);
+      // 카드 하나에 여러 항목이 이어질 수 있다(할 일 줄마다 티켓) — 어긋난 것을 다 맞춘다. 알림은 첫 것만 기다린다
+      const hits = (feedOf(id, f.name).items || []).filter(i => i.vars && i.vars.card === cardId), hit = hits[0];
       if (!hit) continue;   // 맞출 것이 없다(이미 맞거나, 이어진 항목이 없는 카드)
-      await papi(`/plugins/${id}/act`, { type:'start', feed:f.name, item:hit.id, workflow:wf });
+      for (const h of hits) await papi(`/plugins/${id}/act`, { type:'start', feed:f.name, item:h.id, workflow:wf }).catch(() => {});
       for (let i = 0; i < 14; i++){   // 결과 한 줄을 알림으로 — 보드에서 바꿨을 때도 맞춰졌는지 알 수 있게
         await new Promise(r => setTimeout(r, 1500)); await settle();
         const r = (((PL.st.plugins[id] || {}).state || {}).runs || []).find(z => z.feed === f.name && z.item.id === hit.id && z.workflow === wf);
