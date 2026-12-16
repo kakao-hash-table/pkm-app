@@ -129,7 +129,7 @@ async function main(){
   const report = readJSON(path.join(dir, 'report.json'));
   const fixed = ((report && Array.isArray(report.repos)) ? report.repos : []).filter(r => r && r.name && r.status === 'fixed');
   if (!fixed.length) done({ summary: '올릴 것이 없어요' });   // 해당 없음·고친 곳 없음 — 묻지 않고 끝낸다
-  const base = summarize(report);
+  const base = summarize(report, readJSON(path.join(dir, 'risk.json')));
   const stateFile = path.join(dir, 'ship.json');
   const state = readJSON(stateFile) || {};
   const save = () => fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
