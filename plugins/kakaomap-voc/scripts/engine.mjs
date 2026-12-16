@@ -38,7 +38,7 @@ const SITES = [
   [/(^|\.)dcinside\.com$/, '디시인사이드'], [/(^|\.)clien\.net$/, '클리앙'], [/(^|\.)ppomppu\.co\.kr$/, '뽐뿌'], [/(^|\.)fmkorea\.com$/, '에펨코리아'],
   [/(^|\.)theqoo\.net$/, '더쿠'], [/(^|\.)ruliweb\.com$/, '루리웹'], [/(^|\.)instiz\.net$/, '인스티즈'], [/(^|\.)82cook\.com$/, '82쿡'], [/(^|\.)mlbpark\.donga\.com$/, 'MLB파크'],
   [/(^|\.)bobaedream\.co\.kr$/, '보배드림'], [/(^|\.)todayhumor\.co\.kr$/, '오늘의유머'], [/(^|\.)teamblind\.com$/, '블라인드'],
-  [/^cafe\.naver\.com$/, '네이버 카페'], [/^(m\.)?blog\.naver\.com$/, '네이버 블로그'], [/^(m\.)?kin\.naver\.com$/, '지식iN'], [/^cafe\.daum\.net$/, '다음 카페'],
+  [/^(m\.)?cafe\.naver\.com$/, '네이버 카페'], [/^(m\.)?blog\.naver\.com$/, '네이버 블로그'], [/^(m\.)?kin\.naver\.com$/, '지식iN'], [/^cafe\.daum\.net$/, '다음 카페'],
   [/(^|\.)tistory\.com$/, '티스토리'], [/(^|\.)brunch\.co\.kr$/, '브런치'], [/(^|\.)(x|twitter)\.com$/, 'X'], [/(^|\.)instagram\.com$/, '인스타그램'],
   [/(^|\.)threads\.(net|com)$/, '스레드'], [/(^|\.)bsky\.app$/, '블루스카이'], [/(^|\.)(youtube\.com|youtu\.be)$/, '유튜브'],
   [/^(apps\.apple\.com|play\.google\.com)$/, '앱 리뷰'], [/(^|\.)reddit\.com$/, 'Reddit']

@@ -5,6 +5,7 @@
 // 워크플로우
 //   collect   디시인사이드 검색·다음/네이버 검색 API·유튜브 Data API → 새 글 저장 → _posts(분류 기다리는 글)
 //   sns-prep → (브라우저 단계) → sns-save --result      스레드 검색 화면을 내 로그인으로 본 결과
+//   web-prep → (브라우저 단계) → sns-save --via=web     네이버 블로그·카페·지식iN(·구글) 검색 화면을 로그인 없이 본 결과
 //   paste-prep --text                                    붙여 넣은 글(앱 리뷰·블라인드·사내 VOC)
 //   classify-save --batch --analysis                     AI 분류 → 의견 묶음에 넣기
 //   posts --cid · hide --cid [--answer] · tidy-prep · tidy-save --plan
@@ -127,6 +128,11 @@ function snsList(){
   if (!snsOn()) return { items: [], note: "설정에서 '스레드 보기'를 켜면 모아요" };
   return { items: [{ id: `sns-${TODAY}`, title: `${TODAY} 스레드 보기`, meta: [`키워드마다 ${int(args.limit, 20, 5, 50)}개까지`, '로그인은 [준비와 설정 › 브라우저 로그인]에서 한 번만'], vars: {} }] };
 }
+function webList(){
+  const sites = webSites();
+  if (!sites.length) return { items: [], note: "설정에서 '브라우저로 볼 검색'을 적으면 모아요" };
+  return { items: [{ id: `web-${TODAY}`, title: `${TODAY} 검색 보기`, meta: [sites.map(k => WEB[k].name).join('·'), `화면마다 ${int(args.limit, 15, 5, 40)}개까지`, '로그인 없이'], vars: {} }] };
+}
 const pasteList = () => ({ items: [{ id: 'paste', title: '글 붙여 넣기', meta: ['앱 리뷰·블라인드·사내 VOC처럼 직접 모은 글을 주소와 함께 넣어요'], vars: {} }] });
 function item(db, c, s){
   const isNew = +NOW - +new Date(c.created) < 2 * 86400000;
@@ -212,14 +218,33 @@ function snsPrep(){
     _browser: { allow: THREADS.hosts, tab: 'sns' } };
 }
 function snsSave(){
-  const r = json(args.result, '브라우저 결과'), db = load(), days = int(args.days, 3, 1, 30);
-  const hits = (Array.isArray(r.posts) ? r.posts : []).slice(0, 200).filter(p => p && /^https:\/\//.test(String(p.url || ''))).map(p => ({ url: String(p.url), title: E.str(p.title, 200), text: String(p.text || '').slice(0, 2000), at: E.kst(p.at), via: 'SNS(내 브라우저)', site: E.siteOf(p.url) }));
+  const r = json(args.result, '브라우저 결과'), db = load(), days = int(args.days, 3, 1, 30), web = args.via === 'web', label = web ? '검색' : 'SNS';
+  const hits = (Array.isArray(r.posts) ? r.posts : []).slice(0, 200).filter(p => p && /^https:\/\//.test(String(p.url || ''))).map(p => ({ url: String(p.url), title: E.str(p.title, 200), text: String(p.text || '').slice(0, 2000), at: E.kst(p.at), via: web ? `${E.str(p.site, 20) || '검색'}(내 브라우저)` : 'SNS(내 브라우저)', site: E.siteOf(p.url) }));
   const s = store(db, hits, { since: +NOW - days * 86400000, exclude: E.lines(args.exclude) });
   const blocked = (Array.isArray(r.blocked) ? r.blocked : []).map(b => `${E.str(b && b.site, 20)}: ${E.str(b && b.why, 120)}`).filter(x => x.length > 2);
   db.last = { at: AT, added: s.added, notes: blocked };
   const out = handOff(db, int(args.limit, 60, 5, 120));
-  return { summary: `SNS 새 글 ${s.added}개${blocked.length ? ` · 못 본 곳 ${blocked.length}` : ''}`, ...out,
-    ...(out.has ? {} : { verdict: { tone: blocked.length ? 'bad' : 'ok', title: 'SNS에서 새 카카오맵 이야기가 없어요', text: blocked.join(' / ') || E.str(r.note, 200) } }) };
+  return { summary: `${label} 새 글 ${s.added}개${blocked.length ? ` · 못 본 곳 ${blocked.length}` : ''}`, ...out,
+    ...(out.has ? {} : { verdict: { tone: blocked.length ? 'bad' : 'ok', title: `${label}에서 새 카카오맵 이야기가 없어요`, text: blocked.join(' / ') || E.str(r.note, 200) } }) };
+}
+
+/* ---------- 검색 화면(구글·네이버, 로그인 없이 내 브라우저로) ---------- */
+// 키 발급 없이 더 넓게 — 검색 결과 화면만 읽고 글은 열지 않는다. 이 검색 화면들은 robots.txt가 자동 수집을 막아 두어서,
+// 사람이 보듯 내 브라우저로 하루 한 번 몇 화면만 본다(설정에서 끔). 캡차가 뜨면 풀지 않고 넘긴다
+const period = days => (days <= 1 ? { g: 'd', n: '1d' } : days <= 7 ? { g: 'w', n: '1w' } : { g: 'm', n: '1m' });
+const WEB = {
+  google: { name: '구글', hosts: ['www.google.com', 'google.com', 'consent.google.com'], url: (k, d) => `https://www.google.com/search?q=${encodeURIComponent(`"${k}"`)}&tbs=qdr:${period(d).g}&hl=ko&gl=kr&num=30` },
+  naver_blog: { name: '네이버 블로그', hosts: ['search.naver.com'], url: (k, d) => `https://search.naver.com/search.naver?ssc=tab.blog.all&query=${encodeURIComponent(k)}&sm=tab_opt&nso=so%3Add%2Cp%3A${period(d).n}` },
+  naver_cafe: { name: '네이버 카페', hosts: ['search.naver.com'], url: (k, d) => `https://search.naver.com/search.naver?ssc=tab.cafe.all&query=${encodeURIComponent(k)}&sm=tab_opt&nso=so%3Add%2Cp%3A${period(d).n}` },
+  naver_kin: { name: '네이버 지식iN', hosts: ['search.naver.com'], url: (k, d) => `https://search.naver.com/search.naver?ssc=tab.kin.kqna&query=${encodeURIComponent(k)}&sm=tab_opt&nso=so%3Add%2Cp%3A${period(d).n}` } };
+const webSites = () => [...new Set(String(args.sites ?? 'naver_blog, naver_cafe, naver_kin').split(/[\s,]+/).filter(k => WEB[k]))];
+function webPrep(){
+  const sites = webSites();
+  if (!sites.length) fail("설정에서 '브라우저로 볼 검색'을 적어 주세요(google, naver_blog, naver_cafe, naver_kin)");
+  const kws = KEYWORDS().slice(0, 2), limit = int(args.limit, 15, 5, 40), days = int(args.days, 3, 1, 30);
+  const targets = sites.flatMap(k => kws.map(w => `- ${WEB[k].name} · "${w}": ${WEB[k].url(w, days)}`)).join('\n');
+  return { summary: `${sites.map(k => WEB[k].name).join('·')} · 키워드 ${kws.length}개`, targets, limit, since: new Date(+NOW - days * 86400000 + 9 * 3600000).toISOString().slice(0, 10), keywords: kws.join(', '),
+    _browser: { allow: [...new Set(sites.flatMap(k => WEB[k].hosts))], tab: 'web' } };
 }
 
 /* ---------- 붙여 넣기 ---------- */
@@ -326,9 +351,9 @@ function tidySave(){
     findings: plan.merges.filter(m => db.clusters[m.into]).map(m => ({ tag: '합침', title: db.clusters[m.into].title, text: m.from.map(f => db.clusters[f] ? db.clusters[f].title : f).join(' · ') })).slice(0, 40) };
 }
 
-const CMD = { 'collect-list': collectList, 'sns-list': snsList, 'paste-list': pasteList, 'clusters-list': clustersList, 'hidden-list': hiddenList, 'tidy-list': tidyList,
+const CMD = { 'collect-list': collectList, 'sns-list': snsList, 'web-list': webList, 'paste-list': pasteList, 'clusters-list': clustersList, 'hidden-list': hiddenList, 'tidy-list': tidyList,
   'redo-list': redoList, 'redo-prep': redoPrep,
-  collect, 'sns-prep': snsPrep, 'sns-save': snsSave, 'paste-prep': pastePrep, 'classify-save': classifySave, posts, hide, 'tidy-prep': tidyPrep, 'tidy-save': tidySave };
+  collect, 'sns-prep': snsPrep, 'sns-save': snsSave, 'web-prep': webPrep, 'paste-prep': pastePrep, 'classify-save': classifySave, posts, hide, 'tidy-prep': tidyPrep, 'tidy-save': tidySave };
 async function main(){
   if (argLost) return { error: '앞 단계 결과 파일을 찾지 못했어요(하루가 지나 지워졌을 수 있어요). 앞 단계부터 다시 해 주세요' };
   if (!fs.existsSync(path.join(profile, '_설정.md'))) return { error: `프로필 폴더를 찾지 못했어요: ${profile}` };

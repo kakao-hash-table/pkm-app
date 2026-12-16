@@ -62,7 +62,7 @@ after(() => { web.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
 test('규격 검사를 통과하고, 워크플로우의 자리는 모두 앞 단계·항목·설정으로 채워진다', async () => {
   const r = await plugins.inspect({ local: PLUGIN });
   assert.equal(r.ok, true, (r.errors || []).join('\n'));
-  assert.deepEqual(r.feeds.map(f => f.name), ['의견 묶음', '수집', 'SNS 모으기', '붙여 넣기', '묶음 다시 정리', '숨긴 묶음', '형식 바뀜 다시 정리']);
+  assert.deepEqual(r.feeds.map(f => f.name), ['의견 묶음', '수집', 'SNS 모으기', '검색 모으기', '붙여 넣기', '묶음 다시 정리', '숨긴 묶음', '형식 바뀜 다시 정리']);
 });
 
 test('엔진 — 디시 검색 읽기, 같은 글 주소, 장소 공유 문구 빼기, 본문 꺼내기, 날짜', () => {
@@ -203,4 +203,32 @@ test('목록 원문 링크 — 서식 글자는 바꾸고, 주소의 괄호는 �
   assert.doesNotMatch(L[2], /원문 ↗|javascript/);
   assert.equal(L.filter(l => l.startsWith('- ')).length, 15);
   assert.match(t, /최근 15개만 — 모두 17개는 \[원문 보기\]에서$/);
+});
+
+test('검색 모으기 — 키 없이 구글·네이버 검색 화면만 로그인 없이 보고, 결과는 같은 분류로 간다', async () => {
+  const p = await run('web-prep', { sites: 'google, naver_blog, naver_cafe', keywords: '카카오맵\n카카오 지도\n카카오지도', limit: '10', days: '3' });
+  assert.deepEqual(p._browser.allow.sort(), ['consent.google.com', 'google.com', 'search.naver.com', 'www.google.com']);
+  assert.equal(p._browser.tab, 'web');
+  assert.equal(p.targets.split('\n').length, 6, '검색 3곳 × 키워드 2개');
+  assert.match(p.targets, /google\.com\/search\?q=%22%EC%B9%B4.*tbs=qdr:w/);
+  assert.match(p.targets, /ssc=tab\.blog\.all.*nso=so%3Add%2Cp%3A1w/);
+  assert.match(p.targets, /ssc=tab\.cafe\.all/);
+  assert.doesNotMatch(p.targets, /kin/);
+  assert.match((await run('web-prep', { sites: '', keywords: '카카오맵' })).error, /브라우저로 볼 검색/);
+  const def = await run('web-prep', { keywords: '카카오맵' });
+  assert.deepEqual(def._browser.allow, ['search.naver.com'], '기본은 네이버만(구글은 캡차가 잦아 꺼 둠)');
+  assert.match(def.targets, /ssc=tab\.kin\.kqna.*p%3A1w/);
+  assert.equal((await run('web-list', { sites: 'nope' })).items.length, 0);
+  assert.match((await run('web-list', { sites: 'google,naver_kin' })).items[0].meta[0], /^구글·네이버 지식iN$/);
+  const prompt = fs.readFileSync(path.join(PLUGIN, 'prompts/웹검색.md'), 'utf8');
+  assert.match(prompt, /로그인하지 마/); assert.match(prompt, /캡차.*풀거나 우회하지 말고/);
+  const s = await run('sns-save', { via: 'web', result: { posts: [
+    { site: '네이버 블로그', url: 'https://m.blog.naver.com/me/223001', title: '카카오맵 도보 길찾기 후기', text: '카카오맵 도보 안내가 돌아가요', at: '2026-12-14' },
+    { site: '구글', url: 'https://www.clien.net/service/board/park/9001', title: '카카오맵 버스 도착 정보', text: '카카오맵 버스 도착이 또 틀려요', at: '' },
+    { site: '네이버 카페', url: 'https://cafe.naver.com/x/1', title: '점심', text: '오늘 뭐 먹지', at: '2026-12-14' }],
+    blocked: [{ site: '구글', why: '캡차' }], note: '' }, keywords: '카카오맵', days: '3' });
+  assert.match(s.summary, /^검색 새 글 2개 · 못 본 곳 1$/);
+  const d = db(), b = Object.values(d.posts).find(x => /223001/.test(x.url));
+  assert.equal(b.site, '네이버 블로그'); assert.equal(b.via, '네이버 블로그(내 브라우저)');
+  assert.equal(Object.values(d.posts).find(x => /9001/.test(x.url)).site, '클리앙');
 });
