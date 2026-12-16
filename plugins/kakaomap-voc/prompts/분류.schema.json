@@ -1,0 +1,31 @@
+{
+ "type": "object",
+ "properties": {
+  "_analysis": {
+   "type": "object",
+   "properties": {
+    "posts": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "post": { "type": "integer" },
+       "relevant": { "type": "boolean" },
+       "why": { "type": "string" },
+       "area": { "type": "string" },
+       "type": { "type": "string", "enum": ["불만", "버그", "요청", "칭찬", "질문", "비교"] },
+       "sentiment": { "type": "integer" },
+       "gist": { "type": "string" },
+       "cluster": { "type": "string" },
+       "new_title": { "type": "string" }
+      },
+      "required": ["post", "relevant", "why", "area", "type", "sentiment", "gist", "cluster", "new_title"]
+     }
+    },
+    "note": { "type": "string" }
+   },
+   "required": ["posts", "note"]
+  }
+ },
+ "required": ["_analysis"]
+}

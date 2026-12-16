@@ -1,0 +1,15 @@
+{
+ "type": "object",
+ "properties": {
+  "_plan": {
+   "type": "object",
+   "properties": {
+    "merges": { "type": "array", "items": { "type": "object", "properties": { "into": { "type": "string" }, "from": { "type": "array", "items": { "type": "string" } } }, "required": ["into", "from"] } },
+    "renames": { "type": "array", "items": { "type": "object", "properties": { "id": { "type": "string" }, "title": { "type": "string" }, "area": { "type": "string" }, "type": { "type": "string" } }, "required": ["id", "title", "area", "type"] } },
+    "note": { "type": "string" }
+   },
+   "required": ["merges", "renames", "note"]
+  }
+ },
+ "required": ["_plan"]
+}
