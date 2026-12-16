@@ -126,7 +126,7 @@ test('gate: 필수는 바로 점검, 권장·선택은 위험도와 패치 안 �
   assert.equal(skip.out.go, false);
   assert.equal(skip.out.verdict.title, '대응 안 함 · 영향이 낮아요');
   assert.match(skip.out.verdict.text, /^선택 · 위험 낮음 · 2026-12-31까지\n패치 안 하면: /);
-  assert.match(skip.out.findings[0].copy, /영향이 낮아 이번에는 대응하지 않으려고 합니다\.[^]*내용\n- 패치하지 않으면 요청 하나로 SSR 서버가 멈춘다\.\n- 공개 PoC 있음/);
+  assert.match(skip.out.findings[0].copy, /영향이 낮아 이번에는 대응하지 않으려고 합니다\.[^]*내용\n- 패치하지 않으면 요청 하나로 SSR 서버가 멈춘다\./);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'risk.json'), 'utf8')).declined, true);
   assert.equal(soft.out.ask.choices[1].label, '대응 안 함');
   assert.equal((await run([...risk('권장', '보통').slice(0, -1), '--auto=권장'])).out.go, true);
@@ -157,7 +157,7 @@ test('워크 공유 리포트: 공지, 패치 안 하면 생길 일, 패치할 �
   // 사용자가 맵도메인_FE챕터 방에 써 온 보안공지 글 모양: 인사, 한 줄 결론, 공지 링크, 내용, 대상 레포
   assert.equal(t, ['안녕하세요. 🙇‍♂️', '', '보안공지에 해당하는 프로젝트가 있어 대응 PR 예정입니다. 운영 서버에 닿는 부분이 있어 우선 대응이 필요해 보입니다.', '',
     '공지', '- [\\[보안공지\\] Node.js 취약점](https://agit/x)', '',
-    '내용', '- 패치하지 않으면 요청 하나로 SSR 서버가 멈춘다.', '- 공개 PoC 있음', '- 조치 기한: 2026-12-31', '',
+    '내용', '- 패치하지 않으면 요청 하나로 SSR 서버가 멈춘다.', '- 조치 기한: 2026-12-31', '',
     '대상 레포 2개', '- `place-web`: Dockerfile node:24.14.1에서 node:24.22.1로 외 1곳', '- `map`: Node 24.22.1에서 24.22.3로', '',
     '확인이 더 필요한 레포 1개', '- `dmaps`: 빌드가 깨짐.'].join('\n'));
   assert.doesNotMatch(t, /[→—]/);
@@ -170,7 +170,10 @@ test('워크 공유 리포트: 공지, 패치 안 하면 생길 일, 패치할 �
   assert.match(N.shareText({ title: 'x', risk: { ...risk, must: '선택' } }), /영향을 확인하고 있어 먼저 공유드립니다/);
   assert.match(N.shareText({ title: 'x', risk: { ...risk, must: '권장' }, report: { repos: [{ name: 'a', status: 'fixed' }] } }), /대응 PR 예정입니다\. 긴급한 상황은 아니라서 다음 배포에 포함되어 나가면 될 것 같습니다\./);
   assert.match(N.shareText({ title: 'x', risk: { ...risk, must: '권장' }, report: { repos: [{ name: 'a', status: 'ok' }] } }), /FE 프로젝트 내 이슈가 없는 것으로 보입니다/);
-  assert.match(N.shareText({ title: 'x', risk, report: { repos: [{ name: 'a', status: 'ok' }] } }), /고칠 코드는 없지만 공지가 요청한 조치가 필요해 보입니다/);   // 진단 요청 같은 필수 공지
+  assert.match(N.shareText({ title: 'x', risk, report: { repos: [{ name: 'a', status: 'ok' }] } }), /고칠 코드는 없지만 공지가 요청한 조치가 필요해 보입니다/);
+  const au = N.shareText({ title: 'x', risk: { ...risk, impact: '진단을 하지 않으면 공격자가 먼저 찾아 악용할 수 있어요', why: '필수로 매겼어요' }, report: { repos: [] } });
+  assert.match(au, /\n- 진단을 하지 않으면 공격자가 먼저 찾아 악용할 수 있어요\./);   // 조건을 겹쳐 붙이지 않는다
+  assert.doesNotMatch(au, /매겼어요/);   // 위험도 근거는 팀 글에 넣지 않는다   // 진단 요청 같은 필수 공지
   const s = N.summarize(report, risk, { title: 'T', url: '' });
   assert.deepEqual([s.findings[0].where, s.findings[0].copy.split('\n')[0]], ['워크 공유', '안녕하세요. 🙇‍♂️']);
   assert.equal(N.summarize(report, risk).findings[0].where, 'place-web');

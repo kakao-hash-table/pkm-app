@@ -116,7 +116,9 @@ export function shareText({ title, url, risk, report }){
   const hi = ['안녕하세요. 🙇‍♂️', ''], notice = ['공지', `- ${linkOf(title, url)}`];
   if (!risk || risk.relevant === false)
     return [...hi, '올라온 보안공지는 FE 프로젝트에 해당 사항이 없는 것으로 보여 공유드립니다.', ...(risk && risk.reason ? [`- ${risk.reason}`] : []), '', ...notice].join('\n');
-  const body = [risk.impact && `- 패치하지 않으면 ${risk.impact.replace(/[.。]$/, '')}.`, risk.why && `- ${risk.why}`, risk.deadline && `- 조치 기한: ${risk.deadline}`].filter(Boolean);
+  // 위험도를 매긴 근거(why)는 화면에만 두고 팀 글에는 넣지 않는다. 생길 일이 이미 '~않으면'으로 시작하면 조건을 겹쳐 붙이지 않는다
+  const impact = String(risk.impact || '').trim().replace(/[.。]$/, '');
+  const body = [impact && `- ${/않으면|하면\s/.test(impact.slice(0, 30)) ? impact : `패치하지 않으면 ${impact}`}.`, risk.deadline && `- 조치 기한: ${risk.deadline}`].filter(Boolean);
   if (risk.declined)
     return [...hi, '올라온 보안공지는 FE 프로젝트에 영향이 낮아 이번에는 대응하지 않으려고 합니다.', '', ...notice, ...(body.length ? ['', '내용', ...body] : [])].join('\n');
   const repos = (report && Array.isArray(report.repos) ? report.repos : []).filter(r => r && r.name);
