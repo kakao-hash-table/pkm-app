@@ -123,6 +123,7 @@ export function shareText({ title, url, risk, report }){
   const fixed = repos.filter(r => r.status === 'fixed'), failed = repos.filter(r => r.status === 'failed');
   const lead = !report ? '보안공지가 올라와 FE 프로젝트 영향을 확인하고 있어 먼저 공유드립니다.'
     : fixed.length || failed.length ? `보안공지에 해당하는 프로젝트가 있어 대응 PR 예정입니다.${risk.must ? ` ${URGENCY[risk.must] || ''}` : ''}`.trim()
+    : risk.must === '필수' ? '보안공지에 해당하는 프로젝트가 있어 공유드립니다. 고칠 코드는 없지만 공지가 요청한 조치가 필요해 보입니다.'   // 진단·시트 작성처럼 코드 밖의 일
     : '올라온 보안공지는 FE 프로젝트 내 이슈가 없는 것으로 보입니다.';
   const out = [...hi, lead, '', ...notice];
   if (body.length) out.push('', '내용', ...body);

@@ -169,7 +169,8 @@ test('워크 공유 리포트: 공지, 패치 안 하면 생길 일, 패치할 �
   assert.match(N.shareText({ title: 'OS 공지', risk: { relevant: false, reason: '서버 OS만 대상' } }), /FE 프로젝트에 해당 사항이 없는 것으로 보여 공유드립니다\.\n- 서버 OS만 대상\n\n공지\n- OS 공지$/);
   assert.match(N.shareText({ title: 'x', risk: { ...risk, must: '선택' } }), /영향을 확인하고 있어 먼저 공유드립니다/);
   assert.match(N.shareText({ title: 'x', risk: { ...risk, must: '권장' }, report: { repos: [{ name: 'a', status: 'fixed' }] } }), /대응 PR 예정입니다\. 긴급한 상황은 아니라서 다음 배포에 포함되어 나가면 될 것 같습니다\./);
-  assert.match(N.shareText({ title: 'x', risk, report: { repos: [{ name: 'a', status: 'ok' }] } }), /FE 프로젝트 내 이슈가 없는 것으로 보입니다/);
+  assert.match(N.shareText({ title: 'x', risk: { ...risk, must: '권장' }, report: { repos: [{ name: 'a', status: 'ok' }] } }), /FE 프로젝트 내 이슈가 없는 것으로 보입니다/);
+  assert.match(N.shareText({ title: 'x', risk, report: { repos: [{ name: 'a', status: 'ok' }] } }), /고칠 코드는 없지만 공지가 요청한 조치가 필요해 보입니다/);   // 진단 요청 같은 필수 공지
   const s = N.summarize(report, risk, { title: 'T', url: '' });
   assert.deepEqual([s.findings[0].where, s.findings[0].copy.split('\n')[0]], ['워크 공유', '안녕하세요. 🙇‍♂️']);
   assert.equal(N.summarize(report, risk).findings[0].where, 'place-web');
