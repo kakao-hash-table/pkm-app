@@ -299,6 +299,9 @@ test('배포 탭 목록: 받은 레포 중 배포 줄에 올릴 곳이 있는 �
   assert.deepEqual(a.vars, { repo: 'w/dlist', path: work, deploy: 'sandbox 브랜치에 머지하면 자동, 운영은 vYY.MM.DD 태그 (명시)', web: 'https://github.daumkakao.com' });
   assert.deepEqual([b.meta[1], b.tags], ['올릴 곳 운영 태그', ['master — 태그만']], '작업 브랜치가 아니면 태그만');
   assert.match(r.note, /레포 2개는/);
+  G(work, 'checkout', '-q', 'sandbox');
+  assert.equal((await run('list', '--view=deploy', `--profile=${profile}`, '--group=FE 프로젝트')).items[0].meta[1], '올릴 곳 운영 태그', '지금 브랜치(sandbox)는 올릴 곳에서 뺀다');
+  G(work, 'checkout', '-q', 'feature/MPEN-2');
   assert.equal(fs.readFileSync(path.join(dir, 'a.md'), 'utf8').includes('- 활동: \n'), true, '배포 목록은 노트를 고치지 않는다');
   // 레포 탭: 받은 레포는 노트 최신화가 주 버튼, pull이 그다음
   const list = await run('list', `--profile=${profile}`, '--group=FE 프로젝트', '--members=');

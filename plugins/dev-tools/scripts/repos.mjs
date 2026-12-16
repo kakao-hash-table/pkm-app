@@ -194,9 +194,10 @@ export function deployItem(n, web){
   const host = originHost(local);
   if (host && (!web || web === 'https://github.com')) web = `https://${host}`;
   const branch = branchOf(local), work = branch && !MAIN.test(branch);
+  const to = branches.filter(b => b !== branch);   // 지금 브랜치에는 자기를 머지하지 않는다(deploy.mjs와 같게)
   return {
     id: repo, title: repo.split('/').pop(), url: web ? `${web}/${repo}` : '',
-    meta: [`지금 ${branch || 'HEAD 분리'}`, `올릴 곳 ${[...(work ? branches : []), tag && '운영 태그'].filter(Boolean).join('·') || '없음'}`, short(f.배포, 40)].filter(Boolean),
+    meta: [`지금 ${branch || 'HEAD 분리'}`, `올릴 곳 ${[...(work ? to : []), tag && '운영 태그'].filter(Boolean).join('·') || '없음'}`, short(f.배포, 40)].filter(Boolean),
     tags: work ? [] : [branch ? `${branch} — 태그만` : 'HEAD 분리'],
     vars: { repo, path: local, deploy: f.배포, web: web || '' }
   };
