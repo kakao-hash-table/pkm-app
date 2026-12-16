@@ -129,7 +129,7 @@ async function main(){
   const report = readJSON(path.join(dir, 'report.json'));
   const fixed = ((report && Array.isArray(report.repos)) ? report.repos : []).filter(r => r && r.name && r.status === 'fixed');
   if (!fixed.length) done({ summary: '올릴 것이 없어요' });   // 해당 없음·고친 곳 없음 — 묻지 않고 끝낸다
-  const base = summarize(report, readJSON(path.join(dir, 'risk.json')));
+  const base = summarize(report, readJSON(path.join(dir, 'risk.json')), { title: o.title, url: o.url });
   const stateFile = path.join(dir, 'ship.json');
   const state = readJSON(stateFile) || {};
   const save = () => fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
@@ -144,14 +144,15 @@ async function main(){
   const shipConfirm = name => `${name} 레포에 ${project} 티켓을 만들고, ${fillName(o.branch || 'feature/{key}', { key: `${project}-번호` })} 브랜치로 push하고, ${o.pr_base || 'master'}로 PR을 올려요. 팀에 보이는 일이라 되돌리기 어려워요.`.slice(0, 200);
   const baseOf = name => base.findings.find(f => f.where === name || String(f.where).startsWith(`${name} · `));
   // 결과 줄: 올린 레포는 PR 링크. 아직 안 올린 레포는 점검 결과 그대로에 그 줄의 [티켓 만들고 PR 올리기] 버튼(ask가 true일 때)과, 실패했으면 멈춘 곳
-  const shipFinds = ask => [...fixed.map(r => {
+  const shared = base.findings.filter(f => f.where === '워크 공유');   // 팀에 붙여 넣을 리포트는 맨 위에
+  const shipFinds = ask => [...shared, ...fixed.map(r => {
     const s = state[r.name] || {};
     const rows = [s.key && `티켓: ${s.key_url}`, s.branch && `브랜치: ${s.branch}${s.pushed ? ' (push함)' : ' (push 전)'}`, s.pr_url && `PR: ${s.pr_url} (${s.base} ← ${s.branch})`, s.assignee && `담당자: ${s.assignee}`, s.note && `참고: ${s.note}`, s.error && `멈춘 곳: ${s.error}`].filter(Boolean);
     if (s.pr_url) return { where: r.name, url: s.pr_url, tag: s.error ? '확인 필요' : 'PR 올림', title: [coreOf(r), s.key, `PR #${s.pr}`, s.base !== (o.pr_base || 'master') && `${s.base}으로`].filter(Boolean).join(' · '), text: [rows.join('\n'), (baseOf(r.name) || {}).text].filter(Boolean).join('\n').slice(0, 1800), more: true };
     const b = baseOf(r.name) || { where: r.name, title: String(r.problem || '').slice(0, 200), text: '' };
     return { ...b, ...(s.key_url ? { url: s.key_url } : {}), tag: s.error ? '실패' : b.tag || '올리기 전', title: s.error ? String(s.error).split('\n')[0].slice(0, 120) : b.title, text: [...rows, b.text].filter(Boolean).join('\n').slice(0, 1800), more: true,
       ...(ask ? { choose: { value: `ship:${r.name}`, label: s.error ? '다시 올리기' : '티켓 만들고 PR 올리기', confirm: shipConfirm(r.name) } } : {}) };
-  }), ...base.findings.filter(f => !fixed.some(r => baseOf(r.name) === f))];
+  }), ...base.findings.filter(f => !shared.includes(f) && !fixed.some(r => baseOf(r.name) === f))];
   const FOLD = '고칠 곳이 없는 레포';
   const shipped = () => fixed.filter(r => state[r.name] && state[r.name].pr_url).length;
 

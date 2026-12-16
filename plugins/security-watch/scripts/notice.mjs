@@ -81,7 +81,36 @@ export function coreOf(r){
   const pairs = [...new Set(ch.map(c => `${ver(c.before)} → ${ver(c.after)}`))];
   return `${pairs.slice(0, 2).join(', ')}${pairs.length > 2 ? ` 외 ${pairs.length - 2}` : ''} · ${ch.length}곳`;
 }
-export function summarize(report, risk){
+// 워크(메신저)에 붙여 넣을 공유 리포트: 공지가 왔고, 안 하면 무엇이 위험하고, 그래서 어느 레포에서 무엇을 패치하는지. 메신저라 서식 없는 글로
+const MUST_LINE = { 필수: '꼭 패치해야 해요', 권장: '다음 배포 때 같이 올리면 돼요', 선택: '급하지 않아요. 다른 일로 버전을 올릴 때 같이 해도 돼요' };
+const arrowless = s => String(s || '').replace(/^(.*?)\s*→\s*(.*)$/, '$1에서 $2로').replace(/\s*[·→]\s*/g, ', ');
+function repoLine(r){
+  const ch = (Array.isArray(r.changes) ? r.changes : []).filter(c => c && c.file);
+  if (r.core && String(r.core).trim()) return `${r.name}: ${arrowless(String(r.core).trim()).slice(0, 80)}`;   // 에이전트가 적은 한 줄 핵심(무엇을 어떤 버전으로)이 가장 읽기 쉽다
+  if (r.status === 'fixed' && ch.length) return `${r.name}: ${ch[0].file} ${String(ch[0].before ?? '').trim()}에서 ${String(ch[0].after ?? '').trim()}로${ch.length > 1 ? ` 외 ${ch.length - 1}곳` : ''}`;
+  return `${r.name}: ${arrowless(String(r.problem || '').split(/(?<=[.。])\s|\n/)[0]).slice(0, 80)}`;
+}
+export function shareText({ title, url, risk, report }){
+  const head = [`[보안 공지 공유] ${String(title || '보안 공지').trim()}`];
+  if (!risk || risk.relevant === false) return [...head, `FE 프로젝트는 할 일이 없어요.${risk && risk.reason ? ` ${risk.reason}` : ''}`, ...(url ? ['', `공지: ${url}`] : [])].join('\n');
+  const repos = (report && Array.isArray(report.repos) ? report.repos : []).filter(r => r && r.name);
+  const by = s => repos.filter(r => r.status === s);
+  const out = [...head, `${MUST_LINE[risk.must] || MUST_LINE.필수}. 위험도 ${risk.severity}${risk.deadline ? `, 기한 ${risk.deadline}` : ''}.`];
+  if (url) out.push(`공지: ${url}`);
+  if (risk.impact) out.push('', '패치하지 않으면', risk.impact, ...(risk.why ? [`(${risk.why})`] : []));
+  if (!report) out.push('', '아직 우리 레포를 점검하지 않았어요.');
+  else {
+    const fixed = by('fixed'), failed = by('failed'), fine = by('ok').length, none = by('skip').length;
+    out.push('', fixed.length ? `패치할 레포 ${fixed.length}개` : '패치할 레포는 없어요', ...fixed.map(r => `- ${repoLine(r)}`));
+    if (failed.length) out.push('', `아직 못 고친 레포 ${failed.length}개`, ...failed.map(r => `- ${repoLine(r)}`));
+    const rest = [fine && `이미 괜찮은 레포 ${fine}개`, none && `해당 없는 레포 ${none}개`].filter(Boolean);
+    if (rest.length) out.push('', `${rest.join(', ')}는 그대로 둬요.`);
+  }
+  return out.join('\n').slice(0, 4000);
+}
+export const shareFinding = text => ({ where: '워크 공유', tag: '공유', title: '팀에 붙여 넣을 리포트', text, copy: text, more: true });
+
+export function summarize(report, risk, meta){
   const repos = (report && Array.isArray(report.repos) ? report.repos : []).filter(r => r && typeof r === 'object' && r.name);
   const order = { fixed: 0, failed: 1, ok: 2, skip: 3 };
   repos.sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
@@ -104,6 +133,7 @@ export function summarize(report, risk){
     ? { tone: 'bad', title: `레포 ${fixed}개에 수정 커밋을 만들었어요${failed ? `, ${failed}개는 고치지 못했어요` : ''}`, text: String(report.summary || counts) }
     : { tone: 'ok', title: '고칠 곳이 없어요', text: String(report.summary || counts || '점검한 레포가 없어요') };
   if (risk && risk.must) verdict.text = [`${riskTitle(risk)}${risk.impact ? ` — 패치 안 하면 ${risk.impact}` : ''}`, verdict.text].join('\n');
+  if (meta) findings.unshift(shareFinding(shareText({ ...meta, risk, report })));
   return { verdict, findings, fixed, failed, summary: counts || '점검 결과 없음' };
 }
 
@@ -183,33 +213,35 @@ async function main(){
     if (cmd === 'gate'){
       const r = riskOf(o);
       const dir = home(o.dir);
-      if (dir && isDir(dir)) try { fs.writeFileSync(path.join(dir, 'risk.json'), JSON.stringify(r, null, 2)); } catch {}   // 결과·올리기 단계가 판정에 함께 보인다
       const relevant = String(o.relevant) === 'true';
+      if (dir && isDir(dir)) try { fs.writeFileSync(path.join(dir, 'risk.json'), JSON.stringify({ ...r, relevant, reason: String(o.reason || '') }, null, 2)); } catch {}   // 결과·올리기 단계가 판정과 공유 리포트에 함께 보인다
+      const meta = { title: o.title, url: o.url }, share = rep => [shareFinding(shareText({ ...meta, risk: { ...r, relevant, reason: String(o.reason || '') }, report: rep }))];
       const verdict = relevant ? { tone: r.must === '선택' ? 'ok' : 'bad', title: riskTitle(r), text: riskText(r) } : { tone: 'ok', title: 'FE 프로젝트에 해당 없어요', text: String(o.reason || '') };
       if (String(o.only) === 'true'){   // 위험도만 다시 보기 — 지난 점검에서 고친 내용을 그대로 함께 보이고 끝낸다(목록 줄에는 가장 최근 실행이 보여서, 여기서 빼면 고친 내용이 안 보인다)
         const report = readJSON(path.join(dir, 'report.json'));
-        if (!report) done({ go: false, verdict: { ...verdict, text: [verdict.text, '아직 점검한 결과가 없어요'].filter(Boolean).join('\n') }, summary: relevant ? riskTitle(r) : '해당 없음' });
+        if (!report) done({ go: false, verdict: { ...verdict, text: [verdict.text, '아직 점검한 결과가 없어요'].filter(Boolean).join('\n') }, findings: share(null), summary: relevant ? riskTitle(r) : '해당 없음' });
         const s = summarize(report, relevant ? r : null);
+        s.findings.unshift(...share(report));
         const ship = s.fixed ? 'PR 올리기는 [보안 공지 대응 이어서]나 지난 실행 화면에서 해요' : '';
         done({ go: false, verdict: { ...verdict, tone: s.fixed && relevant ? 'bad' : verdict.tone, text: [verdict.text, `지난 점검: ${s.verdict.title}`, ship].filter(Boolean).join('\n') }, findings: s.findings, fold_label: '고칠 곳이 없는 레포', summary: `${relevant ? riskTitle(r) : '해당 없음'} · ${s.summary}` });
       }
-      if (!relevant) done({ go: false, verdict, summary: '해당 없음' });
+      if (!relevant) done({ go: false, verdict, findings: share(null), summary: '해당 없음' });
       const answer = String(o.answer || '').trim();
-      if (answer === 'skip') done({ go: false, verdict: { ...verdict, tone: 'ok', title: `${riskTitle(r)} · 점검하지 않고 넘겼어요` }, summary: `${r.must} · 넘김` });
+      if (answer === 'skip') done({ go: false, verdict: { ...verdict, tone: 'ok', title: `${riskTitle(r)} · 점검하지 않고 넘겼어요` }, findings: share(null), summary: `${r.must} · 넘김` });
       if (answer === 'go' || autoGo(r.must, o.auto)) done({ go: true, verdict, summary: `${riskTitle(r)} · 점검` });
-      done({ go: false, verdict, summary: `${r.must} · 점검할지 묻는 중`,
+      done({ go: false, verdict, findings: share(null), summary: `${r.must} · 점검할지 묻는 중`,
         ask: { question: `${r.must} 공지예요. 내 프로젝트를 점검하고 고칠까요?`, hint: r.must === '권장' ? '다음 배포 때 함께 올리면 되는 정도예요' : '다른 일로 버전을 올릴 때 같이 해도 되는 정도예요', inline: true,
           choices: [{ value: 'go', label: '점검하고 고치기', recommended: r.must === '권장' }, { value: 'skip', label: '넘기기', recommended: r.must === '선택' }] } });
     }
 
     if (cmd === 'report'){
-      if (String(o.relevant) !== 'true') done({ verdict: { tone: 'ok', title: 'FE 프로젝트에 해당 없어요', text: String(o.reason || '') }, findings: [], summary: '해당 없음' });
-      const risk = readJSON(path.join(home(o.dir), 'risk.json'));
-      if (o.go !== undefined && String(o.go) !== 'true') done({ verdict: { tone: 'ok', title: `점검하지 않았어요${risk ? ` · ${riskTitle(risk)}` : ''}`, text: risk ? riskText(risk) : '' }, findings: [], summary: '점검 안 함' });
+      const risk = readJSON(path.join(home(o.dir), 'risk.json')), meta = { title: o.title, url: o.url };
+      if (String(o.relevant) !== 'true') done({ verdict: { tone: 'ok', title: 'FE 프로젝트에 해당 없어요', text: String(o.reason || '') }, findings: o.title ? [shareFinding(shareText({ ...meta, risk: { relevant: false, reason: String(o.reason || '') } }))] : [], summary: '해당 없음' });
+      if (o.go !== undefined && String(o.go) !== 'true') done({ verdict: { tone: 'ok', title: `점검하지 않았어요${risk ? ` · ${riskTitle(risk)}` : ''}`, text: risk ? riskText(risk) : '' }, findings: risk && o.title ? [shareFinding(shareText({ ...meta, risk }))] : [], summary: '점검 안 함' });
       const file = path.join(home(o.dir), 'report.json');
       const report = readJSON(file);
       if (!report) failWith(`에이전트가 결과 파일을 남기지 않았어요: ${file}`);
-      const s = summarize(report, risk);
+      const s = summarize(report, risk, o.title ? meta : null);
       done({ verdict: s.verdict, findings: s.findings, fold_label: '고칠 곳이 없는 레포', fixed: s.fixed, failed: s.failed, summary: s.summary });
     }
 

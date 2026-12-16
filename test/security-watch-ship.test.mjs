@@ -72,7 +72,7 @@ test('묻기 → 올리기: 티켓·브랜치·push·PR·담당자, develop에�
   assert.equal(q.code, 0, JSON.stringify(q.out));
   assert.equal(q.out.ask.inline, true); assert.deepEqual(q.out.ask.choices.map(c => c.value), ['ship', 'done']);
   assert.match(q.out.ask.choices[0].confirm, /MCLP 티켓.*feature\/MCLP-번호.*master/);
-  assert.match(q.out.verdict.title, /레포 2개에 수정 커밋/); assert.equal(q.out.findings.length, 3);
+  assert.match(q.out.verdict.title, /레포 2개에 수정 커밋/); assert.deepEqual(q.out.findings.map(f => f.where.split(' ')[0]), ['워크', 'a', 'b', 'c']);
   assert.equal(calls.filter(c => c.m === 'POST').length, 0);   // 묻기만 — 아무것도 쓰지 않는다
 
   const one = await run(args(['--answer=ship:a'])); assert.equal(one.code, 0, JSON.stringify(one.out)); assert.equal(prs.length, 1); assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(dir, 'ship.json'), 'utf8'))), ['a']); assert.equal(one.out.findings.find(f => f.where.startsWith('b')).choose.value, 'ship:b'); assert.equal(one.out.findings.find(f => f.where === 'a').choose, undefined); failPR = true;
