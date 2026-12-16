@@ -205,15 +205,53 @@ test('검사기: on_card는 start에 적은 워크플로우 이름이어야 한�
   const files = walk(dir).map(f => ({ path: path.relative(dir, f), size: fs.statSync(f).size, text: fs.readFileSync(f, 'utf8') }));
   const r = P.validate(files);
   assert.equal(r.ok, true, r.errors.join('\n'));
-  assert.deepEqual(r.workflows.map(w => w.name), ['지라 자동 작업', '상태 맞추기']);
+  assert.deepEqual(r.workflows.map(w => w.name), ['지라 자동 작업', '카드에 추가', '상태 맞추기']);
   const feeds = P.parseFeeds(files.find(f => f.path.startsWith('feeds/')).text);
-  assert.deepEqual(feeds.map(f => [f.name, f.start, f.start_mode || 'button', f.on_card || '']), [['나한테 할당된 티켓', '지라 자동 작업', 'auto', ''], ['카드와 지라 상태', '상태 맞추기', 'button', '상태 맞추기']],
+  assert.deepEqual(feeds.map(f => [f.name, f.start, f.start_mode || 'button', f.on_card || '']), [['나한테 할당된 티켓', '카드에 추가', 'auto', ''], ['카드와 지라 상태', '상태 맞추기', 'button', '상태 맞추기']],
     "상태 맞추기 목록은 자동 시작 목록이 아니다 — '새로 들어오면 자동 시작'과 따로 돌고, 지라가 먼저 바뀐 것을 카드 쪽으로 되돌리지 않는다");
   assert.deepEqual(r.manifest.settings.filter(s => ['card_status', 'resolution'].includes(s.key)).map(s => s.default), ['대기 → Open\n진행 → In Progress\n기다림(PR) → Resolved\n완료 → Closed', '해결됨']);
   assert.deepEqual(r.manifest.permissions.bundled, ['scripts/jira.mjs', 'scripts/project.mjs', 'scripts/brief.mjs', 'scripts/branch.mjs', 'scripts/check.mjs'], '스크립트 권한은 늘지 않는다');
   const feedFile = files.find(f => f.path.startsWith('feeds/'));
   const bad = P.validate(files.map(f => f === feedFile ? { ...f, text: f.text.replace('- on_card: 상태 맞추기', '- on_card: 없는 워크플로우') } : f));
   assert.match(bad.errors.join('\n'), /on_card는 start에 적은 워크플로우 이름 하나예요/);
+});
+
+test('assigned: 단기 카드가 있는 티켓(제목 키·할 일 줄)에는 starts: [] — [카드에 추가]도 자동 시작도 없다', async () => {
+  card('ADD-1 있는 카드', { id: 'ta1', title: 'ADD-1 있는 카드', status: 'doing', created: '2026-11-20' });
+  fs.writeFileSync(path.join(board, 'ADD-0 상위.md'), '---\ntype: project\nid: ta0\ntitle: ADD-0 상위\nstatus: doing\ncreated: "2026-11-20"\n---\n\n# 할 일\n- [x] ADD-2 하위 하나\n\n# 메모\n');
+  issue('ADD-1', '있는 카드', 'prog'); issue('ADD-2', '하위 하나', 'prog'); issue('ADD-3', '카드 없는 새 티켓', 'open');
+  const r = await run('assigned', '--jql=x');
+  const of = k => r.items.find(i => i.id === k);
+  assert.deepEqual(of('ADD-1').starts, []);
+  assert.deepEqual(of('ADD-2').starts, []);
+  assert.equal(of('ADD-3').starts, undefined);
+  for (const k of ['ADD-1', 'ADD-2', 'ADD-3']) delete issues[k];
+});
+
+test('add: 카드에 넣을지 묻고 — 상위 카드가 있으면 할 일 줄로 먼저 권하고, 새 카드·안 넣기도 된다. 지라는 건드리지 않는다', async () => {
+  const before = posts.length;
+  fs.writeFileSync(path.join(board, 'ADD-10 상위 작업.md'), '---\ntype: project\nid: tp10\ntitle: ADD-10 상위 작업\nstatus: doing\ncreated: "2026-11-20"\n---\n\n# 할 일\n- [x] ADD-9 먼저 한 것\n- [ ] 다른 일\n\n# 메모\n- 메모\n');
+  let r = await run('add', '--key=ADD-11', '--summary=하위 작업 하나', '--parent=ADD-10');
+  assert.equal(r.ask.inline, true);
+  assert.deepEqual(r.ask.choices.map(c => [c.value, !!c.recommended]), [['todo', true], ['card', false], ['no', false]]);
+  r = await run('add', '--key=ADD-11', '--summary=하위 작업 하나', '--parent=ADD-10', '--answer=todo');
+  assert.equal(r.card, 'tp10');
+  assert.match(fs.readFileSync(path.join(board, 'ADD-10 상위 작업.md'), 'utf8'), /# 할 일\n- \[x\] ADD-9 먼저 한 것\n- \[ \] 다른 일\n- \[ \] ADD-11 하위 작업 하나\n\n# 메모/);
+  r = await run('add', '--key=ADD-11', '--summary=하위 작업 하나', '--parent=ADD-10');
+  assert.match(r.verdict.title, /이미 카드가 있어요: ADD-10 상위 작업/, '할 일 줄로 들어간 뒤에는 다시 묻지 않는다');
+
+  r = await run('add', '--key=ADD-12', '--summary=혼자 하는 일');
+  assert.deepEqual(r.ask.choices.map(c => [c.value, !!c.recommended]), [['card', true], ['no', false]]);
+  r = await run('add', '--key=ADD-12', '--summary=혼자 하는 일', '--answer=card');
+  const made = fs.readFileSync(path.join(board, 'ADD-12 혼자 하는 일.md'), 'utf8');
+  assert.match(made, /^---\ntype: project\nid: t\w+\ntitle: ADD-12 혼자 하는 일\nstatus: todo\n/);
+  assert.match(made, new RegExp(`- 지라: \\[ADD-12\\]\\(${base}/browse/ADD-12\\)`));
+  assert.match(made, new RegExp(`id: ${r.card}\\n`));
+
+  r = await run('add', '--key=ADD-13', '--summary=안 넣을 일', '--answer=no');
+  assert.equal(r.outcome.title, '안 넣음');
+  assert.equal(fs.existsSync(path.join(board, 'ADD-13 안 넣을 일.md')), false);
+  assert.equal(posts.length, before, '지라 상태는 바꾸지 않는다');
 });
 
 test('on_card: 저장이 끝났을 때와 밖에서 바뀐 내용을 다시 읽었을 때 카드 변화를 본다', () => {

@@ -4,6 +4,7 @@
 //   node jira.mjs transition --url=… [--email=…] --key=ABC-1 --to="In Progress"
 //   node jira.mjs cards --url=… [--email=…] --jql=… [--map="진행 → In Progress\n…"] [--profile=<프로필 폴더>]      카드와 지라 상태가 어긋난 티켓 목록(읽기만)
 //   node jira.mjs sync  --url=… [--email=…] --key=ABC-1 [--card=<카드 id>] [--map=…] [--resolution=해결됨] [--profile=…]   그 카드 상태에 맞게 지라 상태를 바꾼다
+//   node jira.mjs add   --url=… [--email=…] --key=ABC-1 --summary=… [--parent=ABC-0] [--answer=card|todo|no] [--profile=…]   카드가 없는 티켓을 단기 카드에 넣을지 묻고 넣는다
 // 토큰은 환경 변수 JIRA_TOKEN. 이메일이 있으면 Jira Cloud(이메일+API 토큰), 없으면 Server·Data Center(PAT)로 부른다.
 // cards·sync가 잇는 카드: 제목이 티켓 키로 시작하는 단기 카드, 또는 제목이 내 티켓 제목과 같은 카드(화면의 PKMPlugin.cardFor ①②와 같은 규칙). 내가 담당인 티켓만 바꾼다.
 import fs from 'node:fs';
@@ -51,16 +52,6 @@ async function search(jql, fields){
   return issues;
 }
 const JQL = () => opt.jql || 'assignee = currentUser() AND statusCategory != Done ORDER BY created DESC';
-
-if (cmd === 'assigned'){
-  const issues = await search(JQL(), 'summary,status,issuetype,priority,created,updated,description,project');
-  done({ items: issues.map(({ key, fields: f }) => ({
-    id: key, title: f.summary || key, url: `${BASE}/browse/${key}`, at: f.created, version: f.updated,
-    meta: [key, f.status && f.status.name, f.issuetype && f.issuetype.name, f.priority && f.priority.name].filter(Boolean),
-    tags: f.status && f.status.statusCategory && f.status.statusCategory.key === 'indeterminate' ? ['진행 중'] : [],
-    vars: { key, summary: f.summary || '', project: key.split('-')[0], status: (f.status && f.status.name) || '', description: String(f.description || '').slice(0, 6000) }
-  })) });
-}
 
 if (cmd === 'transition'){
   const key = String(opt.key || ''), to = String(opt.to || '').trim();
@@ -124,18 +115,42 @@ const fmOf = t => (String(t || '').match(/^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r
 const scalar = v => { v = String(v ?? '').trim(); if (/^".*"$/.test(v)) { try { return String(JSON.parse(v)); } catch { return v.slice(1, -1); } } return /^'.*'$/.test(v) ? v.slice(1, -1) : v.replace(/\s+#.*$/, '').trim(); };
 const KEY_HEAD = /^["'\s\[(-]*([A-Z][A-Z0-9_]+-\d+)(?![A-Za-z0-9_-])/;
 const norm = v => low(v).replace(/[^0-9a-z가-힣]+/g, '');
-function readCards(){
+const boardDir = soft => {
   const profile = profileDir(), conf = path.join(profile, '_설정.md');
-  if (!fs.existsSync(conf)) failWith(`프로필 폴더를 찾지 못했어요: ${profile}`);
-  const m = fmOf(fs.readFileSync(conf, 'utf8')).match(/^ {2}project:\s*(.+)$/m), dir = path.join(profile, m ? scalar(m[1]) : '03_행동/단기보드');
+  if (!fs.existsSync(conf)){ if (soft) return null; failWith(`프로필 폴더를 찾지 못했어요: ${profile}`); }
+  const m = fmOf(fs.readFileSync(conf, 'utf8')).match(/^ {2}project:\s*(.+)$/m);
+  return path.join(profile, m ? scalar(m[1]) : '03_행동/단기보드');
+};
+// 카드 본문 '# 할 일' 아래의 체크 줄 — 상위 카드의 체크 목록으로 하위 티켓을 다루는 경우(화면의 cardFor ③)
+const todosOf = text => { const out = []; let on = false;
+  for (const line of String(text).replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, '').split(/\r?\n/)){
+    if (/^#\s/.test(line)){ on = /^#\s+할 일\s*$/.test(line); continue; }
+    const m = on && line.match(/^\s*[-*]\s+\[([ xX])\]\s*(.*)$/); if (m) out.push({ t: m[2], d: m[1] !== ' ' });
+  }
+  return out; };
+function readCards(soft = false){
+  const dir = boardDir(soft); if (!dir) return [];
   let names = []; try { names = fs.readdirSync(dir).filter(n => n.endsWith('.md')); } catch {}
   return names.map(n => {
-    let fm = ''; try { fm = fmOf(fs.readFileSync(path.join(dir, n), 'utf8')); } catch {}
-    const get = k => scalar((fm.match(new RegExp(`^${k}:(.*)$`, 'm')) || [, ''])[1]);
+    let text = ''; try { text = fs.readFileSync(path.join(dir, n), 'utf8'); } catch {}
+    const fm = fmOf(text), get = k => scalar((fm.match(new RegExp(`^${k}:(.*)$`, 'm')) || [, ''])[1]);
     if (get('type') !== 'project') return null;
     const title = get('title') || n.replace(/\.md$/, '');
-    return { id: get('id'), title, key: (title.match(KEY_HEAD) || [])[1] || '', status: get('status'), wait: get('waiting_on'), archived: !!get('archived'), created: get('created') };
+    return { id: get('id'), file: path.join(dir, n), title, key: (title.match(KEY_HEAD) || [])[1] || '', status: get('status'), wait: get('waiting_on'), archived: !!get('archived'), created: get('created'), todos: todosOf(text) };
   }).filter(Boolean);
+}
+// 화면의 PKMPlugin.cardFor와 같은 규칙: ① 제목이 키로 시작 ② 제목이 티켓 제목과 같음(30일 넘게 먼저 만든 카드는 뺀다) ③ 할 일 줄에 키. 보관하지 않은 카드가 먼저
+function cardOf(cards, { key, title, at }){
+  const ordered = [...cards.filter(c => !c.archived), ...cards.filter(c => c.archived)];
+  let hit = ordered.find(c => c.key === key); if (hit) return { card: hit, todo: null };
+  const want = norm(title);
+  if (want.length >= 6){
+    const born = Date.parse(String(at || '').slice(0, 10)), near = c => { const t = Date.parse(String(c.created || '').slice(0, 10)); return Number.isNaN(born) || Number.isNaN(t) ? !c.archived : t >= born - 30 * 86400000; };
+    hit = ordered.find(c => norm(c.title) === want && near(c)); if (hit) return { card: hit, todo: null };
+  }
+  const word = new RegExp(`(^|[^A-Za-z0-9_-])${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9_-])`);
+  for (const c of ordered){ const todo = c.todos.find(x => word.test(x.t)); if (todo) return { card: c, todo }; }
+  return null;
 }
 // 카드 제목이 티켓 제목과 같은가(기호·공백은 빼고). 티켓보다 30일 넘게 먼저 만든 카드는 되풀이되는 옛 일로 보고 뺀다
 function sameTitle(card, issue){
@@ -145,6 +160,19 @@ function sameTitle(card, issue){
 }
 const FIELDS = 'summary,status,assignee,resolution,created';
 const isMine = (issue, me) => { const who = issue.fields.assignee; return !!(who && ((me.accountId && who.accountId === me.accountId) || (me.name && who.name === me.name) || (me.key && who.key === me.key))); };
+
+if (cmd === 'assigned'){
+  const issues = await search(JQL(), 'summary,status,issuetype,priority,created,updated,description,project,parent');
+  // 단기 카드가 이미 있는 티켓은 [카드에 추가]를 두지 않는다(starts: []) — 자동 시작도 하지 않고, 화면은 '카드로 하는 중'에 카드 상태와 함께 보인다
+  const cards = readCards(true);
+  done({ items: issues.map(({ key, fields: f }) => ({
+    id: key, title: f.summary || key, url: `${BASE}/browse/${key}`, at: f.created, version: f.updated,
+    meta: [key, f.status && f.status.name, f.issuetype && f.issuetype.name, f.priority && f.priority.name].filter(Boolean),
+    tags: f.status && f.status.statusCategory && f.status.statusCategory.key === 'indeterminate' ? ['진행 중'] : [],
+    vars: { key, summary: f.summary || '', project: key.split('-')[0], status: (f.status && f.status.name) || '', parent: (f.parent && f.parent.key) || '', description: String(f.description || '').slice(0, 6000) },
+    ...(cardOf(cards, { key, title: f.summary, at: f.created }) ? { starts: [] } : {})
+  })) });
+}
 
 if (cmd === 'cards'){
   const rules = parseMap(opt.map), cards = readCards().filter(c => !c.archived);
@@ -205,4 +233,43 @@ if (cmd === 'sync'){
   told(`${key}: ${now} → ${after} (카드 ${cardState(card)})`, { changed: true, from: now, status: after, ...(resolved ? { resolution: resolved } : {}) });
 }
 
-failWith('명령은 assigned, transition, cards, sync예요');
+/* ---------- 카드가 없는 티켓을 단기 카드에 넣기 ---------- */
+// 묻고(ask) 답을 받아 넣는다: card는 새 카드(제목 "키 티켓 제목", 대기), todo는 상위 티켓 카드의 '# 할 일'에 한 줄, no는 넣지 않는다. 지라는 건드리지 않는다
+const ymd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const fileName = s => String(s || '').replace(/[\\/:*?"<>|#^[\]]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || '제목 없음';
+const yq = v => /^[\s]|[\s]$|^[-?:,\[\]{}#&*!|>'"%@`]|: | #|^(true|false|null|yes|no|on|off|~)$|^[+-]?\d/i.test(v) ? JSON.stringify(v) : v;
+const writeAtomic = (f, text) => { const tmp = `${f}.${process.pid}.tmp`; fs.writeFileSync(tmp, text); fs.renameSync(tmp, f); };
+const short = t => t.length > 24 ? `${t.slice(0, 23)}…` : t;
+if (cmd === 'add'){
+  const key = String(opt.key || '').trim(), summary = String(opt.summary || '').trim(), parent = String(opt.parent || '').trim(), answer = String(opt.answer || '').trim();
+  if (!/^[A-Z][A-Z0-9_]+-\d+$/.test(key)) failWith(`티켓 키 형식이 맞지 않아요: ${key}`);
+  const cards = readCards(), line = `${key} ${summary}`.trim();
+  const has = cardOf(cards, { key, title: summary, at: null });
+  if (has) done({ key, summary: '이미 카드가 있어요', outcome: { title: '이미 있음', text: has.card.title }, verdict: { tone: 'ok', title: `이미 카드가 있어요: ${has.card.title}` } });
+  const up = parent ? cards.filter(c => !c.archived).find(c => c.key === parent) : null;   // 상위 티켓의 카드(보관하지 않은 것)
+  if (!answer){
+    const choices = [...(up ? [{ value: 'todo', label: `'${short(up.title)}' 할 일로`, hint: '상위 티켓 카드의 할 일 줄로 넣어요', recommended: true }] : []),
+      { value: 'card', label: '새 카드로 넣기', ...(up ? {} : { recommended: true }) }, { value: 'no', label: '넣지 않기' }];
+    done({ key, summary: '카드에 넣을지 묻기', ask: { question: `${line}을(를) 단기 카드에 넣을까요?`, hint: '넣기만 하고 지라 상태는 바꾸지 않아요', inline: true, choices } });
+  }
+  if (answer === 'no') done({ key, summary: '넣지 않았어요', outcome: { title: '안 넣음', text: '' }, verdict: { title: '카드에 넣지 않았어요' } });
+  if (answer === 'todo'){
+    if (!up) failWith(`상위 티켓 ${parent || ''}의 카드를 찾지 못했어요. 새 카드로 넣어 주세요`);
+    const lines = fs.readFileSync(up.file, 'utf8').split('\n');
+    const h = lines.findIndex(l => /^#\s+할 일\s*$/.test(l));
+    if (h < 0) failWith(`'${up.title}' 카드에 '# 할 일'이 없어요. 새 카드로 넣어 주세요`);
+    let at = h + 1; for (let i = h + 1; i < lines.length && !/^#\s/.test(lines[i]); i++) if (/^\s*[-*]\s+\[[ xX]\]/.test(lines[i])) at = i + 1;
+    lines.splice(at, 0, `- [ ] ${line}`);
+    writeAtomic(up.file, lines.join('\n'));
+    done({ key, card: up.id, summary: `할 일로 넣음 · ${up.title}`, outcome: { title: '할 일로 넣음', text: up.title }, verdict: { tone: 'ok', title: `'${short(up.title)}' 할 일로 넣었어요` } });
+  }
+  if (answer !== 'card') failWith(`모르는 답이에요: ${answer}`);
+  const dir = boardDir(); fs.mkdirSync(dir, { recursive: true });
+  const name = fileName(line); let f = path.join(dir, `${name}.md`), n = 2;
+  while (fs.existsSync(f)) f = path.join(dir, `${name} (${n++}).md`);
+  const id = `t${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 6)}`;
+  writeAtomic(f, `---\ntype: project\nid: ${id}\ntitle: ${yq(line)}\nstatus: todo\narea:\ndue:\nestimate:\ncreated: "${ymd()}"\n---\n\n# 할 일\n\n# 완료 조건\n\n# 메모\n- 지라: [${key}](${BASE}/browse/${key})\n`);
+  done({ key, card: id, summary: `새 카드 · ${line}`, outcome: { title: '카드 만듦', text: line }, verdict: { tone: 'ok', title: '단기 카드를 만들었어요' } });
+}
+
+failWith('명령은 assigned, transition, cards, sync, add예요');

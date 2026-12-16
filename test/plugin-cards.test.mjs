@@ -89,18 +89,17 @@ test("'시작 전': 카드가 있는 항목은 '카드로 하는 중'으로 옮�
     card('t3', 'MPEN-1543 [Web][장소상세] 일반이벤트 페이지 개발', '기다림', { waitOn: 'PR중', waitSince: '2026-12-05', todos: [{ t: 'MPEN-1544 타입 분기 (PR #1562)', d: true }, { t: 'MPEN-1550 마무리 (PR 없음)', d: false }] })];
   const items = [item('MPEN-9000', '[Web] 카드가 없는 새 티켓'), item('MPEN-1555', '[Web][장소상세] 하이라이팅 영역 수정'), item('MCLP-776', '[Web][MW지도] poi API 교체'),
     item('MPEN-1544', '[Web][장소상세] 타입 분기', '진행 중'), item('MPEN-1550', '[Web][장소상세] 마무리', '진행 중')];
-  const html = page({ name: '나한테 할당된 티켓', cards: 'key', empty: '없어요' }, items, tasks);
+  const html = page({ name: '나한테 할당된 티켓', cards: 'key', start: '카드에 추가', starts: ['카드에 추가'], start_label: '카드에 추가', empty: '없어요' }, items, tasks);
   const fresh = sectionOf(html, '시작 전'), carded = sectionOf(html, '카드로 하는 중'), finished = html.slice(html.indexOf('<details'));
   // 시작 전: 카드 없는 것만, 주 버튼
   assert.match(fresh, /시작 전 <span class="count">1<\/span>/);
   assert.match(fresh, /MPEN-9000/); assert.doesNotMatch(fresh, /MPEN-1555|MCLP-776|카드 보기/);
-  assert.match(fresh, /class="btn btn-tonal btn-sm" type="button" data-pl="start"[^>]*data-item="MPEN-9000"/);
-  // 카드로 하는 중: 카드 링크·상태, 시작 버튼은 덜 눈에 띄게. 상위 카드의 할 일 줄로 이어진 것은 카드 제목과 줄 상태
+  assert.match(fresh, /class="btn btn-tonal btn-sm" type="button" data-pl="start"[^>]*data-item="MPEN-9000" aria-label="MPEN-9000 카드에 추가" >카드에 추가<\/button>/, 'start_label이 버튼 글자');
+  // 카드로 하는 중: 카드 링크·상태, 시작 버튼은 없다(카드로 하는 일이다). 상위 카드의 할 일 줄로 이어진 것은 카드 제목과 줄 상태
   assert.match(carded, /카드로 하는 중 <span class="count">2<\/span>/);
   assert.match(carded, /MPEN-1555[\s\S]*<a href="#\/action\/short\/t1"[^>]*>카드 보기<\/a><span class="badge b-기다림">기다림<\/span><span class="wait">PR중 · 오늘부터 기다림<\/span>/);
-  assert.match(carded, /class="btn btn-text btn-sm" type="button" data-pl="start"[^>]*data-item="MPEN-1555" data-confirm="단기 보드에 이미 카드가 있는 항목이에요\./, '카드로 하고 있는 항목은 시작하기 전에 한 번 묻는다');
-  assert.doesNotMatch(fresh, /data-confirm/, '카드 없는 새 항목은 전처럼 바로 시작');
-  assert.match(source, /if \(b\.dataset\.confirm\) plAsk\(\{ title:`\$\{ttl\} — 시작할까요\?`/, '시작 버튼 처리가 data-confirm을 확인 창으로 묻는다');
+  assert.doesNotMatch(carded, /data-pl="start"/, '카드가 있는 항목에는 시작 버튼이 없다');
+  assert.match(fresh, /단기 보드에 아직 카드가 없는 것이에요/);
   assert.match(carded, /MPEN-1550[\s\S]*<a href="#\/action\/short\/t3"[^>]*>카드: MPEN-1543 \[Web\]\[장소상세\] 일반이벤트 페이지 개발<\/a><span>할 일 남음<\/span><span class="badge b-기다림">/);
   assert.doesNotMatch(carded, /MCLP-776|MPEN-1544/);
   // 카드에서 끝낸 것: 접어 두고(details) 시작 버튼이 없다. 지라 상태는 그대로 보여 어긋난 것을 알 수 있다
@@ -114,7 +113,10 @@ test("'시작 전': cards가 없는 목록은 전과 같고, 모두 카드가 �
   const tasks = [card('t1', 'MPEN-1555 하이라이팅', '진행')], items = [item('MPEN-1555', '하이라이팅')];
   const plain = page({ name: '목록', empty: '없어요' }, items, tasks);
   assert.match(plain, /시작 전 <span class="count">1<\/span>/); assert.match(plain, /btn-tonal btn-sm" type="button" data-pl="start"/);
-  assert.doesNotMatch(plain, /카드로 하는 중|카드 보기|카드에서 끝낸 것/);
+  assert.doesNotMatch(plain, /카드로 하는 중|카드 보기|카드에서 끝낸 것|단기 보드에 아직/);
+  assert.match(plain, />시작하기<\/button>/, 'start_label이 없으면 시작하기');
+  // 항목이 starts로 그 워크플로우를 빼면 버튼이 없다
+  assert.doesNotMatch(page({ name: '목록', start: '가', starts: ['가'], empty: '없어요' }, [{ ...items[0], starts: [] }], tasks), /data-pl="start"/);
   const all = page({ name: '목록', cards: 'key', empty: '없어요' }, items, tasks);
   assert.match(all, /<h2>시작 전<\/h2><p class="faint">카드가 없는 새 항목은 없어요\. 새로 할당되면 여기에 보여요\.<\/p>/);
   assert.match(all, /카드로 하는 중 <span class="count">1<\/span>/);

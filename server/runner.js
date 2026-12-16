@@ -413,6 +413,7 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
       }
       if (feed.start_mode === 'auto' && pc.auto && pc.auto_since){
         for (const it of f.items){
+          if (Array.isArray(it.starts) && !it.starts.includes(feed.start)) continue;   // 항목이 starts로 그 워크플로우를 뺐으면 자동 시작도 하지 않는다(예: 카드가 이미 있는 티켓)
           const mine = st.runs.filter(r => r.feed === feed.name && r.item.id === it.id && r.workflow === feed.start);
           if (feed.auto_scope === 'all'){
             // auto_scope: all — 자동 시작을 켜기 전부터 있던 항목도, 항목이 바뀌면(새 답변 등 version) 다시도 저절로 시작한다.

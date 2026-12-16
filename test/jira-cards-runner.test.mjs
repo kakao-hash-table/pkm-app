@@ -24,12 +24,12 @@ const RES = { required: true, allowedValues: [{ name: '해결됨' }, { name: '�
 const TR = [{ id: '51', name: 'In Progress', to: ST.prog }, { id: '21', name: 'Resolved', to: ST.resolved, fields: { resolution: RES } }, { id: '41', name: 'Closed', to: ST.closed, fields: { resolution: RES } }];
 const ME = { accountId: 'me-1' };
 const issues = { 'MPEN-3': { key: 'MPEN-3', fields: { summary: 'PR 올림', status: ST.prog, assignee: ME, resolution: null, created: '2026-11-26' } }, 'MPEN-5': { key: 'MPEN-5', fields: { summary: '끝낸 일', status: ST.prog, assignee: ME, resolution: null, created: '2026-11-26' } } };
-const posts = [];
+const posts = [], assigned = [];   // '나한테 할당된 티켓'이 받을 검색 결과
 const jira = http.createServer((req, res) => { let b = ''; req.on('data', d => b += d).on('end', () => {
   const u = new URL(req.url, 'http://x'), send = (s, o) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(o == null ? '' : JSON.stringify(o)); };
   const m = u.pathname.match(/^\/rest\/api\/2\/issue\/([A-Z]+-\d+)(\/transitions)?$/);
   if (u.pathname === '/rest/api/2/myself') return send(200, ME);
-  if (u.pathname === '/rest/api/2/search') return send(200, { issues: [] });
+  if (u.pathname === '/rest/api/2/search') return send(200, { issues: assigned });
   if (!m || !issues[m[1]]) return send(404, {});
   if (!m[2]) return send(200, issues[m[1]]);
   if (req.method === 'GET') return send(200, { transitions: TR });
@@ -101,4 +101,21 @@ test("'카드와 지라 상태' 목록과 [맞추기]: 설정의 규칙·해결 
   assert.equal(done.steps[0].output.verdict.title, 'MPEN-5: 진행 중 → 종료 (카드 완료)');
   assert.deepEqual(posts.at(-1), { key: 'MPEN-5', to: 'Closed', fields: { resolution: { name: '완료' } } });
   assert.deepEqual(await items(), []);
+});
+
+test("'나한테 할당된 티켓' 자동 시작: 카드가 있는 티켓은 건너뛰고(starts: []), 카드가 없는 새 티켓만 [카드에 추가]로 묻는다. 지라는 바꾸지 않는다", async () => {
+  const MINE = '나한테 할당된 티켓', before = posts.length;
+  await runner.act(P, ID, { type: 'refresh', feed: MINE });   // 처음 가져온 목록은 원래 있던 것
+  await runner.setLocal(P, ID, { auto: true });
+  assigned.push({ key: 'MPEN-3', fields: { summary: 'PR 올림', status: ST.prog, assignee: ME, created: '2026-12-15' } },
+    { key: 'MPEN-8', fields: { summary: '카드 없는 새 티켓', status: ST.prog, assignee: ME, created: '2026-12-15', parent: { key: 'MPEN-3' } } });
+  await runner.act(P, ID, { type: 'refresh', feed: MINE });
+  const mine = ((await state()).feeds[MINE] || {}).items || [];
+  assert.deepEqual(mine.map(i => [i.id, i.starts || null, i.vars.parent]), [['MPEN-3', [], ''], ['MPEN-8', null, 'MPEN-3']]);
+  for (let i = 0; i < 20; i++) await runner.tick();
+  const runs = (await state()).runs.filter(r => r.feed === MINE);
+  assert.deepEqual(runs.map(r => [r.item.id, r.workflow, r.by, r.status]), [['MPEN-8', '카드에 추가', 'auto', 'input']]);
+  assert.deepEqual(runs[0].steps[0].ask.choices.map(c => c.value), ['todo', 'card', 'no'], '상위 티켓 카드가 있으면 할 일 줄로 먼저 권한다');
+  assert.equal(posts.length, before);
+  await runner.setLocal(P, ID, { auto: false });
 });
