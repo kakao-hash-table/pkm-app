@@ -64,7 +64,7 @@ const settingsError = () => {
   if (HOSTS.some(h => !/^[\w.@-]+$/.test(h.host)) || !/^[A-Za-z]:[\w\\/ .()-]+$/.test(dir)) return 'settings-bad';
   return null;
 };
-const snapCmd = watch => `cd /d "${String(args.dir)}" && node\\node.exe --no-warnings scripts\\wpl-snapshot.mjs${watch ? ' --watch' : ''}`;
+const snapCmd = watch => `cd /d "${String(args.dir)}" && ${watch ? 'set SNAP_PROF=1&& ' : ''}node\\node.exe --no-warnings scripts\\wpl-snapshot.mjs${watch ? ' --watch' : ''}`;
 // 계정 = 게임 닉네임 (게임 컴퓨터가 내 자리에서 읽어 스냅샷의 acct 로 보냄). 한 컴퓨터에서 계정을 바꿔 접속하면 그때부터 다른 계정으로 따로 기록한다.
 //   acct 칸이 없는 옛 스크립트: 설정의 이름(본계·부계)을 계정으로 씀 · acct 가 null(게임을 켜고 아직 안 앉아 모름): '<컴퓨터> 확인 전' — 그동안 보유는 기록하지 않음
 //   본 계정마다 마지막 보유를 accounts.json 에 둬서, 지금 접속하지 않은 계정도 나흘 동안 탭으로 보인다(합에서는 뺌)
@@ -1032,10 +1032,12 @@ function keeper() {
       if (s.ctl) c.ctl = true;   // 이 VM 의 스냅샷이 stdin 명령을 받는다
       if (!s.error) { if (!good) note(`${c.h.label} 값 받기 시작 (${((Date.now() - t0) / 1000).toFixed(1)}초)`); good = true; c.fails = 0; }
       put(c.h, s); } });
-    ch.stderr.on('data', d => { err = (err + d).slice(-2000); });
+    let eb = ''; ch.stderr.setEncoding('utf8');
+    ch.stderr.on('data', d => { eb += d; let i; while ((i = eb.indexOf('\n')) >= 0) { const l = eb.slice(0, i).trim(); eb = eb.slice(i + 1);
+      if (l[0] === '{') { try { const p = JSON.parse(l), ms = Object.values(p).reduce((a, b) => a + b, 0); if (ms > 3000) note(`${c.h.label} 읽기 느림 ${(ms / 1000).toFixed(1)}초 ${l}`); } catch {} } else if (l && !/^잔고/.test(l)) err = l; } });   // 단계별 걸린 시간(SNAP_PROF) — 3초 넘으면 남김
     // 잘 받다가 끊겼으면(게임 컴퓨터 쪽을 다시 켬 등) 1초 뒤 조용히 다시 잇고, 값을 못 받았으면(꺼짐·게임 안 켬) 5초부터 1분까지 늘려 가며 — 보는 사람이 있으면 15초까지
     ch.on('error', () => {});
-    ch.on('close', code => { c.ch = null; if (!good) c.fails++; if (good || c.fails < 3) note(`${c.h.label} 끊김 (${code ?? '끊음'}) ${err.trim().split('\n').pop()?.slice(0, 160) || ''}`); c.failedAt = Date.now(); c.retryAt = good ? Date.now() + 1000 : 0;
+    ch.on('close', code => { c.ch = null; err ||= eb.trim(); if (!good) c.fails++; if (good || c.fails < 3) note(`${c.h.label} 끊김 (${code ?? '끊음'}) ${err.trim().split('\n').pop()?.slice(0, 160) || ''}`); c.failedAt = Date.now(); c.retryAt = good ? Date.now() + 1000 : 0;
       if (code && !c.got) fail(c.h, 'ssh', err.trim().split('\n').pop()?.slice(0, 160)); });
   };
   const waitMs = c => Math.min(5000 * 2 ** Math.max(0, c.fails - 1), ageOf(VIEW) < 15000 ? 15000 : 60000);
