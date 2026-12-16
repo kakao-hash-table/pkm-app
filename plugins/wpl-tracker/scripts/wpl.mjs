@@ -282,7 +282,7 @@ function fbVerdict(r) {
 function fbView(cfg, s = readJ(SNAP)) {
   const r1 = x => Math.round(x * 10) / 10, props = fbProps(cfg), log = fbLog();
   return { ok: true, ready: !!cfg, props, pending: fbPending(s),
-    reports: fbReports().slice(0, 30).map(r => ({ id: r.id, table: r.table, acct: r.acct, day: gameDay(r.to), from: clock(r.from), to: clock(r.to), hands: r.hands, bb: r1(r.bb), luck: r1(r.luck), skill: r1(r.bb - r.luck + r.rake), ci: r1(ci95(r.hands)), verdict: fbVerdict(r),
+    reports: fbReports().slice(0, 30).map(r => ({ id: r.id, table: r.table, acct: r.acct, day: gameDay(r.to), from: clock(r.from), to: clock(r.to), hands: r.hands, bb: r1(r.bb), luck: r1(r.luck), skill: r1(r.bb - r.luck + r.rake), rake: r1(r.rake || 0), ci: r1(ci95(r.hands)), verdict: fbVerdict(r),
       worst: r.worst && r.worst.bb <= -5 ? { name: r.worst.name, bb: r1(r.worst.bb), luck: r1(r.worst.luck) } : null, asks: props.filter(p => p.report === r.id).length, checking: !r.done && Date.now() - r.at < 600000 })),
     log: log.slice(-50).reverse().map(l => ({ id: l.id, at: l.at, act: l.act, name: l.name, title: FB_KIND[l.kind]?.title || l.kind, why: l.why, table: l.table, canUndo: l.act === '승인' && !!cfg && !!FB_KIND[l.kind] && log.findLast(x => x.name === l.name && FB_KIND[x.kind]?.key === FB_KIND[l.kind].key)?.id === l.id && (cfg[FB_KIND[l.kind].key] || []).includes(l.name) === FB_KIND[l.kind].add })) };
 }

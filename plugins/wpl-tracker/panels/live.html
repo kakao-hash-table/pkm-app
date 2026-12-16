@@ -939,7 +939,8 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     const wait = (d.pending || []).map(p => `<li><div class="h"><b>${esc(p.table)}</b><span class="mute small num">${esc(p.left)}에 나옴 · ${p.hands}판</span></div>
       <p class="mute">${p.few ? `${p.min}판보다 적어 리포트를 만들지 않아요` : '리포트 준비 중… 나온 뒤 2~3분 걸려요'}</p></li>`).join('');
     $('#fb-rpt').innerHTML = wait || d.reports.length ? wait + d.reports.map(r => `<li><div class="h"><b>${esc(r.table)}</b><span class="mute small num">${esc(r.day.slice(5).replace('-', '/'))} ${esc(r.from)}~${esc(r.to)} · ${r.hands}판</span><b class="v num ${tone(r.bb)}">${bb(r.bb)}</b></div>
-      <p>${esc(r.verdict)}</p><small class="num">운 ${bb(r.luck)} · 실력 ${bb(r.skill)} (±${r.ci})${r.worst ? ` · 가장 많이 잃은 상대 ${esc(r.worst.name)} ${bb(r.worst.bb)}` : ''}</small>
+      <p>${esc(r.verdict)}</p><small class="num">운 ${bb(r.luck)} · 실력 ${bb(r.skill)} (±${r.ci})${r.rake ? ` · 레이크 ${bb(-r.rake)}` : ''}</small>${r.worst ? `
+      <small class="num">가장 많이 잃은 상대 ${esc(r.worst.name)} ${bb(r.worst.bb)}</small>` : ''}
       <small>${r.checking ? '상대 기록을 확인하는 중…' : r.asks ? `결정할 것 ${r.asks}개` : '바꿀 설정 없음'}</small></li>`).join('')
       : '<li class="empty">테이블에서 10판 넘게 치고 나오면 2분쯤 뒤 리포트가 생겨요</li>';
     const hhmm = t => { const x = new Date(t); return `${x.getMonth() + 1}/${x.getDate()} ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; };
