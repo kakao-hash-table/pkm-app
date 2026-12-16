@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { summarize, coreOf, withRisk } from './notice.mjs';
+import { summarize, coreOf, withRisk, withoutExcluded } from './notice.mjs';
 
 const argval = v => { const s = String(v ?? ''); return s.startsWith('@file:') ? fs.readFileSync(s.slice(6), 'utf8') : s; };
 const home = p => String(p || '').trim().replace(/^~(?=\/|$)/, os.homedir());
@@ -128,10 +128,11 @@ async function main(){
 
   const dir = path.resolve(home(o.dir));
   const report = readJSON(path.join(dir, 'report.json'));
-  const fixed = ((report && Array.isArray(report.repos)) ? report.repos : []).filter(r => r && r.name && r.status === 'fixed');
+  const shown = withoutExcluded(report, o.exclude);   // 뺄 프로젝트는 보이지도 올리지도 않는다. 결과 파일에는 그대로 둔다(같은 객체라 브랜치 이름 등은 그대로 적힌다)
+  const fixed = ((shown && Array.isArray(shown.repos)) ? shown.repos : []).filter(r => r && r.name && r.status === 'fixed');
   if (!fixed.length) done({ summary: '올릴 것이 없어요' });   // 해당 없음·고친 곳 없음 — 묻지 않고 끝낸다
   risk = readJSON(path.join(dir, 'risk.json'));
-  const base = summarize(report, risk, { title: o.title, url: o.url });
+  const base = summarize(shown, risk, { title: o.title, url: o.url });
   const stateFile = path.join(dir, 'ship.json');
   const state = readJSON(stateFile) || {};
   const save = () => fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
@@ -139,7 +140,7 @@ async function main(){
   const title = String(o.title || '보안 공지');
   // 단기 카드는 올리는 일과 따로다 — 카드를 못 써도 티켓·PR은 그대로 한다
   const profile = o.profile ? path.resolve(home(o.profile)) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');   // <프로필>/_플러그인/security-watch/scripts
-  const card = () => { try { syncCard({ profile, dir, title, url: o.url, report, state }); } catch {} };
+  const card = () => { try { syncCard({ profile, dir, title, url: o.url, report: shown, state }); } catch {} };
   card();
 
   const project = String(o.jira_project || '').trim().toUpperCase();

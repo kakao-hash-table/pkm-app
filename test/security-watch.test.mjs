@@ -170,6 +170,19 @@ test('워크 공유 리포트: 공지, 패치 안 하면 생길 일, 패치할 �
   assert.equal(N.summarize(report, risk).findings[0].where, 'place-web');
 });
 
+test('뺄 프로젝트: 이미 점검한 결과에서도 숨기고, 결과 파일은 그대로', async () => {
+  const dir = path.join(tmp, 'wt', 'ex');
+  fs.mkdirSync(dir, { recursive: true });
+  const report = { summary: 's', repos: [{ name: 'keep', status: 'fixed' }, { name: 'gone', status: 'fixed' }, { name: 'old', status: 'ok' }] };
+  fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(report));
+  const { out } = await run(['report', `--dir=${dir}`, '--relevant=true', '--go=true', '--title=T', `--exclude=gone\n~/code/old`]);
+  assert.deepEqual(out.findings.map(f => f.where), ['워크 공유', 'keep']);
+  assert.match(out.verdict.title, /레포 1개에 수정 커밋/);
+  assert.match(out.findings[0].copy, /패치할 레포 1개\n- keep/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'report.json'), 'utf8')).repos.length, 3);
+  assert.equal(N.withoutExcluded(report, ''), report);
+});
+
 test('검사기가 보안 공지 대응 플러그인을 받는다', () => {
   const P = createRequire(import.meta.url)('../web/js/pkm-plugin.js');
   const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);

@@ -79,6 +79,13 @@ export const declinedVerdict = r => ({ tone: 'ok', title: `대응 안 함 · ${w
 // 설정 '바로 고칠 공지': 필수(기본)·권장·모두 — 이 안에 들면 묻지 않고 점검한다
 export const autoGo = (must, level) => { const lv = String(level || '').trim(); return MUST.indexOf(must) < (lv === '모두' ? 3 : lv === '권장' ? 2 : 1); };
 
+// 설정 '뺄 프로젝트'에 든 레포는 이미 점검한 결과에서도 숨긴다(결과 파일·작업 폴더·커밋은 그대로 둔다)
+export function withoutExcluded(report, exclude){
+  const skip = new Set(lines(exclude).map(s => path.basename(home(s))));
+  if (!report || !Array.isArray(report.repos) || !skip.size) return report;
+  return { ...report, repos: report.repos.filter(r => !(r && skip.has(r.name))) };
+}
+
 // report.json → 판정과 레포별 짚은 곳. 고친 것·실패를 먼저, 괜찮은 것은 뒤로
 const STATUS = { fixed: '고침', failed: '실패', ok: '괜찮음', skip: '해당 없음' };
 const RISK = { server: '서버', ci: 'CI 빌드', none: '' };
@@ -103,12 +110,13 @@ function repoLine(r){
 }
 export function shareText({ title, url, risk, report }){
   const head = [`[보안 공지 공유] ${String(title || '보안 공지').trim()}`];
+  if (!risk && report) risk = { relevant: true };   // 위험도를 남기기 전에 점검한 공지 — 고친 내용만
   if (!risk || risk.relevant === false) return [...head, `대응하지 않아요. ${whyNot(risk)}.`, ...(url ? [`공지: ${url}`] : []), ...(risk && risk.reason ? ['', '이유', risk.reason] : [])].join('\n');
   if (risk.declined) return [...head, `대응하지 않아요. ${whyNot(risk)}. 위험도 ${risk.severity}, ${risk.must}.`, ...(url ? [`공지: ${url}`] : []),
     ...(risk.impact ? ['', '패치하지 않으면', risk.impact] : []), ...(risk.why ? ['', '이유', risk.why] : [])].join('\n');
   const repos = (report && Array.isArray(report.repos) ? report.repos : []).filter(r => r && r.name);
   const by = s => repos.filter(r => r.status === s);
-  const out = [...head, `${MUST_LINE[risk.must] || MUST_LINE.필수}. 위험도 ${risk.severity}${risk.deadline ? `, 기한 ${risk.deadline}` : ''}.`];
+  const out = [...head, ...(risk.must ? [`${MUST_LINE[risk.must] || MUST_LINE.필수}. 위험도 ${risk.severity}${risk.deadline ? `, 기한 ${risk.deadline}` : ''}.`] : [])];
   if (url) out.push(`공지: ${url}`);
   if (risk.impact) out.push('', '패치하지 않으면', risk.impact, ...(risk.why ? [`(${risk.why})`] : []));
   if (!report) out.push('', '아직 우리 레포를 점검하지 않았어요.');
@@ -244,7 +252,7 @@ async function main(){
         done({ verdict: declinedVerdict(no), findings: o.title ? [shareFinding(shareText({ ...meta, risk: no }))] : [], summary: '대응 안 함' });
       }
       const file = path.join(home(o.dir), 'report.json');
-      const report = readJSON(file);
+      const report = withoutExcluded(readJSON(file), o.exclude);
       if (!report) failWith(`에이전트가 결과 파일을 남기지 않았어요: ${file}`);
       const s = summarize(report, risk, o.title ? meta : null);
       done({ verdict: s.verdict, findings: s.findings, fold_label: '고칠 곳이 없는 레포', fixed: s.fixed, failed: s.failed, summary: s.summary });
