@@ -158,6 +158,11 @@ test('워크 공유 리포트: 공지, 패치 안 하면 생길 일, 패치할 �
     '패치하지 않으면', '요청 하나로 SSR 서버가 멈춘다', '(공개 PoC 있음)', '', '패치할 레포 2개', '- place-web: Dockerfile node:24.14.1에서 node:24.22.1로 외 1곳', '- map: Node 24.22.1에서 24.22.3로',
     '', '아직 못 고친 레포 1개', '- dmaps: 빌드가 깨짐.', '', '이미 괜찮은 레포 1개, 해당 없는 레포 2개는 그대로 둬요.'].join('\n'));
   assert.doesNotMatch(t, /[→—*]/);
+  const line = core => N.shareText({ title: 'x', risk, report: { repos: [{ name: 'r', status: 'fixed', core }] } }).split('\n').find(l => l.startsWith('- r: '));
+  assert.equal(line('vitest 4.0.18 → 4.1.12 외 8개, happy-dom 1건 남음'), '- r: vitest 4.0.18에서 4.1.12로 외 8개, happy-dom 1건 남음');
+  assert.equal(line('axios 1.16.0→1.22.0, form-data 2.5.7 외 60여 개'), '- r: axios 1.16.0에서 1.22.0로, form-data 2.5.7 외 60여 개');
+  assert.equal(line('Node 20 → 22 (22.24.0)'), '- r: Node 20에서 22로 (22.24.0)');
+  assert.equal(line('cross-spawn 7.1.1·koa 2.16.4 외 19개 override'), '- r: cross-spawn 7.1.1, koa 2.16.4 외 19개 override');
   assert.match(N.shareText({ title: 'OS 공지', risk: { relevant: false, reason: '서버 OS만 대상' } }), /대응하지 않아요\. FE 프로젝트와 관계없어요\.[^]*서버 OS만 대상/);
   assert.match(N.shareText({ title: 'x', risk: { ...risk, must: '선택' } }), /급하지 않아요[^]*아직 우리 레포를 점검하지 않았어요/);
   const s = N.summarize(report, risk, { title: 'T', url: '' });

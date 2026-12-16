@@ -93,7 +93,8 @@ export function coreOf(r){
 }
 // 워크(메신저)에 붙여 넣을 공유 리포트: 공지가 왔고, 안 하면 무엇이 위험하고, 그래서 어느 레포에서 무엇을 패치하는지. 메신저라 서식 없는 글로
 const MUST_LINE = { 필수: '꼭 패치해야 해요', 권장: '다음 배포 때 같이 올리면 돼요', 선택: '급하지 않아요. 다른 일로 버전을 올릴 때 같이 해도 돼요' };
-const arrowless = s => String(s || '').replace(/^(.*?)\s*→\s*(.*)$/, '$1에서 $2로').replace(/\s*[·→]\s*/g, ', ');
+// "vitest 4.0.18 → 4.1.12 외 8개" → "vitest 4.0.18에서 4.1.12로 외 8개". 화살표 바로 뒤 버전에만 '로'를 붙인다
+const arrowless = s => String(s || '').replace(/\s*→\s*([\w.@:/+-]*\d[\w.@:/+-]*)/g, '에서 $1로').replace(/\s*[·→]\s*/g, ', ');
 function repoLine(r){
   const ch = (Array.isArray(r.changes) ? r.changes : []).filter(c => c && c.file);
   if (r.core && String(r.core).trim()) return `${r.name}: ${arrowless(String(r.core).trim()).slice(0, 80)}`;   // 에이전트가 적은 한 줄 핵심(무엇을 어떤 버전으로)이 가장 읽기 쉽다
