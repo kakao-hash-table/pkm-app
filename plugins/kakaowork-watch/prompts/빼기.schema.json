@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["rule"],
+  "properties": {
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "group", "same_room", "same_sender", "pattern", "why"],
+      "properties": {
+        "name": { "type": "string", "description": "규칙 이름 20자 안" },
+        "group": { "type": "string", "description": "분류 이름 12자 안. 있는 분류를 우선 재사용" },
+        "same_room": { "type": "boolean", "description": "이 대화방 메시지로만 좁힌다" },
+        "same_sender": { "type": "boolean", "description": "이 보낸이 메시지로만 좁힌다" },
+        "pattern": { "type": "string", "description": "본문에 맞출 정규식(대소문자 무시). 이 메시지 본문에 반드시 맞아야 한다. 없으면 빈 글" },
+        "why": { "type": "string", "description": "왜 거르는지(또는 보는지) 한 문장 60자 안" }
+      }
+    }
+  }
+}
