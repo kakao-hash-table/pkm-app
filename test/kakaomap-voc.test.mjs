@@ -1,4 +1,4 @@
-// 카카오맵 CS 수집기(plugins/kakaomap-voc) — 임시 프로필에서 가짜 디시·다음·네이버·유튜브 서버로 모으기 → AI 분류(사람이 쓴 결과) → 의견 묶음 → 원문 보기 → 숨기기 → 정리 → 리포트 노트.
+// 카카오맵 CS 수집기(plugins/kakaomap-voc) — 임시 프로필에서 가짜 디시·네이버 검색 화면 서버로 모으기 → AI 분류(사람이 쓴 결과) → 의견 묶음 → 원문 보기 → 숨기기 → 정리 → 리포트 노트.
 // 키워드 거르기(장소 공유 문구 빼기), 같은 글 두 번 안 모으기, 상관없는 글 본문 지우기, 리포트의 접는 칸(원문·링크)을 본다.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,7 +28,7 @@ const DC = `<ul class="sch_result_list">
 <li><a href="https://gall.dcinside.com/mgallery/board/view/?id=d&amp;no=4" class="tit_txt">카카오맵 옛날 글</a>
 <p class="link_dsc_txt">카카오맵 오래된 글</p><p class="link_dsc_txt dsc_sub"><span class="date_time">2026.11.01 10:00</span></p></li>
 </ul>`;
-const NSEARCH = {
+const NS_TEST = {
   kin: `<div><a href="https://kin.naver.com/qna/detail.naver?answerNo=1&amp;dirId=1070402&amp;docId=495074040&amp;kinsrch_src=pc_tab_kin"><span><mark>카카오맵</mark> 정류장 안 뜨는거</span><span>새 창 열림</span></a>
 <a href="https://kin.naver.com/qna/detail.naver?answerNo=1&amp;dirId=1070402&amp;docId=495074040&amp;kinsrch_src=pc_tab_kin">쓰다가 갑자기 오류가 나더니 카카오맵에 버스정류장이 안 나타나요</a>
 <a href="https://kin.naver.com/search/profileLink?docId=495074040">답변왕</a><span>수호신</span><span>2일 전</span></div>`,
@@ -37,42 +37,34 @@ const NSEARCH = {
 <a href="https://blog.naver.com/you">너 블로그</a><span>2026.12.13.</span>
 <a href="https://m.blog.naver.com/you/224500000002">카카오맵 대중교통 길찾기 환승이 이상해요</a><a href="https://blog.naver.com/you/224500000002">카카오맵 대중교통 길찾기가 갈아타는 곳을 이상하게 알려 줘요</a><a href="https://blog.naver.com/you/224500000002">12</a></div>`,
   cafe: '<div>결과 없음 <a href="https://cafe.naver.com/x">카페</a></div>' };
+const NSEARCH = {
+  kin: `<a href="https://kin.naver.com/qna/detail.naver?dirId=1060801&amp;docId=1001">카카오맵 즐겨찾기 폴더 공유</a><a href="https://kin.naver.com/qna/detail.naver?dirId=1060801&amp;docId=1001">친구랑 맛집 폴더 공유하고 싶은데 카카오맵은 안 되나요 원문표시-지식</a><span>1일 전</span>`,
+  cafe: `<span>3시간 전</span><a href="https://cafe.naver.com/iphone/9">카카오지도 GPS 튐</a><a href="https://cafe.naver.com/iphone/9">카카오지도 켜면 내 위치가 자꾸 튀어요 원문표시-카페</a>
+<span>2시간 전</span><a href="https://cafe.naver.com/room/7">역삼 원룸</a><a href="https://cafe.naver.com/room/7">카카오맵 기준 도보 5분 거리예요</a>`,
+  blog: `<span>5시간 전</span><a href="https://blog.naver.com/a/2001">카카오맵 신기능 리뷰</a><a href="https://blog.naver.com/a/2001">카카오맵 새 기능을 소개해요 원문표시-신기능</a>
+<span>6시간 전</span><a href="https://blog.naver.com/b/2002">로드뷰 업데이트 좀</a><a href="https://blog.naver.com/b/2002">카카오맵 로드뷰가 너무 오래됐어요 업데이트 좀 해주세요 원문표시-블로그</a>` };
 const seen = [];
 const web = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x'), send = (b, t = 'application/json') => { res.writeHead(200, { 'content-type': t }); res.end(typeof b === 'string' ? b : JSON.stringify(b)); };
   seen.push(u.pathname);
   if (u.pathname === '/robots.txt'){ res.writeHead(404); return res.end(); }
   if (u.pathname.startsWith('/post/p/1/sort/latest/q/')) return send(DC, 'text/html');
-  if (u.pathname.startsWith('/v2/search/')){
-    if (req.headers.authorization !== 'KakaoAK kk'){ res.writeHead(401); return res.end(); }
-    if (!/^"카카오(맵|지도)"$/.test(u.searchParams.get('query'))){ res.writeHead(400); return res.end(); }
-    return send({ documents: u.pathname.endsWith('/web') ? [
-      { title: '<b>카카오맵</b> 즐겨찾기 폴더 공유 됐으면', contents: '친구랑 맛집 폴더 공유하고 싶은데 카카오맵은 안 되나요 원문표시-다음', url: 'https://www.clien.net/service/board/park/1', datetime: '2026-12-13T10:00:00.000+09:00' },
-      { title: '같은 디시 글(모바일 주소)', contents: '카카오맵 버스 도착', url: 'https://m.dcinside.com/board/a/1', datetime: '2026-12-13T22:22:00.000+09:00' }] : [] });
-  }
-  if (u.pathname.startsWith('/v1/search/')){
-    if (req.headers['x-naver-client-id'] !== 'nid'){ res.writeHead(401); return res.end(); }
-    return send({ items: u.pathname.includes('cafearticle') ? [{ title: '카카오지도 GPS 튐', link: 'https://cafe.naver.com/x/9', description: '카카오지도 켜면 내 위치가 자꾸 튀어요 원문표시-네이버', cafename: '아이폰 카페' }] : [] });
-  }
-  if (u.pathname === '/search'){ if (u.searchParams.get('key') !== 'yk'){ res.writeHead(403); return res.end(); } return send({ items: [{ id: { videoId: 'v1' }, snippet: { title: '카카오맵 신기능 리뷰', description: '', channelTitle: '지도채널', publishedAt: '2026-12-12T00:00:00Z' } }] }); }
-  if (u.pathname === '/commentThreads') return send({ items: [{ snippet: { topLevelComment: { id: 'c1', snippet: { textDisplay: '로드뷰 업데이트 좀 해주세요 원문표시-유튜브', publishedAt: '2026-12-13T00:00:00Z' } } } }] });
   if (u.pathname === '/search.naver') return send(NSEARCH[(u.searchParams.get('ssc') || '').split('.')[1]] || '', 'text/html');
   res.writeHead(404); res.end();
 });
 let base;
 const NOW = '2026-12-14T01:00:00.000Z';
 const run = async (cmd, a = {}, env = {}) => JSON.parse((await exec(process.execPath, [path.join(PLUGIN, 'scripts/voc.mjs'), cmd, `--profile=${profile}`, `--now=${NOW}`, ...Object.entries(a).map(([k, v]) => `--${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`)],
-  { encoding: 'utf8', env: { ...process.env, KV_GAP_MS: '0', KV_DC_BASE: base, KV_DAUM_BASE: base, KV_NAVER_BASE: base, KV_YT_BASE: base, KV_NSEARCH_BASE: base, KV_CHROME: 'off', ...env } })).stdout);
+  { encoding: 'utf8', env: { ...process.env, KV_GAP_MS: '0', KV_DC_BASE: base, KV_NSEARCH_BASE: base, KV_CHROME: 'off', ...env } })).stdout);
 const db = () => JSON.parse(fs.readFileSync(path.join(profile, '_플러그인/.data/kakaomap-voc/db.json'), 'utf8'));
-const KEYS = { KAKAO_REST_API_KEY: 'kk', NAVER_CLIENT_ID: 'nid', NAVER_CLIENT_SECRET: 'ns', YOUTUBE_API_KEY: 'yk' };
-const SET = { keywords: '카카오맵\n카카오지도', exclude: '채용', days: '3', limit: '60', dc: 'true', daum: 'web', naver: 'cafearticle', youtube: 'true', body: 'false' };
+const SET = { keywords: '카카오맵\n카카오지도', exclude: '채용', days: '3', limit: '60', dc: 'true', body: 'false', web: 'naver_blog, naver_cafe, naver_kin' };
 before(() => new Promise(r => web.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${web.address().port}`; r(); })));
 after(() => { web.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
 test('규격 검사를 통과하고, 워크플로우의 자리는 모두 앞 단계·항목·설정으로 채워진다', async () => {
   const r = await plugins.inspect({ local: PLUGIN });
   assert.equal(r.ok, true, (r.errors || []).join('\n'));
-  assert.deepEqual(r.feeds.map(f => f.name), ['의견 묶음', '수집', 'SNS 모으기', '붙여 넣기', '묶음 다시 정리', '숨긴 묶음', '형식 바뀜 다시 정리']);
+  assert.deepEqual(r.feeds.map(f => f.name), ['의견 묶음', '수집', '붙여 넣기', '묶음 다시 정리', '숨긴 묶음', '형식 바뀜 다시 정리']);
 });
 
 test('엔진 — 디시 검색 읽기, 같은 글 주소, 장소 공유 문구 빼기, 본문 꺼내기, 날짜', () => {
@@ -95,20 +87,20 @@ test('엔진 — 디시 검색 읽기, 같은 글 주소, 장소 공유 문구 �
 
 let busId;
 test('모으기 → 분류 저장 → 의견 묶음, 같은 글은 다시 모으지 않는다', async () => {
-  const c = await run('collect', SET, KEYS);
+  const c = await run('collect', SET);
   assert.equal(c.has, true, JSON.stringify(c));
-  // 디시 1(버스) · 클리앙(즐겨찾기) · 네이버 카페(GPS) · 유튜브 영상 · 유튜브 댓글. 장소 공유·'맵'만 든 글·옛 글·모바일 주소 중복은 빠진다
+  // 디시 1(버스) · 지식iN(즐겨찾기) · 네이버 카페(GPS) · 블로그 2(신기능·로드뷰). 장소 공유·'맵'만 든 글·옛 글·길 안내 언급은 빠진다
   assert.equal(c.count, 5, c._posts);
-  assert.match(c._posts, /원문표시-디시1/); assert.doesNotMatch(c._posts, /멸치국수|오버레이|오래된/);
-  assert.ok(seen.includes('/commentThreads'));
+  assert.match(c._posts, /원문표시-디시1/); assert.doesNotMatch(c._posts, /멸치국수|오버레이|오래된|도보 5분/);
+  assert.ok(seen.includes('/search.naver'));
   const order = c._posts.split('\n\n').map(x => x.match(/원문표시-(\S+)/)?.[1] || x.match(/\] \(([^)]+)\) (.+)/)?.[2]);
   const at = name => order.findIndex(x => x && x.includes(name));
   const P = (name, o) => ({ post: at(name), relevant: true, why: '', area: '기타 기능', type: '불만', sentiment: -1, gist: '', cluster: '', new_title: '', ...o });
   const analysis = { posts: [
     P('디시1', { area: '대중교통', type: '버그', gist: '버스 도착 예정 시간이 실제와 다름', new_title: '버스 도착 시간이 실제와 다름' }),
-    P('다음', { area: '즐겨찾기·내 장소', type: '요청', gist: '즐겨찾기 폴더를 친구와 공유하고 싶음', new_title: '즐겨찾기 폴더 공유 요청' }),
-    P('네이버', { area: '위치·GPS', type: '버그', gist: '내 위치가 튐', new_title: '내 위치 튐' }),
-    P('유튜브', { area: '지도 화면·로드뷰', type: '요청', gist: '로드뷰를 최신으로', new_title: '로드뷰 최신화 요청' }),
+    P('지식', { area: '즐겨찾기·내 장소', type: '요청', gist: '즐겨찾기 폴더를 친구와 공유하고 싶음', new_title: '즐겨찾기 폴더 공유 요청' }),
+    P('카페', { area: '위치·GPS', type: '버그', gist: '내 위치가 튐', new_title: '내 위치 튐' }),
+    P('블로그', { area: '지도 화면·로드뷰', type: '요청', gist: '로드뷰를 최신으로', new_title: '로드뷰 최신화 요청' }),
     P('신기능', { relevant: false, why: '영상 소개만 있음' })], note: '' };
   assert.ok(analysis.posts.every(p => p.post >= 0), JSON.stringify(order));
   const s = await run('classify-save', { batch: c.batch, analysis, surge: '5' });
@@ -119,7 +111,7 @@ test('모으기 → 분류 저장 → 의견 묶음, 같은 글은 다시 모으
   assert.match(again.summary, /이미 넣었어요/);
   const d = db(), dropped = Object.values(d.posts).find(p => p.relevant === false);
   assert.equal(dropped.text, '', '상관없는 글은 본문을 지운다');
-  const c2 = await run('collect', SET, KEYS);
+  const c2 = await run('collect', SET);
   assert.equal(c2.has, false); assert.equal(c2.verdict.title, '새 카카오맵 이야기가 없어요');
 
   const list = await run('clusters-list', { 'days-shown': '30' });
@@ -188,20 +180,6 @@ test('숨기기·정리 · 목록의 원문 링크는 묶음을 합쳐도 따라
   assert.doesNotMatch(feeds, /report|리포트/);
 });
 
-test('SNS — 스레드 검색 화면만 내 로그인으로 열고, 결과는 같은 분류로 간다', async () => {
-  const p = await run('sns-prep', { keywords: '카카오맵', limit: '10', days: '3' });
-  assert.ok(p._browser.allow.includes('www.threads.com') && !p._browser.allow.some(h => /x\.com|instagram|bsky/.test(h)));
-  assert.match(p.targets, /threads\.com\/search\?q=%EC%B9%B4/);
-  assert.match(p.targets, /filter=recent/);
-  assert.match(fs.readFileSync(path.join(PLUGIN, 'prompts/SNS.md'), 'utf8'), /ask_user로 "스레드에 로그인해 주세요"/);
-  const logins = fs.readFileSync(path.join(PLUGIN, 'plugin.md'), 'utf8').match(/^logins:\n((?:  - .*\n)+)/m)[1];
-  assert.match(logins, /threads\.com\/login/); assert.doesNotMatch(logins, /x\.com|instagram/);
-  assert.match((await run('sns-prep', { on: 'false', keywords: '카카오맵' })).error, /스레드 보기/);
-  assert.equal((await run('sns-list', { on: 'false' })).items.length, 0);
-  const s = await run('sns-save', { result: { posts: [{ site: '스레드', url: 'https://www.threads.com/@a/post/1', title: '', text: '카카오맵 길찾기 도보가 이상함', at: '2026-12-13' }, { site: '스레드', url: 'javascript:alert(1)', text: '카카오맵', at: '' }, { site: '스레드', url: 'https://www.threads.com/@a/post/2', title: '', text: '점심 뭐 먹지', at: '2026-12-13' }], blocked: [{ site: '스레드', why: '로그인해야 보임' }], note: '' }, keywords: '카카오맵', days: '3' });
-  assert.equal(s.count, 1); assert.match(s.summary, /못 본 곳 1/);
-  assert.match(s._posts, /\(스레드 · 2026-12-1\d\)/);
-});
 
 test('목록 원문 링크 — 서식 글자는 바꾸고, 주소의 괄호는 막고, 15개 넘으면 나머지를 알린다', async () => {
   const E = await import(path.join(PLUGIN, 'scripts/engine.mjs'));
@@ -217,13 +195,13 @@ test('목록 원문 링크 — 서식 글자는 바꾸고, 주소의 괄호는 �
 
 
 test('네이버 검색 화면 — 키 없이 블로그·카페·지식iN 결과를 글 주소로 묶고, 길 안내에만 쓴 글은 뺀다', async () => {
-  const kin = E.parseNaverSearch(NSEARCH.kin, 'kin', '2026-12-16T00:00:00Z');
+  const kin = E.parseNaverSearch(NS_TEST.kin, 'kin', '2026-12-16T00:00:00Z');
   assert.equal(kin.length, 1, '답변자 링크는 글이 아니다');
   assert.equal(kin[0].url, 'https://kin.naver.com/qna/detail.naver?d1id=1&dirId=1070402&docId=495074040');
   assert.equal(kin[0].title, '카카오맵 정류장 안 뜨는거'); assert.match(kin[0].text, /버스정류장이 안 나타나요/);
   assert.equal(kin[0].at.slice(0, 10), '2026-12-14', '지식iN 날짜는 답변 뒤에 있다');
   assert.equal(kin[0].via, '네이버 지식iN 검색');
-  const blog = E.parseNaverSearch(NSEARCH.blog, 'blog', '2026-12-16T00:00:00Z');
+  const blog = E.parseNaverSearch(NS_TEST.blog, 'blog', '2026-12-16T00:00:00Z');
   assert.deepEqual(blog.map(b => b.url), ['https://blog.naver.com/me/224500000001', 'https://blog.naver.com/you/224500000002'], 'm. 주소도 같은 글로, 블로그 홈은 빼고');
   assert.equal(blog[0].at, '2026-12-15T21:00:00.000Z'); assert.equal(blog[1].at.slice(0, 10), '2026-12-12');
   assert.equal(blog[1].text, '카카오맵 대중교통 길찾기가 갈아타는 곳을 이상하게 알려 줘요', '숫자만 있는 링크(댓글 수)는 뺀다');
@@ -233,12 +211,9 @@ test('네이버 검색 화면 — 키 없이 블로그·카페·지식iN 결과�
   assert.equal(E.passing("티맵이나 카카오맵에서 '상리한우'를 검색하세요", kw), true);
   assert.equal(E.passing('카카오맵 로드뷰, 2025년 촬영 그런데 카카오맵 검색이 너무 느려요', kw), false, '하나라도 의견이면 남긴다');
   assert.equal(E.passing('네이버 지도 얘기만', kw), false);
+  assert.equal(E.passing('(카카오맵 로드뷰, 2025년 11월 촬영)', kw), true, '사진 출처');
+  assert.equal(E.passing('카카오맵 로드뷰가 너무 오래됐어요', kw), false, '로드뷰 불만은 남긴다');
 
-  const c = await run('collect', { keywords: '카카오맵', days: '7', limit: '60', dc: 'false', web: 'naver_blog, naver_cafe, naver_kin, google' });
-  assert.equal(c.summary, '새 글 2개 (네이버 블로그 1 · 네이버 카페 0 · 네이버 지식iN 1 중)');
-  const d = db(), has = u => Object.values(d.posts).some(p => p.url === u);
-  assert.ok(has('https://blog.naver.com/you/224500000002')); assert.ok(!has('https://blog.naver.com/me/224500000001'), '길 안내 언급은 저장하지 않는다');
-  assert.ok(has('https://kin.naver.com/qna/detail.naver?d1id=1&dirId=1070402&docId=495074040'));
-  assert.ok(!seen.some(x => /google/.test(x)), '구글은 보지 않는다');
+  assert.ok(!seen.some(x => /google|threads|v1\/search|v2\/search|youtube/.test(x)), '로그인·API가 드는 곳은 보지 않는다');
   assert.match((await run('collect-list', { web: 'naver_kin' })).items[0].meta[0], /네이버 지식iN/);
 });

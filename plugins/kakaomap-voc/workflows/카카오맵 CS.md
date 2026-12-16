@@ -1,12 +1,5 @@
 ## 자동 수집
-- [수집] 새 글 모으기 · script: scripts/voc.mjs collect --keywords={keywords} --exclude={exclude} --days={days} --limit={limit} --dc={dc} --daum={daum} --naver={naver} --youtube={youtube} --body={body} --web={web} --areas={areas}
-- [분류] 의견 나누기 · ai when {수집.has}: prompts/분류.md
-- [저장] 묶음에 넣기 · script when {수집.has}: scripts/voc.mjs classify-save --batch={수집.batch} --analysis={분류._analysis} --surge={surge} --alert={alert_new} --areas={areas} --format={data_format}
-
-## SNS 모으기
-- [준비] 볼 곳 정하기 · script: scripts/voc.mjs sns-prep --sites={sns} --keywords={keywords} --limit={sns_limit} --days={days}
-- [브라우저] 검색 화면 읽기 · browser({준비._browser}): prompts/SNS.md
-- [수집] 새 글 저장 · script: scripts/voc.mjs sns-save --result={브라우저._result} --keywords={keywords} --exclude={exclude} --days={days} --limit={limit} --areas={areas}
+- [수집] 새 글 모으기 · script: scripts/voc.mjs collect --keywords={keywords} --exclude={exclude} --days={days} --limit={limit} --dc={dc} --body={body} --web={web} --areas={areas}
 - [분류] 의견 나누기 · ai when {수집.has}: prompts/분류.md
 - [저장] 묶음에 넣기 · script when {수집.has}: scripts/voc.mjs classify-save --batch={수집.batch} --analysis={분류._analysis} --surge={surge} --alert={alert_new} --areas={areas} --format={data_format}
 

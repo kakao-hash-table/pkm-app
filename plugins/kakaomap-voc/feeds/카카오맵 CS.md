@@ -18,18 +18,6 @@
 - auto_note: 하루에 정한 횟수만큼 디시인사이드 검색과 네이버 블로그·카페·지식iN 검색 화면(이 컴퓨터의 Chrome을 창 없이, 로그인 없이)에서 카카오맵 이야기를 모아 AI가 의견 묶음으로 나눠요(AI 한 번). 글을 쓰거나 누르지 않아요.
 - refresh: after
 
-## SNS 모으기
-내 브라우저로 스레드에 로그인해 검색 화면을 읽어 모아요. X·인스타그램은 보지 않아요.
-- run: scripts/voc.mjs sns-list --on={sns} --limit={sns_limit}
-- every: 60
-- view: inline
-- start: SNS 모으기
-- start_mode: auto
-- start_label: 지금 보기
-- auto_note: 하루에 한 번 내 브라우저(pkm 전용 프로필)로 스레드에서 카카오맵을 최신순으로 검색해 읽어요(AI 두 번). 로그인이 풀렸으면 알림으로 부탁해요. 좋아요·댓글·팔로우·글쓰기는 하지 않아요.
-- refresh: after
-- empty: 설정에서 '스레드 보기'를 켜면 모아요
-
 ## 붙여 넣기
 앱스토어·플레이 리뷰, 블라인드, 사내 VOC처럼 직접 모은 글을 넣어요.
 - run: scripts/voc.mjs paste-list

@@ -1,10 +1,9 @@
 #!/usr/bin/env node
-// 카카오맵 CS 수집기 — 커뮤니티·SNS에서 카카오맵 이야기를 모아 AI가 의견 묶음으로 나누고, 원문 링크는 플러그인 목록에서 바로 연다. 결과는 JSON 한 줄.
+// 카카오맵 CS 수집기 — 커뮤니티·네이버 검색 화면에서 카카오맵 이야기를 모아 AI가 의견 묶음으로 나누고, 원문 링크는 플러그인 목록에서 바로 연다. 결과는 JSON 한 줄.
 // 목록(피드)
-//   collect-list · sns-list · clusters-list · hidden-list · paste-list · tidy-list
+//   collect-list · clusters-list · hidden-list · paste-list · tidy-list
 // 워크플로우
-//   collect   디시인사이드 검색·다음/네이버 검색 API·유튜브 Data API → 새 글 저장 → _posts(분류 기다리는 글)
-//   sns-prep → (브라우저 단계) → sns-save --result      스레드 검색 화면을 내 로그인으로 본 결과
+//   collect   디시인사이드 검색·네이버 블로그/카페/지식iN 검색 화면(헤드리스 Chrome) → 새 글 저장 → _posts(분류 기다리는 글). 로그인·API 키는 쓰지 않는다
 //   paste-prep --text                                    붙여 넣은 글(앱 리뷰·블라인드·사내 VOC)
 //   classify-save --batch --analysis                     AI 분류 → 의견 묶음에 넣기
 //   posts --cid · hide --cid [--answer] · tidy-prep · tidy-save --plan
@@ -60,8 +59,7 @@ const cluster = (db, cid) => E.live(db, cid) || fail('묶음을 찾지 못했어
 /* ---------- 바깥 요청 ---------- */
 const UA = 'pkm-kakaomap-voc/0.1 (personal CS research)';
 const BASE = {
-  dc: process.env.KV_DC_BASE || 'https://search.dcinside.com', daum: process.env.KV_DAUM_BASE || 'https://dapi.kakao.com',
-  naver: process.env.KV_NAVER_BASE || 'https://openapi.naver.com', nsearch: process.env.KV_NSEARCH_BASE || 'https://search.naver.com', yt: process.env.KV_YT_BASE || 'https://www.googleapis.com/youtube/v3'
+  dc: process.env.KV_DC_BASE || 'https://search.dcinside.com', nsearch: process.env.KV_NSEARCH_BASE || 'https://search.naver.com'
 };
 const GAP = Number(process.env.KV_GAP_MS ?? 700);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -90,11 +88,9 @@ async function allowed(u){
   const t = robotsCache.get(origin);
   return t != null && E.robotsAllowed(t, UA, pathname + search);
 }
-const keys = { daum: () => process.env.KAKAO_REST_API_KEY, naver: () => process.env.NAVER_CLIENT_ID && process.env.NAVER_CLIENT_SECRET, yt: () => process.env.YOUTUBE_API_KEY };
-const kinds = (v, ok) => E.lines(v).map(x => x.toLowerCase()).filter(x => ok.includes(x));
 
 /* ---------- 글 저장과 분류 대기 ---------- */
-// 검색 결과(hits)를 새 글로 저장한다. ctx면 키워드 검사를 건너뛴다(카카오맵 영상의 댓글처럼 맥락이 이미 카카오맵인 글)
+// 검색 결과(hits)를 새 글로 저장한다. ctx면 키워드 검사를 건너뛴다(맥락이 이미 카카오맵인 글)
 function store(db, hits, { since = 0, exclude = [], check = true } = {}){
   const kws = KEYWORDS(); let added = 0, skipped = 0;
   for (const h of hits){
@@ -131,16 +127,12 @@ function handOff(db, limit, extra = {}){
 
 /* ---------- 목록 ---------- */
 const naverTabs = () => [...new Set(E.lines(String(args.web || '').replace(/,/g, '\n')))].filter(x => NAVER_TABS[x]);
-const ready = () => [`디시 검색`, ...naverTabs().map(x => `네이버 ${E.NAVER_TAB[NAVER_TABS[x]]}`), keys.daum() ? '다음' : '', keys.naver() ? '네이버 API' : '', keys.yt() ? '유튜브' : ''].filter(Boolean);
+const ready = () => [`디시 검색`, ...naverTabs().map(x => `네이버 ${E.NAVER_TAB[NAVER_TABS[x]]}`), ].filter(Boolean);
 function collectList(){
   const db = load(), rounds = int(args.rounds, 2, 1, 6), slot = Math.floor(((NOW.getUTCHours() + 9) % 24) / (24 / rounds));
   const last = db.last ? `지난번 ${new Date(+new Date(db.last.at) + 9 * 3600000).toISOString().slice(5, 16).replace('T', ' ')} · 새 글 ${db.last.added}개` : '아직 모은 적 없어요';
   return { items: [{ id: `collect-${TODAY}-${slot}`, title: `${TODAY} ${rounds > 1 ? `${slot + 1}번째 ` : ''}수집`, meta: [`볼 곳: ${ready().join('·')}`, last, ...(pendingOf(db).length ? [`분류 기다림 ${pendingOf(db).length}개`] : [])],
     vars: {} }] };
-}
-function snsList(){
-  if (!snsOn()) return { items: [], note: "설정에서 '스레드 보기'를 켜면 모아요" };
-  return { items: [{ id: `sns-${TODAY}`, title: `${TODAY} 스레드 보기`, meta: [`키워드마다 ${int(args.limit, 20, 5, 50)}개까지`, '로그인은 [준비와 설정 › 브라우저 로그인]에서 한 번만'], vars: {} }] };
 }
 const pasteList = () => ({ items: [{ id: 'paste', title: '글 붙여 넣기', meta: ['앱 리뷰·블라인드·사내 VOC처럼 직접 모은 글을 주소와 함께 넣어요'], vars: {} }] });
 function item(db, c, s){
@@ -177,30 +169,12 @@ async function collect(){
     if (!(await allowed(u))) return notes.push('디시인사이드 검색은 robots.txt가 막아서 건너뜀');
     await sleep(GAP); add('디시인사이드', E.parseDcSearch(await (await get(u)).text()).map(h => ({ ...h, via: '디시 검색' })));
   });
-  if (keys.daum()) for (const kind of kinds(args.daum, ['web', 'blog', 'cafe'])) for (const k of kws) await tryIt(`다음 ${kind}`, async () => {
-    await sleep(GAP / 3);
-    add('다음', E.parseDaum(await (await get(`${BASE.daum}/v2/search/${kind}?query=${encodeURIComponent(`"${k}"`)}&sort=recency&size=50`, { authorization: `KakaoAK ${process.env.KAKAO_REST_API_KEY}` })).json(), kind));
-  });
-  if (keys.naver()) for (const kind of kinds(args.naver, ['blog', 'cafearticle', 'kin', 'news'])) for (const k of kws) await tryIt(`네이버 ${kind}`, async () => {
-    await sleep(GAP / 3);
-    add('네이버', E.parseNaver(await (await get(`${BASE.naver}/v1/search/${kind}.json?query=${encodeURIComponent(k)}&display=100&sort=date`, { 'x-naver-client-id': process.env.NAVER_CLIENT_ID, 'x-naver-client-secret': process.env.NAVER_CLIENT_SECRET })).json(), kind));
-  });
   // 네이버 블로그·카페·지식iN 검색 화면(키 없이, 헤드리스 Chrome). robots.txt가 막은 화면이지만 내가 쓰는 도구라 한 번에 몇 화면만 본다
   for (const name of naverTabs()) for (const k of kws.slice(0, 2)) await tryIt(`네이버 ${E.NAVER_TAB[NAVER_TABS[name]]} 검색`, async () => {
     await sleep(GAP);
     const tab = NAVER_TABS[name], { html } = await screen(naverTabUrl(tab, k, days));
     const got = E.parseNaverSearch(html, tab, NOW).filter(h => tab === 'kin' || !E.passing(`${h.title}\n${h.text}`, kws));   // 길 안내에만 쓴 언급은 AI에 넘기지 않는다
     add(`네이버 ${E.NAVER_TAB[tab]}`, got);
-  });
-  if (keys.yt() && on(args.youtube)) for (const k of kws.slice(0, 2)) await tryIt('유튜브', async () => {
-    const key = encodeURIComponent(process.env.YOUTUBE_API_KEY);
-    const vids = E.parseYtVideos(await (await get(`${BASE.yt}/search?part=snippet&type=video&order=date&regionCode=KR&relevanceLanguage=ko&maxResults=5&q=${encodeURIComponent(k)}&publishedAfter=${new Date(since).toISOString()}&key=${key}`)).json())
-      .filter(v => E.mentions(`${v.title}\n${v.text}`, kws, exclude));
-    add('유튜브', vids.map(v => ({ ...v, via: '유튜브 영상' })));
-    for (const v of vids) await tryIt('유튜브 댓글', async () => {
-      await sleep(GAP / 3);
-      add('유튜브', E.parseYtComments(await (await get(`${BASE.yt}/commentThreads?part=snippet&order=time&maxResults=20&textFormat=plainText&videoId=${v.id}&key=${key}`)).json(), v).map(c => ({ ...c, via: '유튜브 댓글', ctx: true })));
-    });
   });
   // 미리보기만 있는 글 중 본문을 읽어도 되는 사이트(robots.txt 확인)는 본문을 읽는다
   if (args.body !== 'false'){
@@ -220,28 +194,6 @@ async function collect(){
   const out = handOff(db, limit);
   return { summary: `새 글 ${r.added}개${where ? ` (${where} 중)` : ''}${notes.length ? ` · 알림 ${notes.length}` : ''}`, notes: notes.join('\n'), ...out,
     ...(out.has ? {} : { verdict: { tone: notes.length && !r.added ? 'bad' : 'ok', title: '새 카카오맵 이야기가 없어요', text: notes.join(' / ') || `볼 곳: ${ready().join('·')}` } }) };
-}
-
-/* ---------- SNS(스레드, 내 로그인) ---------- */
-// 스레드만 pkm 전용 프로필의 로그인으로 최신순 검색을 읽는다(로그아웃 상태는 인기 글 몇 개뿐). X·인스타그램·블루스카이는 쓰지 않는다.
-const THREADS = { hosts: ['www.threads.com', 'threads.com', 'www.threads.net', 'threads.net'], url: k => `https://www.threads.com/search?q=${encodeURIComponent(k)}&serp_type=default&filter=recent` };
-const snsOn = () => args.on !== 'false';
-function snsPrep(){
-  if (!snsOn()) fail("설정에서 '스레드 보기'를 켜 주세요");
-  const kws = KEYWORDS().slice(0, 3), limit = int(args.limit, 20, 5, 50), days = int(args.days, 3, 1, 30);
-  const targets = kws.map(k => `- 스레드 · "${k}": ${THREADS.url(k)}`).join('\n');
-  return { summary: `스레드 · 키워드 ${kws.length}개`, targets, limit, since: new Date(+NOW - days * 86400000 + 9 * 3600000).toISOString().slice(0, 10), keywords: kws.join(', '),
-    _browser: { allow: THREADS.hosts, tab: 'sns' } };
-}
-function snsSave(){
-  const r = json(args.result, '브라우저 결과'), db = load(), days = int(args.days, 3, 1, 30);
-  const hits = (Array.isArray(r.posts) ? r.posts : []).slice(0, 200).filter(p => p && /^https:\/\//.test(String(p.url || ''))).map(p => ({ url: String(p.url), title: E.str(p.title, 200), text: String(p.text || '').slice(0, 2000), at: E.kst(p.at), via: 'SNS(내 브라우저)', site: E.siteOf(p.url) }));
-  const s = store(db, hits, { since: +NOW - days * 86400000, exclude: E.lines(args.exclude) });
-  const blocked = (Array.isArray(r.blocked) ? r.blocked : []).map(b => `${E.str(b && b.site, 20)}: ${E.str(b && b.why, 120)}`).filter(x => x.length > 2);
-  db.last = { at: AT, added: s.added, notes: blocked };
-  const out = handOff(db, int(args.limit, 60, 5, 120));
-  return { summary: `SNS 새 글 ${s.added}개${blocked.length ? ` · 못 본 곳 ${blocked.length}` : ''}`, ...out,
-    ...(out.has ? {} : { verdict: { tone: blocked.length ? 'bad' : 'ok', title: 'SNS에서 새 카카오맵 이야기가 없어요', text: blocked.join(' / ') || E.str(r.note, 200) } }) };
 }
 
 /* ---------- 붙여 넣기 ---------- */
@@ -280,7 +232,7 @@ function classifySave(){
     return { tag: `${E.TYPE_ICON[c.type] || ''} ${c.type}`, where: c.area, title: c.title, text: `이번에 +${n} · 모두 ${s.n}개${+new Date(c.created) === +NOW ? ' · 새 의견' : ''}` }; }),
     ...dropped.slice(0, 40).map(p => ({ fold: true, tag: '뺌', where: p.site, title: p.title || '(제목 없음)', text: p.why || '카카오맵 의견이 아니에요', ...(p.url ? { url: p.url } : {}) }))];
   const placed = answered.size - dropped.length;
-  // 새 의견 알림(자동 수집·SNS에서만 --alert=true). 몰림이 있으면 제목에 함께 적는다 — 결과 하나에 알림 하나
+  // 새 의견 알림(자동 수집에서만 --alert=true). 몰림이 있으면 제목에 함께 적는다 — 결과 하나에 알림 하나
   const alert = on(args.alert) && placed > 0, born = [...touched.keys()].filter(id => !had.has(id)).length;
   const top = [...touched].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([id, n]) => { const c = db.clusters[id]; return `${E.TYPE_ICON[c.type] || ''}${c.title} +${n}`; });
   const notify = alert ? { title: `${hot.length ? '의견이 몰려요 · ' : ''}새 의견 ${placed}개`, text: [born ? `새 묶음 ${born}개` : '', ...top].filter(Boolean).join(', ').slice(0, 200) }
@@ -348,9 +300,9 @@ function tidySave(){
     findings: plan.merges.filter(m => db.clusters[m.into]).map(m => ({ tag: '합침', title: db.clusters[m.into].title, text: m.from.map(f => db.clusters[f] ? db.clusters[f].title : f).join(' · ') })).slice(0, 40) };
 }
 
-const CMD = { 'collect-list': collectList, 'sns-list': snsList, 'paste-list': pasteList, 'clusters-list': clustersList, 'hidden-list': hiddenList, 'tidy-list': tidyList,
+const CMD = { 'collect-list': collectList, 'paste-list': pasteList, 'clusters-list': clustersList, 'hidden-list': hiddenList, 'tidy-list': tidyList,
   'redo-list': redoList, 'redo-prep': redoPrep,
-  collect, 'sns-prep': snsPrep, 'sns-save': snsSave, 'paste-prep': pastePrep, 'classify-save': classifySave, posts, hide, 'tidy-prep': tidyPrep, 'tidy-save': tidySave };
+  collect, 'paste-prep': pastePrep, 'classify-save': classifySave, posts, hide, 'tidy-prep': tidyPrep, 'tidy-save': tidySave };
 async function main(){
   if (argLost) return { error: '앞 단계 결과 파일을 찾지 못했어요(하루가 지나 지워졌을 수 있어요). 앞 단계부터 다시 해 주세요' };
   if (!fs.existsSync(path.join(profile, '_설정.md'))) return { error: `프로필 폴더를 찾지 못했어요: ${profile}` };

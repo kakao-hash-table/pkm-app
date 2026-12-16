@@ -102,23 +102,6 @@ export function kst(v){
   }
   const d = new Date(s); return Number.isNaN(+d) ? '' : d.toISOString();
 }
-// 다음 검색 API(dapi.kakao.com/v2/search/web|blog|cafe)
-export function parseDaum(j, kind){
-  return list(j && j.documents).map(d => ({ url: String(d.url || ''), title: text(d.title, 200), text: text(d.contents, 600), board: str(d.blogname || d.cafename || '', 40), at: kst(d.datetime), via: `다음 ${({ web: '웹', blog: '블로그', cafe: '카페' })[kind] || kind}` }));
-}
-// 네이버 검색 API(openapi.naver.com/v1/search/blog|cafearticle|kin|news)
-export function parseNaver(j, kind){
-  return list(j && j.items).map(d => ({ url: String(d.originallink || d.link || ''), title: text(d.title, 200), text: text(d.description, 600), board: str(d.bloggername || d.cafename || '', 40),
-    at: kst(d.postdate || d.pubDate || ''), via: `네이버 ${({ blog: '블로그', cafearticle: '카페', kin: '지식iN', news: '뉴스' })[kind] || kind}` }));
-}
-// 유튜브 Data API — 영상 검색 결과와 댓글
-export function parseYtVideos(j){
-  return list(j && j.items).filter(v => v.id && v.id.videoId).map(v => ({ id: v.id.videoId, url: `https://www.youtube.com/watch?v=${v.id.videoId}`, title: text(v.snippet && v.snippet.title, 200), text: text(v.snippet && v.snippet.description, 600), board: str(v.snippet && v.snippet.channelTitle, 40), at: kst(v.snippet && v.snippet.publishedAt) }));
-}
-export function parseYtComments(j, video){
-  return list(j && j.items).map(c => { const t = c.snippet && c.snippet.topLevelComment; const s = (t && t.snippet) || {};
-    return { url: `https://www.youtube.com/watch?v=${video.id}&lc=${t && t.id}`, title: `댓글 · ${video.title}`, text: text(s.textDisplay || s.textOriginal, 1000), board: video.board, at: kst(s.publishedAt) }; }).filter(c => c.text);
-}
 // 본문을 읽어도 되는 사이트(검색 미리보기만으로는 짧을 때). class 이름은 2026-12 화면 기준
 export const BODY = [[/(^|\.)dcinside\.com$/, 'write_div'], [/(^|\.)clien\.net$/, 'post_article']];
 export function bodySelector(url){ try { const h = new URL(url).hostname; const b = BODY.find(([re]) => re.test(h)); return b ? b[1] : ''; } catch { return ''; } }
@@ -291,7 +274,7 @@ export function parseNaverSearch(html, kind, now){
 }
 // 카카오맵을 길 안내·위치 설명에만 쓴 글(예: "카카오맵 기준 도보 7분", "카카오맵에서 '가게 이름' 검색", 사진 출처 "카카오맵 로드뷰")
 // — 찾을 말이 나온 곳마다 이런 꼴이면 카카오맵 의견이 아니다. 하나라도 다른 꼴이면 둔다(AI가 가린다)
-const PASSING = /^\s*(?:앱\s*)?(?:도보\s*|대중교통\s*|자동차\s*)?(?:기준|링크|로드뷰|스카이뷰|지도\s*링크|에서\s*['‘"“]|으로\s*['‘"“]|이나\s*(?:티맵|네이버)|,\s*(?:티맵|구글맵|네이버|T맵)|·\s*(?:티맵|네이버|구글맵)|\/\s|https?:\/\/|(?:m\.)?(?:place\.)?map\.kakao)/;
+const PASSING = /^\s*(?:앱\s*)?(?:도보\s*|대중교통\s*|자동차\s*)?(?:기준|링크|(?:로드뷰|스카이뷰)\s*(?:[,)(]|로\s*본|캡[처쳐]|사진|화면)|지도\s*링크|에서\s*['‘"“]|으로\s*['‘"“]|이나\s*(?:티맵|네이버)|,\s*(?:티맵|구글맵|네이버|T맵)|·\s*(?:티맵|네이버|구글맵)|\/\s|https?:\/\/|(?:m\.)?(?:place\.)?map\.kakao)/;
 export function passing(t, kws){
   const s = String(t || ''), ks = kws.map(k => k.replace(/\s+/g, '')).filter(Boolean); let hit = 0;
   const flat = s.replace(/\s+/g, ' ');
