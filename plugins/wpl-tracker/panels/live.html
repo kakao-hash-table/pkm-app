@@ -48,6 +48,15 @@ details.ppl{margin-top:2px;font-size:13px}details.ppl summary{color:var(--mute);
 .hand{margin-top:3px;font-size:14px;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline}.hand>span{white-space:nowrap}.tables .t .hand b{display:inline;font-weight:700}.cd{font-variant-numeric:tabular-nums;letter-spacing:.5px}.cd .r{color:#d33}
 .spark{width:72px;height:28px;flex:none}
 .spark polyline{fill:none;stroke:var(--mute);stroke-width:1.5;vector-effect:non-scaling-stroke}.spark line{stroke:var(--line);vector-effect:non-scaling-stroke}
+.tv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"o1 o2 o3" "st o0 .";gap:6px 4px;margin-top:6px;background:var(--card);border-radius:14px;padding:8px 6px}
+.tv .seat{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}.tv .o0{grid-area:o0}.tv .o1{grid-area:o1}.tv .o2{grid-area:o2}.tv .o3{grid-area:o3}
+.tv .st{grid-area:st;align-self:center;font-size:12px;color:var(--mute);text-align:center}
+.tv .sup{min-height:22px;display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap;font-size:14px;font-weight:700}.tv .sup .tag{margin-left:0}.tv .sup .cd{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:0 5px}
+.tv .bk{display:inline-block;width:22px;height:16px;border-radius:4px;border:1px solid var(--line);background:repeating-linear-gradient(135deg,var(--line) 0 3px,var(--bg) 3px 6px)}
+.tv .who{width:100%;min-height:44px;padding:3px 4px;text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;position:relative}.tv .who b{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tv .who .m{font-size:11px;line-height:1.25;color:var(--mute);max-width:100%;overflow-wrap:anywhere}
+.tv .who.self{border:1px solid var(--fg);border-radius:8px;background:var(--bg);font-size:13px}.tv .who.none{border:1px dashed var(--line);border-radius:8px;color:var(--mute);font-size:12px;background:none}
+.tv .seat.fold .who,.tv .seat.out .who{opacity:.55}.tv .seat.turn .who{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}.tv .seat.allin .who{border-color:var(--warn);box-shadow:0 0 0 1px var(--warn)}
+.tv .pos{position:absolute;top:-7px;right:-3px;font-size:10px;font-weight:700;background:var(--fg);color:var(--bg);border-radius:8px;padding:0 5px;line-height:15px}.tag.hot{background:var(--warn);color:var(--bg)}
 .tag{display:inline-block;font-size:12px;border-radius:6px;padding:0 6px;background:var(--line);margin-left:6px;font-weight:600}
 .tag.ev{white-space:nowrap}.tables .side .tag.ev{margin-left:0}.tag.ev.up{color:var(--up)}.tag.ev.down{color:var(--down)}
 .tag.warn{background:none;border:1px solid var(--warn);color:var(--warn)}
@@ -595,18 +604,36 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       const vs = (/올인|콜/.test(x.act) ? x.vs || [] : []).map(o => `<span>${esc(o.name)}${o.cards ? ' ' + cardsH(o.cards) : ''}</span>`).join('');
       return `<div class="last${nw ? ' new' : ''}" aria-label="지난 판"><span>지난 판 <b class="num ${tone(x.bb)}">${bbw(x.bb, t.short)}</b> ${esc(x.act)}${x.cards ? ' ' + cardsH(x.cards) : ''}</span>${vs ? `<span>vs</span>${vs}` : ''}</div>`; };
     const leaveOf = t => (D.hosts.find(h => h.host === t.host)?.leave || {})[t.raw];
+    // 테이블 그림: 나를 아래에 두고 실제 앉은 순서대로 왼쪽·위·오른쪽. 핸드와 올인·폴드는 프로필 위에 (2026-12-18)
+    const cardsT = cs => cs ? cs.map(c => (c[0] === 'T' ? '10' : c[0]) + ({ s: '스페이드', h: '하트', d: '다이아', c: '클로버' }[c[1]] || '')).join(' ') : '';
+    const tableViz = (t, P, lvOf) => { const Lv = t.live, S = Lv?.seats || [], me = S.find(x => x.me); if (!me) return '';
+      const hasIdx = S.every(x => x.idx != null), n = S.length, mi = S.indexOf(me), by = Object.fromEntries(P.map(o => [o.name, o]));
+      const off = x => hasIdx ? (x.idx - me.idx + 4) % 4 : (i => n === 2 ? [0, 2][i] : n === 3 ? [0, 1, 3][i] : i)((S.indexOf(x) - mi + n) % n);
+      const live = S.filter(x => x.play && !x.folded).length, playing = live >= 2, k = `${t.host}|${t.raw}`, last = !playing && Date.now() - (lastNew[k] || 0) < 6000 ? Lv.last : null, lastC = Object.fromEntries((last?.vs || []).map(o => [o.name, o.cards]));
+      const seat = x => { const o = off(x), c = x.cards || (last ? (x.me ? last.cards : lastC[x.name]) : null) || null;
+        const stt = n < 2 || !playing ? '' : !x.play ? '다음 판부터' : x.folded ? '폴드' : x.allin ? '올인' : x.turn ? (x.me ? '내 차례' : '차례') : '';
+        const cls = !playing ? '' : !x.play ? ' out' : x.folded ? ' fold' : x.allin ? ' allin' : x.turn ? ' turn' : '';
+        const up = `<span class="sup">${c ? cardsH(c) : playing && x.play && !x.folded ? '<span class="bk" aria-hidden="true"></span>' : ''}${stt ? `<span class="tag${x.allin && !x.folded ? ' hot' : ''}">${stt}</span>` : ''}</span>`;
+        const pos = hasIdx && Lv.dealer === x.idx ? 'D' : hasIdx && Lv.sb === x.idx ? 'SB' : '', posH = pos ? `<span class="pos" title="${pos === 'D' ? '딜러 버튼' : '스몰 블라인드'}">${pos}</span>` : '';
+        if (x.me) return `<div class="seat o0${cls}" aria-label="내 자리${stt ? ' ' + stt : ''}${c ? ' ' + cardsT(c) : ''}">${up}<span class="who self">${posH}<b>나</b><span class="m num">칩 ${won(t.chips)}</span></span></div>`;
+        const q = by[x.name] || {}, meta = [q.badge, (cfg.nashList || []).includes(x.name) ? '내시 고정' : lvOf[x.name], q.net ? signed(q.net) : ''].filter(Boolean);
+        return `<div class="seat o${o}${cls}">${up}<button type="button" class="who" data-prof="${esc(x.name)}" data-t="${esc(t.short)}" aria-label="${esc(x.name)}${stt ? ' ' + stt : ''}${c ? ' ' + cardsT(c) : ''} 프로필 보기">${posH}<b>${esc(x.name)}</b>${meta.length ? `<span class="m num">${meta.map(esc).join(' · ')}</span>` : ''}</button></div>`; };
+      const used = new Set(S.map(off)), empty = hasIdx ? [1, 2, 3].filter(o => !used.has(o)).map(o => `<div class="seat o${o}"><span class="sup"></span><span class="who none">빈자리</span></div>`).join('') : '';
+      const st = n < 2 ? '상대를 기다리는 중' : !playing ? '다음 판 기다리는 중' : Lv.showdown ? '쇼다운' : `${live}명 진행 중`;
+      return `<div class="tv" aria-label="지금 테이블 자리">${S.map(seat).join('')}${empty}<span class="st">${st}</span></div>`; };
     $('#tables').innerHTML = tabs.map(t => { const L = leaveOf(t), A = acting[`${t.host}|${t.b64}`], live = A && (A.busy || Date.now() < A.until) ? A : null;
       const state = L ? (L.reserved ? '나가기 예약됨' : L.ready ? '닫는 중' : '예약 거는 중') : '';
       const P = t.people || t.opponents?.map(name => ({ name })) || [], k = `${t.host}|${t.raw}`;
       const lvOf = Object.fromEntries((t.vs || []).map(v => [v.name, v.lv]));
       const ppl = P.map(o => `<button type="button" class="who" data-prof="${esc(o.name)}" data-t="${esc(t.short)}" aria-label="${esc(o.name)}${(z => z && ` ${z}`)(seatState(t.live, o.name))} 프로필 보기"><b>${esc(o.name)}</b>${(z => z ? ` <span class="tag">${z}</span>` : '')(seatState(t.live, o.name))}${o.badge ? ` <span class="mute">${esc(o.badge)}</span>` : ''}${(cfg.nashList || []).includes(o.name) ? ' <span class="mute">내시 고정</span>' : lvOf[o.name] ? ` <span class="num">${esc(lvOf[o.name])}</span>` : ''}${o.net ? ` <span class="num ${tone(o.net)}">${signed(o.net)}</span>` : ''}</button>`).join('');
       const msg = live?.text || L?.why || '';
+      const last = lastLine(t, t.live), viz = tableViz(t, P, lvOf);
       const meS = t.live?.seats?.find(x => x.me), aiOn = !!(meS && meS.play && !meS.folded && meS.allin);
       return `<li${aiOn ? ' class="ai-on"' : ''}><div class="t"><div class="th"><b>${esc(t.short)}</b>${multi ? ` <span class="mute small">${esc(t.acct || '')}</span>` : ''}${t.headsUp ? '<span class="tag warn">1:1</span>' : ''}${state ? `<span class="tag">${state}</span>` : ''}
           <small class="num mute">칩 ${won(t.chips)} · <span class="${tone(t.sessBb)}">${bbw(t.sessBb ?? 0, t.short)}</span> ${t.sessHands ?? t.hands ?? 0}판</small></div>
-        ${handLine(t.live)}
-        ${lastLine(t, t.live)}
-        ${ppl ? `<div class="pl" aria-label="같은 방 상대 · 1:1 단계 · 나와의 손익">${ppl}</div>` : ''}
+        ${viz ? '' : handLine(t.live)}
+        ${last}${viz}
+        ${!viz && ppl ? `<div class="pl" aria-label="같은 방 상대 · 1:1 단계 · 나와의 손익">${ppl}</div>` : ''}
         ${msg ? `<small aria-live="polite">${esc(msg)}</small>` : ''}</div>
         <div class="side">${spark(t.series)}${evTag(t.ev != null ? { ev: t.ev } : t.evPending ? { pending: true } : null)}${t.live?.seats?.length ? `<span class="mute small num">${t.live.seats.length < 2 ? '상대 없음' : `상대 ${t.live.seats.length - 1}명`}</span>` : ''}
         ${L ? `<button class="b" type="button" data-act="cancel" data-host="${esc(t.host)}" data-t="${esc(t.b64)}"${live?.busy ? ' disabled' : ''}>예약 취소</button>`
