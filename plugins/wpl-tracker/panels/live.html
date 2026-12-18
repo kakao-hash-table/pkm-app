@@ -350,6 +350,10 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const signed = n => n == null ? '—' : n > 0 ? `+${won(n)}` : n < 0 ? won(n) : '0';
   const bb = n => n == null ? '—' : `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(Math.round(n * 10) / 10).toLocaleString('ko-KR')}bb`;
   const tone = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
+  // 등급별 빅 블라인드 금액 — bb 옆에 금액을 같이 보여 줄 때 씀. 등급을 모르면(예: '중수'로 합친 기록) bb 만 보임
+  const BBW = { 미니: 1e4, 피쉬: 2e5, 초보: 1e6, 중수1: 5e6, 중수2: 1e7, 프로: 2e7, 마스터: 1e8 };
+  const bbAmt = s => BBW[String(s ?? '').match(/미니|피쉬|초보|중수1|중수2|프로|마스터/)?.[0]] || 0;
+  const bbw = (n, lv) => { const u = bbAmt(lv); return n == null || !u ? bb(n) : `${bb(n)} <span class="mute amt">${signed(n * u)}</span>`; };
   // 테이블 기대값 (bb/100) — 판단 서버와 같은 계산, 사람 구성이 처음이면 VM 에서 20~45초 계산
   const evTag = e => !e ? '' : e.ev != null ? `<span class="tag ev num ${tone(e.ev)}" title="100판당 기대 bb">기대 ${e.ev >= 0 ? '+' : ''}${(+e.ev).toFixed(1)}</span>` : e.pending ? '<span class="tag ev mute">기대 계산 중</span>' : '';
   const clock = ms => { const d = new Date(ms); return isNaN(d) ? '' : d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }); };
@@ -558,10 +562,10 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     $('#gold').textContent = won(total);
     const st = D.today?.start, delta = st != null && D.gold != null ? total - st : null;
     $('#today').textContent = delta == null ? '—' : signed(delta); $('#today').className = `num ${tone(delta)}`;
-    { const Lv = D.levels || [], n = Lv.reduce((a, l) => a + l.hands, 0), s = k => Lv.reduce((a, l) => a + (l[k] || 0), 0), ci = Math.sqrt(Lv.reduce((a, l) => a + (l.ci || 0) ** 2, 0));
+    { const Lv = D.levels || [], n = Lv.reduce((a, l) => a + l.hands, 0), s = k => Lv.reduce((a, l) => a + (l[k] || 0), 0), allLv = Lv.every(l => bbAmt(l.name)), sw = (k, m = 1) => { const v = bb(s(k) * m); return allLv ? `${v} (${signed(Lv.reduce((a, l) => a + (l[k] || 0) * bbAmt(l.name), 0) * m)})` : v; }, ci = Math.sqrt(Lv.reduce((a, l) => a + (l.ci || 0) ** 2, 0));
       $('#sk').hidden = $('#sk-note').hidden = $('#sk2').hidden = $('#sk-lv').hidden = !n;
-      if (n) { $('#sk-rake').textContent = bb(-s('rake')); $('#sk-back').textContent = bb(s('rake') * PAYBACK); $('#sk-took').textContent = bb(s('took')); $('#sk-took-n').textContent = `${s('tookN').toLocaleString('ko-KR')}번`; $('#sk-gave').textContent = bb(s('gave')); $('#sk-gave-n').textContent = `${s('gaveN').toLocaleString('ko-KR')}번`; $('#sk-levels').innerHTML = lvTable(Lv); }
-      if (n) { $('#sk-bb').textContent = bb(s('bb')); $('#sk-bb').className = `num ${tone(s('bb'))}`; $('#sk-luck').textContent = bb(s('luck')); $('#sk-skill').textContent = bb(s('skill')); $('#sk-skill').className = `num ${tone(s('skill'))}`;
+      if (n) { $('#sk-rake').textContent = sw('rake', -1); $('#sk-back').textContent = sw('rake', PAYBACK); $('#sk-took').textContent = sw('took'); $('#sk-took-n').textContent = `${s('tookN').toLocaleString('ko-KR')}번`; $('#sk-gave').textContent = sw('gave'); $('#sk-gave-n').textContent = `${s('gaveN').toLocaleString('ko-KR')}번`; $('#sk-levels').innerHTML = lvTable(Lv); }
+      if (n) { $('#sk-bb').textContent = sw('bb'); $('#sk-bb').className = `num ${tone(s('bb'))}`; $('#sk-luck').textContent = sw('luck'); $('#sk-skill').textContent = sw('skill'); $('#sk-skill').className = `num ${tone(s('skill'))}`;
         $('#sk-note').textContent = `오늘 ${n.toLocaleString('ko-KR')}판 · 실력 = 결과에서 운과 레이크를 뺀 몫 · 예정 페이백(레이크의 18%)은 결과에 안 들어 있어요 · 블라인드 합계 ${bb(s('took') + s('gave'))}${ci ? ` · 운만으로도 ±${Math.round(ci)}bb는 움직여요` : ''}`; } }
     { const m = pilots().map(({ p }) => p.status?.maxTables).find(x => x != null) ?? cfg.maxTables; $('#seated').textContent = `${tabs.length}${m && tabs.length <= m ? ` / ${m}` : ''}`; }
     // 지금 판 진행: 내 상태·핸드 + 아직 판에 남은 상대(올인·차례·공개된 핸드)
@@ -590,7 +594,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       const msg = live?.text || L?.why || '';
       const meS = t.live?.seats?.find(x => x.me), aiOn = !!(meS && meS.play && !meS.folded && meS.allin);
       return `<li${aiOn ? ' class="ai-on"' : ''}><div class="t"><div class="th"><b>${esc(t.short)}</b>${multi ? ` <span class="mute small">${esc(t.acct || '')}</span>` : ''}${t.headsUp ? '<span class="tag warn">1:1</span>' : ''}${state ? `<span class="tag">${state}</span>` : ''}
-          <small class="num mute">칩 ${won(t.chips)} · <span class="${tone(t.sessBb)}">${bb(t.sessBb ?? 0)}</span> ${t.sessHands ?? t.hands ?? 0}판</small></div>
+          <small class="num mute">칩 ${won(t.chips)} · <span class="${tone(t.sessBb)}">${bbw(t.sessBb ?? 0, t.short)}</span> ${t.sessHands ?? t.hands ?? 0}판</small></div>
         ${handLine(t.live)}
         ${lastLine(t, t.live)}
         ${ppl ? `<div class="pl" aria-label="같은 방 상대 · 1:1 단계 · 나와의 손익">${ppl}</div>` : ''}
@@ -690,7 +694,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const PAYBACK = 228 * 40 / 50000;   // 큐브 페이백: 내 몫 레이크 5만당 228cp, 1cp당 40 → 레이크의 약 18.2% (결과에는 안 들어감)
   // 방(등급)별 오늘: 결과 = 운 + 실력 − 레이크. 뺏어온·내준 블라인드는 결과 안에 들어 있는 몫
   const lvTable = L => `<div class="scroll"><table class="g"><thead><tr><th scope="col">방</th><th scope="col">판</th><th scope="col">결과</th><th scope="col">운</th><th scope="col">실력</th><th scope="col">레이크</th><th scope="col">예정 페이백</th><th scope="col">뺏은 블라인드</th><th scope="col">내준 블라인드</th></tr></thead><tbody>${
-    L.map(l => `<tr><td>${esc(l.name)}</td><td class="num">${l.hands.toLocaleString('ko-KR')}</td><td class="num ${tone(l.bb)}">${bb(l.bb)}</td><td class="num">${bb(l.luck)}</td><td class="num ${tone(l.skill)}">${bb(l.skill)}${l.ci != null ? ` <span class="mute">±${Math.round(l.ci)}</span>` : ''}</td><td class="num">${bb(-(l.rake || 0))}</td><td class="num">${bb((l.rake || 0) * PAYBACK)}</td><td class="num">${bb(l.took || 0)} <span class="mute">${l.tookN || 0}번</span></td><td class="num">${bb(l.gave || 0)} <span class="mute">${l.gaveN || 0}번</span></td></tr>`).join('')}</tbody></table></div>`;
+    L.map(l => `<tr><td>${esc(l.name)}</td><td class="num">${l.hands.toLocaleString('ko-KR')}</td><td class="num ${tone(l.bb)}">${bbw(l.bb, l.name)}</td><td class="num">${bbw(l.luck, l.name)}</td><td class="num ${tone(l.skill)}">${bbw(l.skill, l.name)}${l.ci != null ? ` <span class="mute">±${Math.round(l.ci)}</span>` : ''}</td><td class="num">${bbw(-(l.rake || 0), l.name)}</td><td class="num">${bbw((l.rake || 0) * PAYBACK, l.name)}</td><td class="num">${bbw(l.took || 0, l.name)} <span class="mute">${l.tookN || 0}번</span></td><td class="num">${bbw(l.gave || 0, l.name)} <span class="mute">${l.gaveN || 0}번</span></td></tr>`).join('')}</tbody></table></div>`;
   const blBtn = n => { const a = (cfg.blacklist || []).includes(n), o = (cfg.blacklist1v1 || []).includes(n);
     return `<span class="mute small">블랙리스트</span><span class="blb" role="group" aria-label="${esc(n)} 블랙리스트"><button type="button" data-bl="${esc(n)}" data-kind="all" aria-pressed="${a}">무조건 피하기</button><button type="button" data-bl="${esc(n)}" data-kind="1" aria-pressed="${o}">1:1만 피하기</button></span><span class="blb"><button type="button" data-nash="${esc(n)}" aria-pressed="${(cfg.nashList || []).includes(n)}">내시 표대로 상대</button></span>`; };
   const blTag = n => (cfg.blacklist || []).includes(n) ? '<span class="tag down">블랙리스트</span>' : '' + ((cfg.blacklist1v1 || []).includes(n) ? '<span class="tag">1:1 피함</span>' : '') + ((cfg.nashList || []).includes(n) ? '<span class="tag">내시 고정</span>' : '');
@@ -746,10 +750,10 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     $('#opp-note').textContent = O.length ? `${String(d.from || '').slice(0, 10)} ~ ${String(d.to || '').slice(0, 10)} 수집 판에서 같이 많이 친 ${O.length}명 · 금액은 그 사람과의 내 누적 bb · 실력 = 결과에서 운과 그 사람과 맞붙은 판의 레이크를 뺀 몫` : '';
     $('#opps').innerHTML = (O.length ? sorted(O, p => p.bb, p => p.hands).map(p => `<details class="opp" data-name="life:${esc(p.name)}"${openOpp.has('life:' + p.name) ? ' open' : ''}><summary>
         <div class="n"><b>${esc(p.name)}</b>${here.has(p.name) ? '<span class="tag">동석</span>' : ''}<small class="num">${p.hands.toLocaleString('ko-KR')}판 · 100판당 ${bb(p.bb / p.hands * 100)}</small>${p.luck != null ? `<span class="how">운 ${bb(p.luck)} <i>· 올인 ${p.sd || 0}번 · 레이크 나 ${bb(-(p.rake || 0))}${p.rakeOpp != null ? ` · 상대 ${bb(-p.rakeOpp)}` : ''} ·</i> 실력 <b class="${tone(p.bb - p.luck + (p.rake || 0))}">${bb(p.bb - p.luck + (p.rake || 0))}</b></span>` : ''}</div>
-        <b class="v num ${tone(p.bb)}">${bb(p.bb)}</b></summary>
+        <b class="v num ${tone(p.bb)}">${bb(p.bb)}${(p.lv || []).length && p.lv.every(([k]) => bbAmt(k)) ? ` <span class="mute amt">${signed(p.lv.reduce((a, [k, , v]) => a + v * bbAmt(k), 0))}</span>` : ''}</b></summary>
         <div class="body">${spark((p.pts || []).map(x => x[1]), 320, 48, `${p.name}과의 누적`)}
-        <p class="num mute">${esc(String(p.first).slice(0, 10))} ~ ${esc(String(p.last).slice(0, 10))} · ${(p.lv || []).map(([k, n, v]) => `${esc(k)} ${n.toLocaleString('ko-KR')}판 <span class="${tone(v)}">${bb(v)}</span>`).join(' · ')}</p>
-        ${(p.recent || []).length ? `<ol class="hands">${p.recent.map(r => `<li><span class="num mute">${esc(r.d)}</span> ${esc(r.lv)} ${esc(r.tb)} · ${r.n}명 · 이 사람 몫 <b class="num ${tone(r.vs)}">${bb(r.vs)}</b><br><span class="me">나 ${esc(r.me[0])} <span class="c">${cards(r.me[1])}</span> ${esc(r.me[2])}</span> · ${esc(p.name)} ${esc(r.them[0])} ${r.them[2] ? `<span class="c">${cards(r.them[2])}</span> ` : ''}${esc(r.them[1])}</li>`).join('')}</ol>` : ''}</div></details>`).join('')
+        <p class="num mute">${esc(String(p.first).slice(0, 10))} ~ ${esc(String(p.last).slice(0, 10))} · ${(p.lv || []).map(([k, n, v]) => `${esc(k)} ${n.toLocaleString('ko-KR')}판 <span class="${tone(v)}">${bbw(v, k)}</span>`).join(' · ')}</p>
+        ${(p.recent || []).length ? `<ol class="hands">${p.recent.map(r => `<li><span class="num mute">${esc(r.d)}</span> ${esc(r.lv)} ${esc(r.tb)} · ${r.n}명 · 이 사람 몫 <b class="num ${tone(r.vs)}">${bbw(r.vs, r.lv)}</b><br><span class="me">나 ${esc(r.me[0])} <span class="c">${cards(r.me[1])}</span> ${esc(r.me[2])}</span> · ${esc(p.name)} ${esc(r.them[0])} ${r.them[2] ? `<span class="c">${cards(r.them[2])}</span> ` : ''}${esc(r.them[1])}</li>`).join('')}</ol>` : ''}</div></details>`).join('')
       : `<p class="empty">같이 친 판이 쌓인 상대가 아직 없어요${many(d) && scope === 'me' ? ' — 위에서 모든 계정을 골라 보세요' : ''}</p>`) + statFoot('opphist', d);
   }
 
@@ -940,9 +944,9 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       : `<li class="empty" style="background:none;padding:8px 2px;margin:0">${d.ready ? '지금 바꿀 만한 설정이 없어요' : '게임 컴퓨터의 설정을 읽으면 제안이 보여요'}</li>`;
     const wait = (d.pending || []).map(p => `<li><div class="h"><b>${esc(p.table)}</b><span class="mute small num">${esc(p.left)}에 나옴 · ${p.hands}판</span></div>
       <p class="mute">${p.few ? `${p.min}판보다 적어 리포트를 만들지 않아요` : '리포트 준비 중… 나온 뒤 2~3분 걸려요'}</p></li>`).join('');
-    $('#fb-rpt').innerHTML = wait || d.reports.length ? wait + d.reports.map(r => `<li><div class="h"><b>${esc(r.table)}</b><span class="mute small num">${esc(r.day.slice(5).replace('-', '/'))} ${esc(r.from)}~${esc(r.to)} · ${r.hands}판</span><b class="v num ${tone(r.bb)}">${bb(r.bb)}</b></div>
-      <p>${esc(r.verdict)}</p><small class="num">운 ${bb(r.luck)} · 실력 ${bb(r.skill)} (±${r.ci})${r.rake ? ` · 레이크 ${bb(-r.rake)}` : ''}</small>${r.worst ? `
-      <small class="num">가장 많이 잃은 상대 ${esc(r.worst.name)} ${bb(r.worst.bb)}</small>` : ''}
+    $('#fb-rpt').innerHTML = wait || d.reports.length ? wait + d.reports.map(r => `<li><div class="h"><b>${esc(r.table)}</b><span class="mute small num">${esc(r.day.slice(5).replace('-', '/'))} ${esc(r.from)}~${esc(r.to)} · ${r.hands}판</span><b class="v num ${tone(r.bb)}">${bbw(r.bb, r.table)}</b></div>
+      <p>${esc(r.verdict)}</p><small class="num">운 ${bbw(r.luck, r.table)} · 실력 ${bbw(r.skill, r.table)} (±${r.ci})${r.rake ? ` · 레이크 ${bbw(-r.rake, r.table)}` : ''}</small>${r.worst ? `
+      <small class="num">가장 많이 잃은 상대 ${esc(r.worst.name)} ${bbw(r.worst.bb, r.table)}</small>` : ''}
       <small>${r.checking ? '상대 기록을 확인하는 중…' : r.asks ? `결정할 것 ${r.asks}개` : '바꿀 설정 없음'}</small></li>`).join('')
       : '<li class="empty">테이블에서 10판 넘게 치고 나오면 2분쯤 뒤 리포트가 생겨요</li>';
     const hhmm = t => { const x = new Date(t); return `${x.getMonth() + 1}/${x.getDate()} ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; };
