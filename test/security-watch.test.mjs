@@ -176,6 +176,8 @@ test('워크 공유 리포트: 공지, 패치 안 하면 생길 일, 패치할 �
   const act = N.shareText({ title: 'x', risk, report: { summary: 's', action: '로컬 Node가 26.x라면 26.15.1 이상으로 업데이트하면 좋겠습니다.', repos: [{ name: 'a', status: 'ok' }] } });
   assert.match(act, /FE 레포 수정은 필요 없지만, 아래 조치가 필요해 보여 공유드립니다[^]*할 일\n- 로컬 Node가 26\.x라면 26\.15\.1 이상으로 업데이트하면 좋겠습니다\.$/);
   assert.doesNotMatch(act, /확인 결과/);
+  const short = N.shareText({ title: 'x', risk, report: { action: '로컬 Node가 26.x라면 26.15.1 이상으로 업데이트를 권장드립니다.', action_short: '로컬 Node 버전 확인하면 좋아보여', repos: [] } });
+  assert.match(short, /보안공지에 FE 레포 수정은 필요 없지만, 로컬 Node 버전 확인하면 좋아보여 공유드립니다\./);   // 사용자 최종본(2026-12-18): 결론 줄에 조치 이름
   const au = N.shareText({ title: 'x', risk: { ...risk, impact: '진단을 하지 않으면 공격자가 먼저 찾아 악용할 수 있어요', why: '필수로 매겼어요' }, report: { repos: [] } });
   assert.match(au, /\n- 진단을 하지 않으면 공격자가 먼저 찾아 악용할 수 있어요\./);   // 조건을 겹쳐 붙이지 않는다
   assert.doesNotMatch(au, /매겼어요/);   // 위험도 근거는 팀 글에 넣지 않는다   // 진단 요청 같은 필수 공지

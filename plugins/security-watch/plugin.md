@@ -2,7 +2,7 @@
 pkm_plugin: 1
 id: security-watch
 name: 보안 공지 대응
-version: 0.4.11
+version: 0.4.12
 author: pkm
 permissions:
   ai: [chat, agent]

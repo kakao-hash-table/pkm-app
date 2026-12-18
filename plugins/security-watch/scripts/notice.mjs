@@ -128,7 +128,7 @@ export function shareText({ title, url, risk, report }){
   // 결론은 점검 결과로 정한다. 공지의 등급(필수)이 높아도 우리 레포가 해당하지 않으면 '이슈 없음'이다
   const lead = !report ? '보안공지가 올라와 FE 프로젝트 영향을 확인하고 있어 먼저 공유드립니다.'
     : touched ? `보안공지에 해당하는 프로젝트가 있어 대응 PR 예정입니다.${risk.must ? ` ${URGENCY[risk.must] || ''}` : ''}`.trim()
-    : action ? '보안공지에 FE 레포 수정은 필요 없지만, 아래 조치가 필요해 보여 공유드립니다.'   // 진단·시트 작성·로컬 업데이트처럼 코드 밖의 일
+    : action ? `보안공지에 FE 레포 수정은 필요 없지만, ${String(report.action_short || '').trim() || '아래 조치가 필요해 보여'} 공유드립니다.`   // 진단·시트 작성·로컬 업데이트처럼 코드 밖의 일. 결론 줄에 조치 이름을 바로(사용자 최종본 2026-12-18)
     : '올라온 보안공지는 FE 프로젝트 내 이슈가 없는 것으로 보입니다.';
   const out = [...hi, lead, '', ...notice];
   if (body.length) out.push('', '내용', ...body);
