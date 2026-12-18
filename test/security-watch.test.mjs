@@ -170,7 +170,12 @@ test('워크 공유 리포트: 공지, 패치 안 하면 생길 일, 패치할 �
   assert.match(N.shareText({ title: 'x', risk: { ...risk, must: '선택' } }), /영향을 확인하고 있어 먼저 공유드립니다/);
   assert.match(N.shareText({ title: 'x', risk: { ...risk, must: '권장' }, report: { repos: [{ name: 'a', status: 'fixed' }] } }), /대응 PR 예정입니다\. 긴급한 상황은 아니라서 다음 배포에 포함되어 나가면 될 것 같습니다\./);
   assert.match(N.shareText({ title: 'x', risk: { ...risk, must: '권장' }, report: { repos: [{ name: 'a', status: 'ok' }] } }), /FE 프로젝트 내 이슈가 없는 것으로 보입니다/);
-  assert.match(N.shareText({ title: 'x', risk, report: { repos: [{ name: 'a', status: 'ok' }] } }), /고칠 코드는 없지만 공지가 요청한 조치가 필요해 보입니다/);
+  // 공지가 필수여도 우리 레포가 해당하지 않으면 '이슈 없음'. 점검 결과 한 줄을 붙이고, 취약점은 '패치하지 않으면' 없이 적는다
+  const none = N.shareText({ title: 'x', risk, report: { summary: '12개 레포 모두 Node 22/24라 해당 없음', repos: [{ name: 'a', status: 'ok' }] } });
+  assert.match(none, /FE 프로젝트 내 이슈가 없는 것으로 보입니다[^]*내용\n- 요청 하나로 SSR 서버가 멈춘다\.[^]*확인 결과\n- 12개 레포 모두 Node 22\/24라 해당 없음$/);
+  const act = N.shareText({ title: 'x', risk, report: { summary: 's', action: '로컬 Node가 26.x라면 26.15.1 이상으로 업데이트하면 좋겠습니다.', repos: [{ name: 'a', status: 'ok' }] } });
+  assert.match(act, /FE 레포 수정은 필요 없지만, 아래 조치가 필요해 보여 공유드립니다[^]*할 일\n- 로컬 Node가 26\.x라면 26\.15\.1 이상으로 업데이트하면 좋겠습니다\.$/);
+  assert.doesNotMatch(act, /확인 결과/);
   const au = N.shareText({ title: 'x', risk: { ...risk, impact: '진단을 하지 않으면 공격자가 먼저 찾아 악용할 수 있어요', why: '필수로 매겼어요' }, report: { repos: [] } });
   assert.match(au, /\n- 진단을 하지 않으면 공격자가 먼저 찾아 악용할 수 있어요\./);   // 조건을 겹쳐 붙이지 않는다
   assert.doesNotMatch(au, /매겼어요/);   // 위험도 근거는 팀 글에 넣지 않는다   // 진단 요청 같은 필수 공지

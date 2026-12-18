@@ -118,17 +118,22 @@ export function shareText({ title, url, risk, report }){
     return [...hi, '올라온 보안공지는 FE 프로젝트에 해당 사항이 없는 것으로 보여 공유드립니다.', ...(risk && risk.reason ? [`- ${risk.reason}`] : []), '', ...notice].join('\n');
   // 위험도를 매긴 근거(why)는 화면에만 두고 팀 글에는 넣지 않는다. 생길 일이 이미 '~않으면'으로 시작하면 조건을 겹쳐 붙이지 않는다
   const impact = String(risk.impact || '').trim().replace(/[.。]$/, '');
-  const body = [impact && `- ${/않으면|하면\s/.test(impact.slice(0, 30)) ? impact : `패치하지 않으면 ${impact}`}.`, risk.deadline && `- 조치 기한: ${risk.deadline}`].filter(Boolean);
+  const repos = (report && Array.isArray(report.repos) ? report.repos : []).filter(r => r && r.name);
+  const fixed = repos.filter(r => r.status === 'fixed'), failed = repos.filter(r => r.status === 'failed'), touched = fixed.length || failed.length;
+  // 고칠 레포가 없으면 '패치하지 않으면'은 우리 얘기가 아니다 — 취약점이 무엇인지로만 적는다
+  const body = [impact && `- ${(touched || risk.declined) && !/않으면|하면\s/.test(impact.slice(0, 30)) ? `패치하지 않으면 ${impact}` : impact}.`, risk.deadline && `- 조치 기한: ${risk.deadline}`].filter(Boolean);
+  const action = String((report && report.action) || '').trim();
   if (risk.declined)
     return [...hi, '올라온 보안공지는 FE 프로젝트에 영향이 낮아 이번에는 대응하지 않으려고 합니다.', '', ...notice, ...(body.length ? ['', '내용', ...body] : [])].join('\n');
-  const repos = (report && Array.isArray(report.repos) ? report.repos : []).filter(r => r && r.name);
-  const fixed = repos.filter(r => r.status === 'fixed'), failed = repos.filter(r => r.status === 'failed');
+  // 결론은 점검 결과로 정한다. 공지의 등급(필수)이 높아도 우리 레포가 해당하지 않으면 '이슈 없음'이다
   const lead = !report ? '보안공지가 올라와 FE 프로젝트 영향을 확인하고 있어 먼저 공유드립니다.'
-    : fixed.length || failed.length ? `보안공지에 해당하는 프로젝트가 있어 대응 PR 예정입니다.${risk.must ? ` ${URGENCY[risk.must] || ''}` : ''}`.trim()
-    : risk.must === '필수' ? '보안공지에 해당하는 프로젝트가 있어 공유드립니다. 고칠 코드는 없지만 공지가 요청한 조치가 필요해 보입니다.'   // 진단·시트 작성처럼 코드 밖의 일
+    : touched ? `보안공지에 해당하는 프로젝트가 있어 대응 PR 예정입니다.${risk.must ? ` ${URGENCY[risk.must] || ''}` : ''}`.trim()
+    : action ? '보안공지에 FE 레포 수정은 필요 없지만, 아래 조치가 필요해 보여 공유드립니다.'   // 진단·시트 작성·로컬 업데이트처럼 코드 밖의 일
     : '올라온 보안공지는 FE 프로젝트 내 이슈가 없는 것으로 보입니다.';
   const out = [...hi, lead, '', ...notice];
   if (body.length) out.push('', '내용', ...body);
+  if (report && !touched && report.summary && !action) out.push('', '확인 결과', `- ${String(report.summary).trim()}`);
+  if (action) out.push('', '할 일', `- ${action}`);
   if (fixed.length) out.push('', `대상 레포 ${fixed.length}개`, ...fixed.map(r => `- ${repoLine(r)}`));
   if (failed.length) out.push('', `확인이 더 필요한 레포 ${failed.length}개`, ...failed.map(r => `- ${repoLine(r)}`));
   return out.join('\n').slice(0, 4000);
