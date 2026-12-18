@@ -562,11 +562,11 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     $('#gold').textContent = won(total);
     const st = D.today?.start, delta = st != null && D.gold != null ? total - st : null;
     $('#today').textContent = delta == null ? '—' : signed(delta); $('#today').className = `num ${tone(delta)}`;
-    { const Lv = D.levels || [], n = Lv.reduce((a, l) => a + l.hands, 0), s = k => Lv.reduce((a, l) => a + (l[k] || 0), 0), allLv = Lv.every(l => bbAmt(l.name)), sw = (k, m = 1) => { const v = bb(s(k) * m); return allLv ? `${v} (${signed(Lv.reduce((a, l) => a + (l[k] || 0) * bbAmt(l.name), 0) * m)})` : v; }, ci = Math.sqrt(Lv.reduce((a, l) => a + (l.ci || 0) ** 2, 0));
+    { const Lv = D.levels || [], n = Lv.reduce((a, l) => a + l.hands, 0), s = k => Lv.reduce((a, l) => a + (l[k] || 0), 0), allLv = Lv.every(l => bbAmt(l.name)), sw = (k, m = 1) => { const v = bb(s(k) * m); return allLv ? `${signed(Lv.reduce((a, l) => a + (l[k] || 0) * bbAmt(l.name), 0) * m)} <span class="mute small num">${v}</span>` : v; }, ci = Math.sqrt(Lv.reduce((a, l) => a + (l.ci || 0) ** 2, 0));
       $('#sk').hidden = $('#sk-note').hidden = $('#sk2').hidden = $('#sk-lv').hidden = !n;
-      if (n) { $('#sk-rake').textContent = sw('rake', -1); $('#sk-back').textContent = sw('rake', PAYBACK); $('#sk-took').textContent = sw('took'); $('#sk-took-n').textContent = `${s('tookN').toLocaleString('ko-KR')}번`; $('#sk-gave').textContent = sw('gave'); $('#sk-gave-n').textContent = `${s('gaveN').toLocaleString('ko-KR')}번`; $('#sk-levels').innerHTML = lvTable(Lv); }
-      if (n) { $('#sk-bb').textContent = sw('bb'); $('#sk-bb').className = `num ${tone(s('bb'))}`; $('#sk-luck').textContent = sw('luck'); $('#sk-skill').textContent = sw('skill'); $('#sk-skill').className = `num ${tone(s('skill'))}`;
-        $('#sk-note').textContent = `오늘 ${n.toLocaleString('ko-KR')}판 · 실력 = 결과에서 운과 레이크를 뺀 몫 · 예정 페이백(레이크의 18%)은 결과에 안 들어 있어요 · 블라인드 합계 ${bb(s('took') + s('gave'))}${ci ? ` · 운만으로도 ±${Math.round(ci)}bb는 움직여요` : ''}`; } }
+      if (n) { $('#sk-rake').innerHTML = sw('rake', -1); $('#sk-back').innerHTML = sw('rake', PAYBACK); $('#sk-took').innerHTML = sw('took'); $('#sk-took-n').textContent = `${s('tookN').toLocaleString('ko-KR')}번`; $('#sk-gave').innerHTML = sw('gave'); $('#sk-gave-n').textContent = `${s('gaveN').toLocaleString('ko-KR')}번`; $('#sk-levels').innerHTML = lvTable(Lv); }
+      if (n) { $('#sk-bb').innerHTML = sw('bb'); $('#sk-bb').className = `num ${tone(s('bb'))}`; $('#sk-luck').innerHTML = sw('luck'); $('#sk-skill').innerHTML = sw('skill'); $('#sk-skill').className = `num ${tone(s('skill'))}`;
+        $('#sk-note').textContent = `오늘 ${n.toLocaleString('ko-KR')}판 · 실력 = 결과에서 운과 레이크를 뺀 몫 · 예정 페이백(레이크의 18%)은 결과에 안 들어 있어요 · bb는 방마다 크기가 달라 금액으로 합쳐요${ci ? ` · 운만으로도 ±${Math.round(ci)}bb는 움직여요` : ''}`; } }
     { const m = pilots().map(({ p }) => p.status?.maxTables).find(x => x != null) ?? cfg.maxTables; $('#seated').textContent = `${tabs.length}${m && tabs.length <= m ? ` / ${m}` : ''}`; }
     // 지금 판 진행: 내 상태·핸드 + 아직 판에 남은 상대(올인·차례·공개된 핸드)
     const cardsH = cs => cs ? `<span class="cd">${cs.map(c => { const r = c[0] === 'T' ? '10' : c[0], su = { s: '♠', h: '♥', d: '♦', c: '♣' }[c[1]] || ''; return /[hd]/.test(c[1]) ? `<span class="r">${r}${su}</span>` : `${r}${su}`; }).join('')}</span>` : '';
@@ -584,7 +584,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     const lastLine = (t, Lv) => { const x = Lv?.last, k = `${t.host}|${t.raw}`; if (!(k in lastSeen)) lastSeen[k] = x ? x.at : null; if (!x) return ''; const fresh = lastSeen[k] !== x.at; if (lastSeen[k] !== x.at) { lastSeen[k] = x.at; if (fresh) lastNew[k] = Date.now(); }
       const nw = Date.now() - (lastNew[k] || 0) < 4000;
       const vs = (/올인|콜/.test(x.act) ? x.vs || [] : []).map(o => `<span>${esc(o.name)}${o.cards ? ' ' + cardsH(o.cards) : ''}</span>`).join('');
-      return `<div class="last${nw ? ' new' : ''}" aria-label="지난 판"><span>지난 판 <b class="num ${tone(x.bb)}">${bb(x.bb)}</b> ${esc(x.act)}${x.cards ? ' ' + cardsH(x.cards) : ''}</span>${vs ? `<span>vs</span>${vs}` : ''}</div>`; };
+      return `<div class="last${nw ? ' new' : ''}" aria-label="지난 판"><span>지난 판 <b class="num ${tone(x.bb)}">${bbw(x.bb, t.short)}</b> ${esc(x.act)}${x.cards ? ' ' + cardsH(x.cards) : ''}</span>${vs ? `<span>vs</span>${vs}` : ''}</div>`; };
     const leaveOf = t => (D.hosts.find(h => h.host === t.host)?.leave || {})[t.raw];
     $('#tables').innerHTML = tabs.map(t => { const L = leaveOf(t), A = acting[`${t.host}|${t.b64}`], live = A && (A.busy || Date.now() < A.until) ? A : null;
       const state = L ? (L.reserved ? '나가기 예약됨' : L.ready ? '닫는 중' : '예약 거는 중') : '';
@@ -617,7 +617,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       const wait = aiLive.get(tk), mine = wait && !onK.has(tk) && x.at !== wait.lastAt;   // 진행 중으로 보던 승부의 결과 — 판 기록의 행동 구분과 상관없이 받음
       const vs = (x.vs || []).length ? x.vs : mine ? wait.vs : [];
       if (!mine && (!/올인|콜/.test(x.act) || !vs.length)) continue;
-      if (!aiDone.has(k) && (mine || now - (lastNew[tk] || 0) < 5000)) { aiDone.set(k, { at: now, html: aiRow(t.short, '', x.cards || wait?.me, vs, `<span class="res num ${tone(x.bb)}">${bb(x.bb)}</span>`) }); }
+      if (!aiDone.has(k) && (mine || now - (lastNew[tk] || 0) < 5000)) { aiDone.set(k, { at: now, html: aiRow(t.short, '', x.cards || wait?.me, vs, `<span class="res num ${tone(x.bb)}">${bbw(x.bb, t.short)}</span>`) }); }
       if (mine) aiLive.delete(tk); }
     // 진행 중이던 승부가 끝났는데 결과가 아직 없음(판 기록을 맞추는 중이거나, 져서 테이블이 먼저 닫힘) → 마지막 모습 그대로 남김
     const pend = [];
@@ -809,11 +809,12 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     if (oppView === 'life') return drawLife();
     $('#scope-opp').innerHTML = '';
     const O = sorted(D.opps || [], o => o.net, o => o.hands);
+    const ow = (n, o) => { const u = o.bb && o.net ? o.net / o.bb : 0, k = Object.values(BBW).find(b => Math.abs(u - b) < b * 0.05); return k && n != null ? `${bb(n)} <span class="mute amt">${signed(n * k)}</span>` : bb(n); };
     $('#opp-note').textContent = O.length ? '오늘 주고받은 상대 · 금액은 그 사람과의 내 손익 · 눌러서 자세히' : '';
     $('#opps').innerHTML = O.length ? O.map(o => `<details class="opp" data-name="${esc(o.name)}"${openOpp.has(o.name) ? ' open' : ''}><summary>
-        <div class="n"><b>${esc(o.name)}</b>${o.at ? '<span class="tag">동석</span>' : ''}${o.badge ? `<span class="tag">${esc(o.badge)}</span>` : ''}<small class="num">${o.hands}판${o.at ? ` · ${esc(o.at.join(', '))}` : ''}</small><span class="how">결과 ${bb(o.bb)} <i>· 운 ${bb(o.luck ?? 0)} ·</i> 실력 <b class="${tone(o.skill)}">${bb(o.skill ?? 0)}</b></span></div>
+        <div class="n"><b>${esc(o.name)}</b>${o.at ? '<span class="tag">동석</span>' : ''}${o.badge ? `<span class="tag">${esc(o.badge)}</span>` : ''}<small class="num">${o.hands}판${o.at ? ` · ${esc(o.at.join(', '))}` : ''}</small><span class="how">결과 ${bb(o.bb)} <i>· 운 ${ow(o.luck ?? 0, o)} ·</i> 실력 <b class="${tone(o.skill)}">${ow(o.skill ?? 0, o)}</b></span></div>
         <b class="v num ${tone(o.net)}">${signed(o.net)}</b></summary>
-        <div class="body"><p class="num">결과 ${bb(o.bb)} · 운 ${bb(o.luck ?? 0)} · 실력 <b class="${tone(o.skill)}">${bb(o.skill ?? 0)}</b></p>${(o.lines || []).map(l => `<p class="mute">${esc(l)}</p>`).join('')}${o.at ? '' : '<p class="mute">지금 같은 테이블에 없어요</p>'}<div class="acts">${blBtn(o.name)}</div></div></details>`).join('')
+        <div class="body"><p class="num">결과 ${ow(o.bb, o)} · 운 ${ow(o.luck ?? 0, o)} · 실력 <b class="${tone(o.skill)}">${ow(o.skill ?? 0, o)}</b></p>${(o.lines || []).map(l => `<p class="mute">${esc(l)}</p>`).join('')}${o.at ? '' : '<p class="mute">지금 같은 테이블에 없어요</p>'}<div class="acts">${blBtn(o.name)}</div></div></details>`).join('')
       : '<p class="empty">오늘 맞붙은 상대가 아직 없어요</p>';
   }
 
