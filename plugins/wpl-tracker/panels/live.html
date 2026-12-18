@@ -630,9 +630,9 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       const last = lastLine(t, t.live), viz = tableViz(t, P, lvOf);
       const meS = t.live?.seats?.find(x => x.me), aiOn = !!(meS && meS.play && !meS.folded && meS.allin);
       return `<li${aiOn ? ' class="ai-on"' : ''}><div class="t"><div class="th"><b>${esc(t.short)}</b>${multi ? ` <span class="mute small">${esc(t.acct || '')}</span>` : ''}${t.headsUp ? '<span class="tag warn">1:1</span>' : ''}${state ? `<span class="tag">${state}</span>` : ''}
-          <small class="num mute">칩 ${won(t.chips)} · <span class="${tone(t.sessBb)}">${bbw(t.sessBb ?? 0, t.short)}</span> ${t.sessHands ?? t.hands ?? 0}판</small></div>
+          <small class="num mute">칩 ${won(t.chips)} · <span class="${tone(t.sessBb)}">${bb(t.sessBb ?? 0)}</span> ${t.sessHands ?? t.hands ?? 0}판</small></div>
         ${viz ? '' : handLine(t.live)}
-        ${last}${viz}
+        ${viz ? '' : last}${viz}
         ${!viz && ppl ? `<div class="pl" aria-label="같은 방 상대 · 1:1 단계 · 나와의 손익">${ppl}</div>` : ''}
         ${msg ? `<small aria-live="polite">${esc(msg)}</small>` : ''}</div>
         <div class="side">${spark(t.series)}${evTag(t.ev != null ? { ev: t.ev } : t.evPending ? { pending: true } : null)}${t.live?.seats?.length ? `<span class="mute small num">${t.live.seats.length < 2 ? '상대 없음' : `상대 ${t.live.seats.length - 1}명`}</span>` : ''}
