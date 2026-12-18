@@ -763,6 +763,11 @@ async function ctl() {
     if (!/^[A-Za-z0-9+/=]+$/.test(t)) return { ok: false, error: '테이블 이름이 없어요' };
     return sum({ [h.host]: await one(h, [cmd, `b64:${t}`], `scripts\\table-leave.mjs ${cmd === 'cancel' ? '--cancel ' : '--now '}b64:${t}`) });
   }
+  if (cmd === 'lobby') {   // 로비 탭에서 채널을 누름 → 게임 로비가 그 채널을 보게 함 (게임 컴퓨터의 자동 운영 일꾼이 누름)
+    const h = HOSTS.find(h => h.host === a1) || HOSTS[0], b = Buffer.from(String(a2 || ''), 'utf8').toString('base64');
+    if (!h) return { ok: false, error: '모르는 게임 컴퓨터예요' };
+    return sum({ [h.host]: await one(h, ['lobby', b], `scripts\\pilot-ctl.mjs lobby ${b}`) });
+  }
   if (cmd === 'jp' || cmd === 'opphist') return { ok: true, ...await statsFor(cmd, pos.includes('force'), pos.includes('all')) };
   if (cmd === 'trades' || cmd === 'trade-add' || cmd === 'trade-del') return trades(cmd, a1);
   if (cmd === 'oppev') {   // 상대 탭 '후보' — 이름 목록 → 게임 컴퓨터가 1:1 기대값(캐시에 없으면 계산 줄에 넣고 pending)

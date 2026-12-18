@@ -103,7 +103,7 @@ textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);borde
 .foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:13px;color:var(--mute)}
 button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px;min-height:36px;padding:0 4px;cursor:pointer}
 .opp .how{display:block;margin-top:2px;font-size:13px;color:var(--fg)}.opp .how i{font-style:normal;color:var(--mute)}
-.lobch th[scope=row]{font-weight:600;text-align:left;white-space:nowrap}.lobch .rt{text-align:right}.lobch tr.cur{background:var(--card)}
+.lobch th[scope=row]{font-weight:600;text-align:left;white-space:nowrap}.lobch .rt{text-align:right}.lobch tr.cur{background:var(--card)}.chbtn{font:inherit;font-weight:600;color:inherit;background:none;border:0;padding:8px 6px 8px 0;margin:-8px 0;min-height:44px;cursor:pointer;text-decoration:underline;text-decoration-color:var(--mute);text-underline-offset:3px}.chbtn[aria-current]{text-decoration:none;cursor:default}.chbtn:focus-visible{outline:2px solid var(--accent,#4c8dff);outline-offset:2px;border-radius:6px}
 .lobt{list-style:none;margin:0;padding:0}.lobt li{padding:10px 2px;border-bottom:1px solid var(--line)}.lobt li.mine{box-shadow:inset 3px 0 0 var(--acc);padding-left:8px}
 .lobt .lh{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}.lobt .lh .tag{margin-left:0}
 .dots{display:inline-flex;gap:3px}.dots i{width:8px;height:8px;border-radius:50%;border:1px solid var(--mute)}.dots i.on{background:var(--fg);border-color:var(--fg)}
@@ -470,6 +470,15 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     $(`#${k}`).addEventListener('change', () => { clearTimeout(busyT[k]); save(k, { [key]: listOf($(`#${k}`)) }); });
   }
 
+  /* 로비 탭: 채널 이름을 누르면 게임 로비도 그 채널을 보게 함 */
+  let lobGo = null;
+  $('#lob-ch').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-ch]'); if (!b || b.getAttribute('aria-current') || (lobGo && !lobGo.err)) return;
+    const ch = b.dataset.ch; lobGo = { ch, until: Date.now() + 20000 }; draw();
+    const r = await send(['lobby', D.lobby?.host || '', ch]);
+    if (!r.ok && lobGo?.ch === ch) lobGo = { ch, err: r.error || '답이 없어요', until: Date.now() + 8000 };
+    draw();
+  });
   /* 테이블마다 나가기 예약·취소 */
   $('#tables').addEventListener('click', async e => {
     const b = e.target.closest('button[data-act]'); if (!b) return;
@@ -707,9 +716,11 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     const bi = buyins(), gold = pilots().map(({ p }) => p.status?.gold).find(v => v > 0) ?? Math.max(0, ...(D.hosts || []).map(h => (h.gold || 0) + (h.chips || 0))), n = cfg.bi || 100, P = cfg.perCh || {};
     const order = c => { const i = CH.indexOf(c); return i < 0 ? 99 : i; };
     const G = (L.groups || []).filter(g => CH.includes(g.name)).sort((a, b) => order(b.name) - order(a.name));
-    $('#lob-note').textContent = `WPL 로비에서 ${L.channel || '채널'}을 보는 중 · 사람 이름은 로비에서 펼쳐 본 테이블과 내가 앉은 테이블만 보여요 · 기대 = 100판당 bb (앉지 않은 방은 가장 좋은 빈자리 기준)`;
+    if (lobGo && (lobGo.ch === L.channel || Date.now() > lobGo.until)) lobGo = null;
+    $('#lob-note').textContent = lobGo?.err ? `${lobGo.ch} 채널로 못 바꿨어요 — ${lobGo.err}` : `WPL 로비에서 ${L.channel || '채널'}을 보는 중 · 채널 이름을 누르면 게임 로비도 그 채널로 바뀌어요 · 사람 이름은 로비에서 펼쳐 본 테이블과 내가 앉은 테이블만 보여요 · 기대 = 100판당 bb (앉지 않은 방은 가장 좋은 빈자리 기준)`;
     $('#lob-ch').innerHTML = G.map(g => { const b = bi[g.name] || g.buyin, can = b && gold >= b * n, cur = g.name === L.channel;
-      return `<tr${cur ? ' class="cur"' : ''}><th scope="row">${esc(g.name)}${cur ? '<span class="tag">보는 중</span>' : ''}</th><td class="num">${short(g.bb / 2)}/${short(g.bb)}</td><td class="num rt">${g.tables}</td><td class="num rt">${g.players}명</td>
+      const go = lobGo && lobGo.ch === g.name && !cur ? lobGo : null;
+      return `<tr${cur ? ' class="cur"' : ''}><th scope="row"><button type="button" class="chbtn" data-ch="${esc(g.name)}"${cur ? ' aria-current="true"' : ''} aria-label="${esc(g.name)} 채널 보기">${esc(g.name)}</button>${cur ? '<span class="tag">보는 중</span>' : go ? `<span class="tag${go.err ? ' warn' : ''}" role="status">${go.err ? '못 바꿈' : '바꾸는 중…'}</span>` : ''}</th><td class="num">${short(g.bb / 2)}/${short(g.bb)}</td><td class="num rt">${g.tables}</td><td class="num rt">${g.players}명</td>
         <td>${!can ? '<span class="mute">보유 부족</span>' : P[g.name] > 0 ? `${P[g.name]}방까지` : '<span class="mute">안 감</span>'}</td></tr>`; }).join('');
     const T = L.tables || [];
     $('#lob-th').innerHTML = `${esc(L.channel || '')} 테이블 <span class="mute small">${T.length}개 · ${T.reduce((a, t) => a + (t.players || 0), 0)}명</span>`;
