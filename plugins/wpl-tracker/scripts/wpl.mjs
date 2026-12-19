@@ -174,13 +174,13 @@ function keep(s) {   // 판 결과를 테이블별로 쌓는다 (같은 판은 �
         const D = (F.acct ||= {})[t.acct || ''] ||= { seen: {}, opp: {}, from: at };   // 그 계정의 하루
         const L = (D.lv ||= {})[lvName] ||= { hands: 0, bb: 0, luck: 0, sd: 0, from: at };   // 등급별 하루 손익 (운 빼면 보기용)
         if (!(D.hseen ||= {})[key]) { D.hseen[key] = 1; L.hands++; L.bb += net / bb; if (at < L.from) L.from = at; }
-        if (luck !== undefined && !(D.lseen ||= {})[key]) {   // 운 몫(1:1 올인 쇼다운의 실제 − 기댓값)은 따로 한 번만
+        if (luck !== undefined && !(D.lseen ||= {})[key]) {   // 운 몫(올인 쇼다운의 실제 − 기댓값, 셋 이상 승부 포함)은 따로 한 번만
           D.lseen[key] = 1; D.lfrom = !D.lfrom || at < D.lfrom ? at : D.lfrom;
-          if (luck) { const o = D.opp[luck[0]] ||= { net: 0, bb: 0, hands: 0 }; o.luck = (o.luck || 0) + luck[1] / bb; o.sd = (o.sd || 0) + 1; L.luck += luck[1] / bb; L.sd++; }
+          if (luck) { const ns = [].concat(luck[0]); for (const nm of ns) { const o = D.opp[nm] ||= { net: 0, bb: 0, hands: 0 }; o.luck = (o.luck || 0) + luck[1] / bb / ns.length; o.sd = (o.sd || 0) + 1; } L.luck += luck[1] / bb; L.sd++; }   // 셋 이상 승부는 luck[0] 이 이름 배열 — 상대별 운은 고르게 나눔
         }
         if (rk !== undefined && !(D.rseen ||= {})[key]) {   // 레이크: 판마다 내 몫(1:1 쇼다운은 승률×레이크) — 등급별 하루 합과 1:1 상대별
           D.rseen[key] = 1; D.rfrom = !D.rfrom || at < D.rfrom ? at : D.rfrom; L.rake = (L.rake || 0) + rk / bb; if (luck) L.rsd = (L.rsd || 0) + 1;
-          if (luck) { const o = D.opp[luck[0]] ||= { net: 0, bb: 0, hands: 0 }; o.rake = (o.rake || 0) + rk / bb; o.rsd = (o.rsd || 0) + 1; }
+          if (luck && !Array.isArray(luck[0])) { const o = D.opp[luck[0]] ||= { net: 0, bb: 0, hands: 0 }; o.rake = (o.rake || 0) + rk / bb; o.rsd = (o.rsd || 0) + 1; }
         }
         if (st && !(D.sseen ||= {})[key]) {   // 스틸: 내가 뺏은 블라인드(s)·뺏긴 블라인드(t) — 등급별 하루 합과 상대별(그 판의 맞붙은 몫)
           D.sseen[key] = 1; D.sfrom = !D.sfrom || at < D.sfrom ? at : D.sfrom; const T = (D.steal ||= {})[lvName] ||= { s: 0, sN: 0, t: 0, tN: 0 };
@@ -212,7 +212,7 @@ function fbClose(name, x) {
   if (n < FB_MIN_HANDS || x.fbN === n) return;
   x.fbN = n;
   const sum = f => hs.reduce((a, [, h]) => a + f(h), 0), vs = {};
-  for (const [, [, b, v, l]] of hs) { for (const [o, c] of Object.entries(v || {})) (vs[o] ||= { bb: 0, luck: 0 }).bb += c / b; if (l) (vs[l[0]] ||= { bb: 0, luck: 0 }).luck += l[1] / b; }
+  for (const [, [, b, v, l]] of hs) { for (const [o, c] of Object.entries(v || {})) (vs[o] ||= { bb: 0, luck: 0 }).bb += c / b; if (l) { const ns = [].concat(l[0]); for (const nm of ns) (vs[nm] ||= { bb: 0, luck: 0 }).luck += l[1] / b / ns.length; } }
   const bb = sum(h => h[0] / h[1]), luck = sum(h => h[3] ? h[3][1] / h[1] : 0), rake = sum(h => h[5] !== undefined && h[5] !== null ? h[5] / h[1] : h[3] ? h[3][2] * RAKE_HU : 0);
   const [worst, w] = Object.entries(vs).sort(([, a], [, b]) => a.bb - b.bb)[0] || [];
   const short = String(name).replace(/^AoF\s+/, '').split(' · ')[0];
