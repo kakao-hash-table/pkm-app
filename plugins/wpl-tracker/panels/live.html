@@ -19,6 +19,7 @@ h3{font-size:15px;margin:22px 0 8px;display:flex;gap:8px;align-items:baseline}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .sw{width:64px;height:36px;border-radius:18px;border:0;background:var(--line);position:relative;cursor:pointer;flex:none}
 .sw span{position:absolute;top:4px;left:4px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:left .15s}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-weight:600}.chk input{width:22px;height:22px;accent-color:var(--on);flex:none}
 .sw[aria-checked=true]{background:var(--on)}.sw[aria-checked=true] span{left:32px}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .phase{margin:10px 0 0;font-weight:600}.phase div+div{margin-top:2px}
@@ -297,6 +298,11 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <p class="st" id="st-exit" aria-live="polite"></p>
     </div>
     <div class="field">
+      <label class="chk"><input type="checkbox" id="jackpot" aria-describedby="h-jackpot"><span>잭팟 노리기</span></label>
+      <p class="hint" id="h-jackpot">내 두 장으로 스트레이트 플러시가 나오면 받는 잭팟을 기대값에 넣어요. 이어지는 같은 무늬 패로 폴드하던 판 일부가 올인으로 바뀌어요 (피쉬 100판에 1~2판, 다른 방은 거의 그대로)</p>
+      <p class="st" id="st-jackpot" aria-live="polite"></p>
+    </div>
+    <div class="field">
       <span class="lab" id="l-ev">기대값 퇴장</span>
       <ul class="per" aria-labelledby="l-ev">
         <li><div class="n"><b id="l-ev3">3명 방</b><small>평균 상대면 중수 −1.1</small></div><div class="step">
@@ -420,6 +426,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   /* 켜기·끄기 — 되돌릴 수 있어 묻지 않음 */
   $('#on').addEventListener('click', () => save('on', { on: !cfg.on }));
+  $('#jackpot').addEventListener('change', e => save('jackpot', { jackpot: e.target.checked }));
   const drawOn = () => $('#on').setAttribute('aria-checked', cfg.on ? 'true' : 'false');
 
   /* 운영 시간 — 바꾸는 도중의 시간이 '시간대 밖'이 되어 방에서 나가지 않게, 저장을 눌러야 보냄 */
@@ -861,7 +868,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   function drawSet() {
     if (timeEdit || ![$('#from'), $('#to')].includes(document.activeElement)) drawTime();
-    $('#bi').textContent = cfg.bi ?? '—'; $('#exit').textContent = cfg.exitBi ?? '—';
+    $('#bi').textContent = cfg.bi ?? '—'; $('#exit').textContent = cfg.exitBi ?? '—'; if (!pend.jackpot) $('#jackpot').checked = cfg.jackpot === true;
     for (const [k, id] of [['minEv', '#minev'], ['minEv4', '#minev4']]) { const v = cfg[k] ?? null;
       $(id).textContent = v == null ? '끔' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}`;
       document.querySelector(`[data-evk="${k}"][data-evd="-1"]`).disabled = v == null; document.querySelector(`[data-evk="${k}"][data-evd="1"]`).disabled = v === EVS[EVS.length - 1]; }
@@ -1012,7 +1019,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   function draw() {
     if (!D) return;
     const ps = pilots(), first = ps[0]?.p?.cfg;
-    if (first) for (const [k, keys] of [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['ev', ['minEv', 'minEv4']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']], ['nash', ['nashList']], ['watch', ['watch']]])
+    if (first) for (const [k, keys] of [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['ev', ['minEv', 'minEv4']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']], ['nash', ['nashList']], ['watch', ['watch']], ['jackpot', ['jackpot']]])
       if (!pend[k]) for (const key of keys) if (first[key] != null) cfg[key] = first[key];
     drawOn();
     const multi = (D.hosts || []).length > 1;
