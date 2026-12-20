@@ -844,7 +844,7 @@ function jpData(d) {
 function oppData(d) {
   const r1 = x => Math.round(x * 10) / 10;
   return { hands: d.hands || 0, from: d.from || null, to: d.to || null,
-    opps: (d.opps || []).slice().sort((a, b) => Math.abs(b.bb) - Math.abs(a.bb)).map(o => ({ name: o.name, bb: r1(o.bb), hands: o.hands, first: o.first, last: o.last,
+    opps: (d.opps || []).slice().sort((a, b) => Math.abs(b.bb) - Math.abs(a.bb)).map(o => ({ name: o.name, bb: r1(o.bb), hands: o.hands, first: o.first, last: o.last, ...(o.tookOf != null ? { took: o.took || 0, tookOf: o.tookOf, lost: o.lost || 0, lostOf: o.lostOf || 0 } : {}),
       lv: Object.entries(o.lv || {}).sort(([, a], [, b]) => b.hands - a.hands).slice(0, 3).map(([k, L]) => [k, L.hands, r1(L.bb)]),
       pts: thin(o.pts || [], 30).map(([t, v]) => [String(t).slice(0, 16), r1(v)]),
       recent: (o.recent || []).slice(0, 8).map(r => ({ d: String(r.d).slice(5, 16), lv: r.lv, tb: r.tb, n: r.n, me: r.me, them: r.them, vs: r1(r.vs), bb: r1(r.bb) })) })) };
