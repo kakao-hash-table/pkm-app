@@ -173,7 +173,7 @@ function keep(s) {   // 판 결과를 테이블별로 쌓는다 (같은 판은 �
         if (F.hseen?.[key]) continue;   // 계정별로 나누기 전(옛 기록)에 이미 센 판
         const D = (F.acct ||= {})[t.acct || ''] ||= { seen: {}, opp: {}, from: at };   // 그 계정의 하루
         const L = (D.lv ||= {})[lvName] ||= { hands: 0, bb: 0, luck: 0, sd: 0, from: at };   // 등급별 하루 손익 (운 빼면 보기용)
-        if (!(D.hseen ||= {})[key]) { D.hseen[key] = 1; L.hands++; L.bb += net / bb; if (at < L.from) L.from = at; }
+        if (!(D.hseen ||= {})[key]) { D.hseen[key] = 1; L.hands++; L.bb += net / bb; L.amt = (L.amt || 0) + bb; L.un = (L.un || 0) + 1; if (at < L.from) L.from = at; }
         if (luck !== undefined && !(D.lseen ||= {})[key]) {   // 운 몫(올인 쇼다운의 실제 − 기댓값, 셋 이상 승부 포함)은 따로 한 번만
           D.lseen[key] = 1; D.lfrom = !D.lfrom || at < D.lfrom ? at : D.lfrom;
           if (luck) { const ns = [].concat(luck[0]); for (const nm of ns) { const o = D.opp[nm] ||= { net: 0, bb: 0, hands: 0 }; o.luck = (o.luck || 0) + luck[1] / bb / ns.length; o.sd = (o.sd || 0) + 1; } L.luck += luck[1] / bb; L.sd++; }   // 셋 이상 승부는 luck[0] 이 이름 배열 — 상대별 운은 고르게 나눔
@@ -675,7 +675,7 @@ function liveView(s) {
   return {
     at: s.at, gold: s.gold, down: s.down || [],
     today: { from: today[0]?.t || null, start: today[0]?.total ?? null, pts: thin(today, 120).map(p => [Date.parse(p.t), p.total]) },
-    levels: Object.entries(DAY.lv || {}).filter(([, L]) => L.hands).sort(([, a], [, b]) => b.hands - a.hands).map(([name, L]) => ({ name, hands: L.hands, bb: r1(L.bb), luck: r1(L.luck || 0), skill: r1(L.bb - (L.luck || 0) + rakeOf(L)), ci: r1(ci95(L.hands)), rake: r1(rakeOf(L)), took: r1(DAY.steal?.[name]?.s || 0), tookN: DAY.steal?.[name]?.sN || 0, gave: r1(DAY.steal?.[name]?.t || 0), gaveN: DAY.steal?.[name]?.tN || 0 })),
+    levels: Object.entries(DAY.lv || {}).filter(([, L]) => L.hands).sort(([, a], [, b]) => b.hands - a.hands).map(([name, L]) => ({ name, unit: L.un ? Math.round(L.amt / L.un) : null, hands: L.hands, bb: r1(L.bb), luck: r1(L.luck || 0), skill: r1(L.bb - (L.luck || 0) + rakeOf(L)), ci: r1(ci95(L.hands)), rake: r1(rakeOf(L)), took: r1(DAY.steal?.[name]?.s || 0), tookN: DAY.steal?.[name]?.sN || 0, gave: r1(DAY.steal?.[name]?.t || 0), gaveN: DAY.steal?.[name]?.tN || 0 })),
     moved, opps, oppFrom: DAY.from || null,
     fb: { n: fbProps(cfgOf(s)).length, v: `${FBC.m}|${fbLog().length}|${fbPending(s).map(p => p.table + p.left).join()}` },
     lobby: lobbyView(s),
