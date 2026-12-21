@@ -403,7 +403,9 @@ export function createRunner({ DATA, listProfiles, onWrite = () => {}, onAsk = (
       const live = new Set(f.items.map(it => it.id));
       for (const r of st.runs){
         if (r.feed !== feed.name) continue;
-        if (r.status === 'queued' && !live.has(r.item.id)) Object.assign(r, { status: 'canceled', note: '목록에서 빠져서 시작하지 않았어요', updated: now() });
+        // 한 번도 시작하지 않은 것만 닫는다. 사람이 [다시 하기]로 다시 줄 세운 실행(started가 있음)은 차례를 기다리다 빠져도 그대로 돌린다 —
+        // 닫으면 다시 하려고 비운 단계의 결과와 고를 수 있던 버튼만 잃는다
+        if (r.status === 'queued' && !r.started && !live.has(r.item.id)) Object.assign(r, { status: 'canceled', note: '목록에서 빠져서 시작하지 않았어요', updated: now() });
         else if (['input', 'stopped'].includes(r.status)) r.gone = live.has(r.item.id) ? undefined : r.gone || now();   // 할당이 풀렸거나 끝났을 수 있다 — 사람에게 보인다
         // 빠진 지 하루가 지난 대기는 닫는다(자동화 기능 close_gone) — 끝난 PR·지난 회차가 '내 차례'를 막지 않게. 닫은 실행도 [다시 하기]로 살릴 수 있다
         if (r.gone && ['input', 'stopped'].includes(r.status) && featureOn(pc, 'close_gone') && Date.now() - Date.parse(r.gone) > GONE_CLOSE_MS){

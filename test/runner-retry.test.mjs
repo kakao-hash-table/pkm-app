@@ -259,3 +259,24 @@ test('스크립트가 wait_until을 내면 그 시각까지 기다렸다가 그 
     assert.equal(r.steps.find(z => z.key === '저장').text, '저장했어요(2번째)');
   } finally { delete process.env.SAVE_WAIT; delete process.env.LIST_ITEMS; await runner.setLocal(P, ID, { features: { daily_cap: true } }); }
 });
+
+test('[다시 하기]로 다시 줄 세운 실행은 차례를 기다리다 목록에서 빠져도 닫지 않는다(지금 결과·버튼을 잃지 않게)', async () => {
+  const refresh = () => runner.act(P, ID, { type: 'refresh', feed: '할 일' });
+  const run = async rid => (await runner.status(P)).plugins[ID].state.runs.find(r => r.id === rid);
+  await runner.setLocal(P, ID, { features: { close_gone: false } });
+  try {
+    process.env.LIST_ITEMS = 'G-1'; await refresh();
+    const rid = (await runner.act(P, ID, { type: 'start', feed: '할 일', item: 'G-1', workflow: '확인' })).state.runs.find(r => r.item.id === 'G-1').id;
+    await runner.tick(); assert.equal((await run(rid)).status, 'input');
+    process.env.LIST_ITEMS = 'H-1'; await refresh();   // 승인이 끝나 G-1은 목록에서 빠졌다
+    waitLogin = true;   // 앞 차례 — AI 단계가 로그인을 기다리며 붙잡고 있다(한 플러그인에서 한 번에 하나씩)
+    const hid = (await runner.act(P, ID, { type: 'start', feed: '할 일', item: 'H-1', workflow: '처리' })).state.runs.find(r => r.item.id === 'H-1').id;
+    await runner.tick(); assert.equal((await run(hid)).status, 'waiting');
+    await runner.act(P, ID, { type: 'retry', run: rid, step: '확인' }); await runner.tick();
+    assert.equal((await run(rid)).status, 'queued', '앞 차례를 기다린다');
+    await refresh();   // 기다리는 사이 목록을 새로 가져왔다
+    assert.notEqual((await run(rid)).status, 'canceled', '사람이 다시 하기로 줄 세운 것은 목록에서 빠져 있어도 닫지 않는다');
+    await runner.act(P, ID, { type: 'cancel', run: hid }); await runner.tick();
+    assert.equal((await run(rid)).status, 'input', '그대로 돌아 다시 고를 수 있다');
+  } finally { waitLogin = false; await runner.setLocal(P, ID, { features: { close_gone: true } }); delete process.env.LIST_ITEMS; }
+});
