@@ -130,7 +130,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 #lob-go{margin:12px 0 0;background:var(--card);border-radius:12px;padding:12px}#lob-go .row b{display:block}#lob-go .b{min-height:44px}
 .lobt .lh{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}.lobt .lh .tag{margin-left:0}
 .grp{margin:16px 0 0}.grp h3{margin:0 0 2px}.grp .solo{margin:0;padding:6px 2px;color:var(--mute);font-size:14px}
-.sort[hidden]{display:none}.sort{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--mute)}.sort select{font:inherit;color:var(--fg);background:var(--card);border:0;border-radius:8px;min-height:36px;padding:0 8px}
+.find[hidden],.more[hidden]{display:none}.find{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute);margin:8px 0}.find input{flex:1;min-width:0;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px}.more{width:100%;margin-top:10px;min-height:44px}.sort[hidden]{display:none}.sort{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--mute)}.sort select{font:inherit;color:var(--fg);background:var(--card);border:0;border-radius:8px;min-height:36px;padding:0 8px}
 .opp .acts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:6px}
 .opp .spark{width:100%;height:48px;margin:6px 0}
 .tf{background:var(--card);border-radius:12px;padding:12px;margin-top:12px;display:grid;gap:10px}
@@ -244,10 +244,12 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   <section id="p-opp" role="tabpanel" aria-labelledby="tab-opp" hidden>
     <div class="bar"><div class="seg" role="group" aria-label="상대 보기"><button type="button" data-ov="now" aria-pressed="true">지금 테이블</button><button type="button" data-ov="today" aria-pressed="false">오늘</button><button type="button" data-ov="life" aria-pressed="false">누적</button><button type="button" data-ov="cand" aria-pressed="false">후보</button><button type="button" data-ov="evl" aria-pressed="false">퇴장</button></div>
-      <label class="sort" id="sort-wrap" hidden>정렬 <select id="opp-sort"><option value="big">크게 오간 순</option><option value="win">내가 딴 순</option><option value="lose">내가 잃은 순</option><option value="hands">같이 친 판 많은 순</option></select></label><div id="scope-opp"></div></div>
+      <label class="sort" id="sort-wrap" hidden>정렬 <select id="opp-sort"><option value="big">크게 오간 순</option><option value="win">내가 딴 순</option><option value="lose">내가 잃은 순</option><option value="hands">같이 친 판 많은 순</option><option value="last">최근에 친 순</option></select></label><div id="scope-opp"></div></div>
     <div class="blb"><button type="button" id="opp-back" hidden>← 보던 테이블로 돌아가기</button></div>
     <p id="opp-note" class="hint"></p><p id="opp-msg" class="hint" role="status"></p>
+    <label id="opp-find" class="find" hidden>이름 찾기 <input type="search" id="opp-q" autocomplete="off" placeholder="오늘 친 상대 이름"></label>
     <div id="opps"></div>
+    <button type="button" class="b more" id="opp-more" hidden></button>
   </section>
 
   <section id="p-tr" role="tabpanel" aria-labelledby="tab-tr" hidden>
@@ -544,6 +546,10 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   /* 로비 탭: 채널 이름을 누르면 게임 로비도 그 채널을 보게 함 */
   let lobGo = null;
+  // 오늘 친 상대 전부 — '오늘'을 보는 동안 10초마다
+  const TD = { list: [], at: 0, busy: false, err: '', n: 40 };
+  async function needToday() { TD.busy = true; const r = await send(['opptoday']); TD.busy = false; TD.at = Date.now(); if (r.ok) { TD.list = r.out.list || []; TD.err = ''; } else TD.err = r.error || '답이 없어요'; draw(); }
+  $('#opp-q').addEventListener('input', () => { TD.n = 40; draw(); }); $('#opp-more').addEventListener('click', () => { TD.n += 50; draw(); });
   // 프로필 손익(오늘·누적) — 화면에 보이는 사람 것만 불러와 1분 동안 씀
   const PL = { m: {}, busy: false, from: null, err: '' };
   async function needPL(names) {
@@ -817,7 +823,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       ${statFoot('jp', d)}`;
   }
 
-  const SORTS = { big: (a, b) => Math.abs(b.v) - Math.abs(a.v), win: (a, b) => b.v - a.v, lose: (a, b) => a.v - b.v, hands: (a, b) => b.h - a.h };
+  const SORTS = { big: (a, b) => Math.abs(b.v) - Math.abs(a.v), win: (a, b) => b.v - a.v, lose: (a, b) => a.v - b.v, hands: (a, b) => b.h - a.h, last: (a, b) => (b.o.last || 0) - (a.o.last || 0) };
   const sorted = (list, v, h) => list.map(o => ({ o, v: v(o) || 0, h: h(o) || 0 })).sort((a, b) => SORTS[oppSort](a, b) || b.h - a.h).map(x => x.o);
   const PAYBACK = 228 * 40 / 50000;   // 큐브 페이백: 내 몫 레이크 5만당 228cp, 1cp당 40 → 레이크의 약 18.2% (결과에는 안 들어감)
   // 방(등급)별 오늘: 결과 = 운 + 실력 − 레이크. 뺏어온·내준 블라인드는 결과 안에 들어 있는 몫
@@ -957,20 +963,24 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       : '<p class="empty">아직 기대값으로 나간 테이블이 없어요</p>';
   }
   function drawOpp() {
-    $('#sort-wrap').hidden = oppView === 'now' || oppView === 'cand' || oppView === 'evl';
+    $('#sort-wrap').hidden = oppView === 'now' || oppView === 'cand' || oppView === 'evl'; $('#opp-find').hidden = oppView !== 'today'; $('#opp-more').hidden = true;
     if (oppView === 'now') return drawOppNow();
     if (oppView === 'evl') return drawEvl();
     if (oppView === 'cand') return drawCand();
     if (oppView === 'life') return drawLife();
     $('#scope-opp').innerHTML = '';
-    const O = sorted(D.opps || [], o => o.net, o => o.hands);
+    if (Date.now() - TD.at > 10000 && !TD.busy) needToday();
+    const live = new Map((D.opps || []).map(o => [o.name, o])), M = new Map(TD.list.map(o => [o.name, o])); for (const [n, o] of live) { const x = M.get(n); M.set(n, x ? { ...x, ...(o.hands >= x.hands ? o : {}), at: o.at, badge: o.badge, lines: o.lines } : o); }
+    const q = $('#opp-q').value.trim().toLowerCase(), All = sorted([...M.values()], o => o.net, o => o.hands).filter(o => !q || o.name.toLowerCase().includes(q)), O = All.slice(0, TD.n);
+    $('#opp-more').hidden = All.length <= O.length; $('#opp-more').textContent = `${Math.min(50, All.length - O.length)}명 더 보기 (전체 ${All.length}명)`;
+    const hm = t => t ? new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
     const ow = (n, o) => { const u = o.bb && o.net ? o.net / o.bb : 0, k = Object.values(BBW).find(b => Math.abs(u - b) < b * 0.05); return k && n != null ? `${bb(n)} <span class="mute amt">${signed(n * k)}</span>` : bb(n); };
-    $('#opp-note').textContent = O.length ? '오늘 주고받은 상대 · 금액은 그 사람과의 내 손익 · 눌러서 자세히' : '';
+    $('#opp-note').textContent = O.length ? `오늘 같이 친 ${M.size}명 · 금액은 그 사람과의 내 손익 · 눌러서 자세히${TD.err ? ` · 전체 목록을 못 불러왔어요 (${TD.err})` : ''}` : '';
     $('#opps').innerHTML = O.length ? O.map(o => `<details class="opp" data-name="${esc(o.name)}"${openOpp.has(o.name) ? ' open' : ''}><summary>
-        <div class="n"><b>${esc(o.name)}</b>${o.at ? '<span class="tag">동석</span>' : ''}${o.badge ? `<span class="tag">${esc(o.badge)}</span>` : ''}<small class="num">${o.hands}판${o.at ? ` · ${esc(o.at.join(', '))}` : ''}</small><span class="how">결과 ${bb(o.bb)} <i>· 운 ${ow(o.luck ?? 0, o)} ·</i> 실력 <b class="${tone(o.skill)}">${ow(o.skill ?? 0, o)}</b></span></div>
+        <div class="n"><b>${esc(o.name)}</b>${o.at ? '<span class="tag">동석</span>' : ''}${o.badge ? `<span class="tag">${esc(o.badge)}</span>` : ''}<small class="num">${o.hands}판${o.at ? ` · ${esc(o.at.join(', '))}` : o.last ? ` · 마지막 ${hm(o.last)}` : ''}</small><span class="how">결과 ${bb(o.bb)} <i>· 운 ${ow(o.luck ?? 0, o)} ·</i> 실력 <b class="${tone(o.skill)}">${ow(o.skill ?? 0, o)}</b></span></div>
         <b class="v num ${tone(o.net)}">${signed(o.net)}</b></summary>
         <div class="body"><p class="num">결과 ${ow(o.bb, o)} · 운 ${ow(o.luck ?? 0, o)} · 실력 <b class="${tone(o.skill)}">${ow(o.skill ?? 0, o)}</b></p>${(o.lines || []).map(l => `<p class="mute">${esc(l)}</p>`).join('')}${o.at ? '' : '<p class="mute">지금 같은 테이블에 없어요</p>'}<div class="acts">${blBtn(o.name)}</div></div></details>`).join('')
-      : '<p class="empty">오늘 맞붙은 상대가 아직 없어요</p>';
+      : `<p class="empty">${q ? `오늘 친 상대 중에 ‘${esc(q)}’가 들어간 이름이 없어요` : '오늘 맞붙은 상대가 아직 없어요'}</p>`;
   }
 
   function drawSet() {

@@ -204,7 +204,7 @@ function keep(s) {   // 판 결과를 테이블별로 쌓는다 (같은 판은 �
           for (const [name, v] of Object.entries(vs || {})) if (v) { const o = D.opp[name] ||= { net: 0, bb: 0, hands: 0 }; if (st === 's') { o.sOk = (o.sOk || 0) + v / bb; o.sOkN = (o.sOkN || 0) + 1; } else { o.sBy = (o.sBy || 0) + v / bb; o.sByN = (o.sByN || 0) + 1; } }
         }
         if (!vs || (M.seen ||= {})[key]) continue; M.seen[key] = 1; if (at < D.from) D.from = at;
-        for (const [name, v] of Object.entries(vs)) { const o = D.opp[name] ||= { net: 0, bb: 0, hands: 0 }; o.net += v; o.bb += v / bb; o.hands++; }
+        for (const [name, v] of Object.entries(vs)) { const o = D.opp[name] ||= { net: 0, bb: 0, hands: 0 }; o.net += v; o.bb += v / bb; o.hands++; const T = new Date(at); if (!isNaN(T) && !(o.last > T.toISOString())) o.last = T.toISOString(); }
       }
     }
     for (const d of Object.keys(op).sort().slice(0, -7)) delete op[d];
@@ -323,7 +323,7 @@ function dayData(op, day, label) {
   if (label != null) return per[label] || { opp: {}, lv: {}, steal: {} };
   const list = [F.opp ? F : null, ...Object.values(per)].filter(Boolean);
   if (list.length === 1) return list[0];
-  const out = { opp: {}, lv: {}, steal: {} }, add = (o, x) => { for (const [k, v] of Object.entries(x)) if (typeof v === 'number') o[k] = (o[k] || 0) + v; else if (k === 'from' && (!o.from || v < o.from)) o.from = v; };
+  const out = { opp: {}, lv: {}, steal: {} }, add = (o, x) => { for (const [k, v] of Object.entries(x)) if (typeof v === 'number') o[k] = (o[k] || 0) + v; else if (k === 'from' && (!o.from || v < o.from)) o.from = v; else if (k === 'last' && !(o.last > v)) o.last = v; };
   for (const D of list) {
     for (const [n, x] of Object.entries(D.opp || {})) add(out.opp[n] ||= { net: 0, bb: 0, hands: 0 }, x);
     for (const [n, x] of Object.entries(D.lv || {})) add(out.lv[n] ||= { hands: 0, bb: 0, luck: 0, sd: 0 }, x);
@@ -791,6 +791,11 @@ async function ctl() {
     const h = HOSTS.find(h => h.host === a1) || HOSTS[0], b = Buffer.from(String(a2 || ''), 'utf8').toString('base64');
     if (!h) return { ok: false, error: '모르는 게임 컴퓨터예요' };
     return sum({ [h.host]: await one(h, cmd === 'enter' ? [cmd, b] : [cmd], `scripts\\pilot-ctl.mjs ${cmd}${cmd === 'enter' ? ` ${b}` : ''}`) });
+  }
+  if (cmd === 'opptoday') {   // 상대 › 오늘 — 오늘 같이 친 사람 전부 (실시간 줄은 크게 오간 30명쯤만 실어 나머지가 사라진 것처럼 보였음, 2026-12-22)
+    const op = readC(OPP) || {}, day = LG.kstDay(Date.now()), O = op[day] ? dayData(op, day, null).opp || {} : {}, last = {}, r1 = x => Math.round(x * 10) / 10;
+    try { for (const h of LG.open(DATA).day(day)) for (const n of Object.keys(h.vs || {})) if (!(last[n] > h.ms)) last[n] = h.ms; } catch {}
+    return { ok: true, at: Date.now(), list: Object.entries(O).filter(([, o]) => o.hands).map(([name, o]) => ({ name, net: Math.round(o.net), bb: r1(o.bb), hands: o.hands, luck: r1(o.luck || 0), skill: r1(o.bb - (o.luck || 0) + rakeOf(o)), last: Math.max(last[name] || 0, Date.parse(o.last) || 0) })) };
   }
   if (cmd === 'opppl') {   // 프로필 — 이름마다 오늘·누적 손익
     let names; try { names = JSON.parse(String(a1 || '[]')); } catch { names = null; }
