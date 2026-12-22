@@ -668,9 +668,9 @@ function lobbyView(s) {
     tables: (L.tables || []).map(r => {
       const t = mine.get(r.name);
       const people = t ? (t.opps || (t.opponents || []).map(name => ({ name }))).map(o => ({ name: o.name, hands: o.hands || 0, badge: o.style === '균형형' ? '균형형' : typeBadge(o.type) || null, ...info(o) }))
-        : (r.people || []).map(p => ({ name: p.name, hands: p.hands || 0, badge: badgeOf(p), ...info(p), ...(bbOf(r.name) && p.chip ? { bb: Math.round(p.chip / bbOf(r.name) * 10) / 10 } : {}) }));
+        : (r.people || []).map(p => ({ name: p.name, hands: p.hands || 0, badge: badgeOf(p), seat: p.seat, ...info(p), ...(bbOf(r.name) && p.chip ? { bb: Math.round(p.chip / bbOf(r.name) * 10) / 10 } : {}) }));
       const score = t ? t.score || null : r.score || null;   // { v, unknown } | { pending } 바뀐 명단을 다시 읽는 중
-      return { name: short(r.name), no: r.no, players: r.players, max: r.max || 4, watch: r.watch || 0, mine: !!t, last: !!r.last, score, gate: t ? null : r.gate || null, id: r.name,
+      return { name: short(r.name), no: r.no, players: r.players, max: r.max || 4, watch: r.watch || 0, mine: !!t, last: !!r.last, score, gate: t ? null : r.gate || null, seats: t ? null : r.ev?.seats || null, ...(t?.ev ? { ev: { ...(t.ev.ev != null ? { ev: t.ev.ev } : {}), ...(t.ev.pending ? { pending: true } : {}) } } : {}), id: r.name,
         seen: t ? 'now' : r.seenAt || null, people: t || r.people ? people : null };
     }).sort((x, y) => (+(/\[(\d+)\]/.exec(x.name) || [])[1] || 0) - (+(/\[(\d+)\]/.exec(y.name) || [])[1] || 0)),
   };
