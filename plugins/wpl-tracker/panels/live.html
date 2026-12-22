@@ -124,7 +124,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 .av i{font-style:normal;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:700;background:var(--card);border:2px solid var(--line);font-variant-numeric:tabular-nums}
 .av.bad i{border-color:var(--warn)}.av[aria-expanded=true] i{background:var(--fg);color:var(--bg);border-color:var(--fg)}.av.none{cursor:default}.av.none i{border-style:dashed;background:none;color:var(--mute);font-weight:400}.av.none i.up,.av.none i.down{font-weight:700;font-size:13px}.av.none i.up{color:var(--up)}.av.none i.down{color:var(--down)}.av.none.best i{border-style:solid;border-color:var(--fg)}.seatn{margin:6px 0 0}
 .av small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:1.3}.av small+small{color:var(--mute);margin-top:-3px}
-.pinf{margin-top:8px;background:var(--card);border-radius:12px;padding:10px 12px;font-size:14px}.pinf p{margin:4px 0 0}.pinf .opp{border:0}dl.plx,.pinf dl.plx{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.plx dt{font-size:12px;color:var(--mute)}.plx dd{margin:0;font-size:15px;font-weight:400}.plx small{display:block;font-size:12px}.pinf dl{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.pinf dt{font-size:12px;color:var(--mute)}.pinf dd{margin:0;font-weight:700}
+.pinf{margin-top:8px;background:var(--card);border-radius:12px;padding:10px 12px;font-size:14px}.pinf p{margin:4px 0 0}.jd{margin:10px 0;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:14px}.jd div{display:flex;gap:10px;padding:3px 0}.jd dt{flex:0 0 58px;color:var(--mute);font-weight:600}.jd dd{margin:0}.ask .face .hands li{background:none;border-radius:0;padding:8px 0;margin:0}.face{margin:8px 0}.face p{margin:6px 0 0}.face dl,.pinf .face dl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:2px 0 6px}.face dt{font-size:12px;color:var(--mute)}.face dd{margin:0;font-weight:700}.face dd small{display:block;font-size:12px;font-weight:400}.face summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--acc);font-weight:600}.face summary::before{content:'▸';margin-right:6px}.face details[open] summary::before{content:'▾'}.pinf .opp{border:0}dl.plx,.pinf dl.plx{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.plx dt{font-size:12px;color:var(--mute)}.plx dd{margin:0;font-size:15px;font-weight:400}.plx small{display:block;font-size:12px}.pinf dl{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.pinf dt{font-size:12px;color:var(--mute)}.pinf dd{margin:0;font-weight:700}
 .ft{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}.ft .b{min-height:44px;font-weight:600;margin-left:auto}
 .gask{margin-top:8px;background:var(--card);border-radius:12px;padding:12px;font-size:14px}.gask p{margin:0}.gask .two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.gask .b{min-height:44px;font-weight:700}.b.go{border:0;background:var(--acc);color:#fff}:root[data-theme=dark] .b.go{color:#17171c}:root:not([data-theme=dark]) .b.go{background:var(--down)}
 #lob-go{margin:12px 0 0;background:var(--card);border-radius:12px;padding:12px}#lob-go .row b{display:block}#lob-go .b{min-height:44px}
@@ -569,7 +569,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   $('#lob-go').addEventListener('click', e => { if (e.target.closest('[data-stop]')) { if (D.lobby?.manual) D.lobby.manual.state = 'stop'; enterRoom(['enter-stop', D.lobby?.host || ''], '그만두는 중이에요'); } });
   $('#lob-t').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-    if (d.av != null) { lobSel = lobSel === d.av ? null : d.av; if (lobSel) needPL([lobSel.slice(lobSel.indexOf('|') + 1)]); }
+    if (d.av != null) { lobSel = lobSel === d.av ? null : d.av; if (lobSel) { const n = lobSel.slice(lobSel.indexOf('|') + 1); needPL([n]); needFace([n]); } }
     else if (d.ask != null) goAsk = d.ask;
     else if (d.no != null) goAsk = null;
     else if (d.enter != null) return void enterRoom(['enter', D.lobby?.host || '', d.enter], '들어가기를 시작해요');
@@ -871,7 +871,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       const f = sel?.lf;
       const inf = !sel ? '' : `<div class="pinf"><b>${esc(sel.name)}</b>${blTag(sel.name)}${sel.badge ? `<span class="tag">${esc(sel.badge)}</span>` : ''}${sel.solid ? '<span class="tag">타이트</span>' : ''}${sel.bb != null ? ` <span class="mute small num">${sel.bb}bb</span>` : ''}
         ${f ? `<dl><div><dt>영구기록</dt><dd class="num">${f.hand.toLocaleString('ko-KR')}판</dd></div><div><dt>올인</dt><dd class="num">${f.allin}%</dd></div><div><dt>스틸</dt><dd class="num">${f.ats}%</dd></div><div><dt>올인에 접음</dt><dd class="num">${f.fta}%</dd></div></dl>${sel.ps != null ? `<p>이 사람이 방 점수에 주는 영향 <b class="num ${tone(sel.ps)}">${sel.ps >= 0 ? '+' : ''}${sel.ps.toFixed(1)}</b></p>` : ''}` : '<p class="mute">영구기록이 아직 없어요</p>'}
-        ${sel.real ? `<p><span class="tag warn" style="margin-left:0">기록과 다름</span> 영구기록대로면 올인에 ${sel.real.exp}% 콜할 사람인데 내 앞에서는 ${sel.real.call}%만 콜했어요 (${sel.real.n.toLocaleString('ko-KR')}번) · 점수에는 실제 본 쪽을 써요</p>` : ''}${plHtml(sel.name)}<div class="opp"><div class="acts">${blBtn(sel.name)}</div></div></div>`;
+        ${faceHtml(sel.name, false)}${sel.real ? `<p><span class="tag warn" style="margin-left:0">기록과 다름</span> 영구기록대로면 올인에 ${sel.real.exp}% 콜할 사람인데 내 앞에서는 ${sel.real.call}%만 콜했어요 (${sel.real.n.toLocaleString('ko-KR')}번) · 점수에는 실제 본 쪽을 써요</p>` : ''}${plHtml(sel.name)}<div class="opp"><div class="acts">${blBtn(sel.name)}</div></div></div>`;
       const why = k === 'no' ? `<ul class="gw">${g.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : '';
       const can = !t.mine && !full && on && !going, ask = can && goAsk === t.id;
       return `<li class="${k}"><div class="lh"><b>${esc(t.name)}</b><span class="gt">${lab}</span>${k === 'unk' || k === 'full' ? '' : (t.mix != null && !t.score?.pending ? `<span class="tag mix num ${tone(t.mix)}" title="점수와 기대를 합친 어림">종합 ${t.mix >= 0 ? '+' : ''}${t.mix.toFixed(1)}</span>` : '') + scTag(t.score) + evTag(evB)}<span class="num small mute">${t.players}/${t.max}${t.watch ? ` · 관전 ${t.watch}` : ''}</span></div>${why}
@@ -1095,6 +1095,31 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     if (r.ok) { FBK.d = r.out; FBK.err = ''; } else FBK.err = r.error;
     drawFb();
   }
+  // 결정에 쓸 근거 — 나 상대 빈도·결과, 영구기록, 최근 나와 올인 붙은 핸드 (피드백 카드·로비 프로필)
+  const FACE = { m: {}, busy: false, failAt: 0, err: '' }, openHands = new Set();
+  async function needFace(names) {
+    const now = Date.now(), q = [...new Set(names)].filter(n => n && !(now - FACE.m[n]?.got < 300000)); if (!q.length || FACE.busy || now - FACE.failAt < 15000) return;
+    FACE.busy = true; const r = await send(['oppface', JSON.stringify(q.slice(0, 30))]); FACE.busy = false;
+    if (r.ok) { FACE.err = ''; for (const [n, x] of Object.entries(r.out.who || {})) if (x) FACE.m[n] = { ...x, got: Date.now() }; } else { FACE.err = r.error || '답이 없어요'; FACE.failAt = Date.now(); }
+    FBK.drawn = ''; draw(); drawFb();
+  }
+  const faceHtml = (n, life = true) => { const x = FACE.m[n]; if (!x) return `<p class="mute" role="status">${FACE.err ? `기록을 못 불러왔어요 — ${esc(FACE.err)}` : '나와 친 기록 불러오는 중…'}</p>`;
+    const L = x.life, f = (l, v, s) => `<div><dt>${l}</dt><dd class="num">${v}${s ? `<small class="mute">${s}</small>` : ''}</dd></div>`, r = ([p, k], a) => p == null ? ['—', '기록 없음'] : [`${p}%`, `${k}번 · 평균 ${a}%`];
+    return `<div class="face"><p class="mute small">나와 1:1</p><dl>${f('스몰 올인', ...r(x.sb, x.avg[0]))}${f('내 올인에 콜', ...r(x.call, x.avg[1]))}${f('운 뺀 결과', x.hu ? `<span class="${tone(x.hu.per)}">${bb(x.hu.per)}</span>` : '—', x.hu ? `100판당 ±${x.hu.ci} · ${x.hu.n}판` : '친 판 없음')}</dl>
+      ${life ? `<p class="mute small">영구기록${L ? ` ${L.hand.toLocaleString('ko-KR')}판` : ''}</p>${L ? `<dl>${f('올인', L.allin + '%')}${f('스틸', L.ats + '%')}${f('올인에 접음', L.fta + '%')}</dl>` : '<p class="mute">아직 없어요</p>'}` : ''}
+      ${x.hands.length ? `<details data-hands="${esc(n)}"${openHands.has(n) ? ' open' : ''}><summary>최근 나와 올인 붙은 핸드 ${x.hands.length}개</summary><ol class="hands">${x.hands.map(([t, lv, tb, k, me, th, v, eq]) => `<li><span class="num mute">${new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}</span> ${esc(lv)} ${esc(tb)} · ${k}명 · <b class="num ${tone(v)}">${bbw(v, lv)}</b><br><span class="me">나 ${esc(me[0])} <span class="c">${cards(me[1])}</span></span> · 상대 ${esc(th[0])} <span class="c">${cards(th[2])}</span>${eq != null ? ` <span class="mute num">내 승률 ${Math.round(eq * 100)}%</span>` : ''}</li>`).join('')}</ol></details>` : '<p class="mute">나와 올인이 붙어 패가 보인 판이 아직 없어요</p>'}</div>`; };
+  // 숫자를 말로 — 근거가 얼마나 되는지, 실제가 예측과 같은 쪽인지, 어떤 사람인지, 이 결정이 얼마나 자주 쓰이는지. 권하지 않고 사실만
+  const judgeHtml = p => { const x = FACE.m[p.name]; if (!x) return ''; const h = x.hu, m = x.mu, ev = parseFloat((/당 ([+\-−]?[\d.]+)/.exec(p.why) || [])[1]?.replace('−', '-')), L = [], tot = (h?.n || 0) + (m?.n || 0);
+    if (!h) L.push(['근거', '1:1로 친 판이 없어요. 예측만 보고 정하는 거예요']);
+    else if (h.per + h.ci < 0) L.push(['근거', `1:1 ${h.n}판에서 실제로도 잃었어요 (운을 빼도 우연 범위 밖)`]);
+    else if (h.per - h.ci > 0) L.push(['근거', `1:1 ${h.n}판에서 실제로는 벌었어요 (운을 빼도 우연 범위 밖)${ev < 0 ? ' — 예측과 반대예요' : ''}`]);
+    else L.push(['근거', `1:1 ${h.n}판 결과는 우연 범위 안이에요 (±${h.ci})${h.n < 100 ? '. 판이 적어 지금은 예측이 근거의 거의 전부예요' : ''}`]);
+    const d = (q, a) => q[0] == null || q[1] < 15 ? null : q[0] - a, s = d(x.sb, x.avg[0]), c = d(x.call, x.avg[1]), w = v => Math.abs(v) < 8 ? '평균쯤' : v > 0 ? '평균보다 자주' : '평균보다 덜';
+    L.push(['성향', s == null && c == null ? '나와 1:1 기록이 15번이 안 돼 아직 몰라요' : [s != null && `스몰에서 ${w(s)} 올인`, c != null && `내 올인에 ${w(c)} 콜`].filter(Boolean).join(' · ')]);
+    if (h && tot >= 50) L.push(['영향', `같이 친 ${tot.toLocaleString('ko-KR')}판 중 둘만 남은 건 ${h.n}판(${Math.max(1, Math.round(h.n / tot * 100))}%)이에요. ${h.n / tot < .1 ? '어느 쪽을 골라도 차이가 작아요' : '자주 둘만 남는 상대예요'}`]);
+    if (m && m.n >= 100) L.push(['여럿일 때', `3~4명 방에서는 이 사람과 100판당 ${bb(m.per)} (±${m.ci}, 운 뺌) — 이 결정과 상관없이 계속 쳐요`]);
+    return `<dl class="jd" aria-label="판단에 도움 되는 점">${L.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`; };
+  document.addEventListener('toggle', e => { const n = e.target.dataset?.hands; if (n != null) e.target.open ? openHands.add(n) : openHands.delete(n); }, true);
   function drawFbTab() {
     const n = D?.fb?.n || 0, el = $('#tab-fb'), h = n ? `피드백<span class="cnt num" aria-hidden="true">${n}</span>` : '피드백';
     if (el.dataset.n !== String(n)) { el.dataset.n = n; el.innerHTML = h; el.setAttribute('aria-label', n ? `피드백, 결정할 것 ${n}개` : '피드백'); }
@@ -1102,11 +1127,12 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   function drawFb() {
     if (tab !== 'fb') return;
     if (D?.fb && D.fb.v !== FBK.v && !FBK.busy && !FBK.acting) loadFb();
-    const d = FBK.d, key = JSON.stringify([d, FBK.err, FBK.acting]); if (key === FBK.drawn) return; FBK.drawn = key;
+    const d = FBK.d, key = JSON.stringify([d, FBK.err, FBK.acting, (d?.props || []).map(p => [FACE.m[p.name]?.at, PL.m[p.name]?.all, PL.err])]); if (key === FBK.drawn) return; FBK.drawn = key;
     if (!d) { $('#fb-ask').innerHTML = ''; $('#fb-log').innerHTML = ''; $('#fb-rpt').innerHTML = `<li class="empty">${FBK.err ? `피드백을 못 불러왔어요 — ${esc(FBK.err)} <button type="button" class="lnk" data-fbload>다시 불러오기</button>` : '불러오는 중…'}</li>`; return; }
+    if (d.props.length) { const ns = d.props.map(p => p.name); needFace(ns); needPL(ns); }
     const A = FBK.acting, off = A ? ' disabled' : '';
     $('#fb-ask').innerHTML = d.props.length ? d.props.map(p => `<li><p class="ttl"><b class="nm">${esc(p.name)}</b>${esc(p.title)}</p>
-      <p class="num">${esc(p.why.replace(/당 -/, '당 −'))}</p><p class="mute small">${esc(p.basis)} · ${esc(p.table)}에서 만남</p><p>승인하면 ${esc(p.effect)}</p>
+      <p class="num">${esc(p.why.replace(/당 -/, '당 −'))}</p><p class="mute small">${esc(p.basis)} · ${esc(p.table)}에서 만남</p>${judgeHtml(p)}${faceHtml(p.name)}${plHtml(p.name)}<p>승인하면 ${esc(p.effect)}</p>
       <div class="acts"><button type="button" class="b" data-fb="fb-no" data-id="${esc(p.id)}" aria-label="${esc(p.name)} ${esc(p.title)} 거절하기"${off}>${A === `fb-no${p.id}` ? '거절하는 중…' : '거절하기'}</button><button type="button" class="b yes" data-fb="fb-yes" data-id="${esc(p.id)}" aria-label="${esc(p.name)} ${esc(p.title)} 승인하기"${off}>${A === `fb-yes${p.id}` ? '반영하는 중…' : '승인하기'}</button></div></li>`).join('')
       : `<li class="empty" style="background:none;padding:8px 2px;margin:0">${d.ready ? '지금 바꿀 만한 설정이 없어요' : '게임 컴퓨터의 설정을 읽으면 제안이 보여요'}</li>`;
     const wait = (d.pending || []).map(p => `<li><div class="h"><b>${esc(p.table)}</b><span class="mute small num">${esc(p.left)}에 나옴 · ${p.hands}판</span></div>

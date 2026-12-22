@@ -797,6 +797,11 @@ async function ctl() {
     try { for (const h of LG.open(DATA).day(day)) for (const n of Object.keys(h.vs || {})) if (!(last[n] > h.ms)) last[n] = h.ms; } catch {}
     return { ok: true, at: Date.now(), list: Object.entries(O).filter(([, o]) => o.hands).map(([name, o]) => ({ name, net: Math.round(o.net), bb: r1(o.bb), hands: o.hands, luck: r1(o.luck || 0), skill: r1(o.bb - (o.luck || 0) + rakeOf(o)), last: Math.max(last[name] || 0, Date.parse(o.last) || 0) })) };
   }
+  if (cmd === 'oppface') {   // 결정할 때 볼 것 — 나와 1:1 에서의 빈도·결과, 영구기록, 최근 나와 올인 붙은 핸드
+    let names; try { names = JSON.parse(String(a1 || '[]')); } catch { names = null; }
+    if (!Array.isArray(names)) return { ok: false, error: '이름 목록을 읽지 못했어요' };
+    return { ok: true, ...await oppFace(names.filter(n => typeof n === 'string').slice(0, 30)) };
+  }
   if (cmd === 'opppl') {   // 프로필 — 이름마다 오늘·누적 손익
     let names; try { names = JSON.parse(String(a1 || '[]')); } catch { names = null; }
     if (!Array.isArray(names)) return { ok: false, error: '이름 목록을 읽지 못했어요' };
@@ -845,6 +850,31 @@ function trades(cmd, arg) {
 }
 /* 패널의 기록·상대 탭 — 수집된 핸드 기록에서 잭팟·피기 통계와 상대 누적 기록. 게임 컴퓨터에서 몇 초 걸려서 10분 동안 캐시하고,
    지금 접속한 계정(닉네임) 것만 줌. 컴퓨터가 여러 대면 붙어 있는 것 가운데 첫 계정 */
+async function oppFace(names) {
+  const F = path.join(CACHE, 'panel-oppface.json'), c = readJ(F), now = Date.now(), m = c.m && c.v === 2 ? c.m : {}, need = names.filter(n => !(now - m[n]?.at < 300000));
+  if (need.length) {
+    const X = Object.fromEntries(need.map(n => [n, { at: now, sb: [0, 0], call: [0, 0], hu: [0, 0, 0, 0], mu: [0, 0, 0, 0], hands: [] }])), avg = { sb: [0, 0], call: [0, 0] };
+    for (const h of LG.open(DATA).rows()) {
+      const o = h.o || h.o2 || [], pos = h.me?.[0], act = h.me?.[2], lk = h.lu && !Array.isArray(h.lu[0]) ? h.lu : null;
+      if (h.n === 2 && o.length === 1 && Math.abs(h.net) <= 60) {
+        const x = X[o[0][0]], both = [avg, ...(x ? [x] : [])];
+        if (pos === 'BB' && act) for (const z of both) { z.sb[1]++; if (act !== '블라인드') z.sb[0]++; }   // 내가 빅에서 접거나 콜했으면 상대가 스몰에서 올인한 것
+        if (pos === 'SB' && act === '올인') for (const z of both) { z.call[1]++; if (lk || o[0][2] === '올인') z.call[0]++; }
+        if (x) { const v = h.net - (lk ? +lk[1] || 0 : 0); x.hu[0]++; x.hu[1] += h.net; x.hu[2] += v; x.hu[3] += v * v; }
+      }
+      if (h.n > 2 && Math.abs(h.net) <= 60) for (const q of o) { const x = X[q[0]]; if (!x) continue; const v = (+q[4] || 0) - (lk && lk[0] === q[0] ? +lk[1] || 0 : 0); x.mu[0]++; x.mu[1] += +q[4] || 0; x.mu[2] += v; x.mu[3] += v * v; }   // 여럿 있는 판에서 이 사람과 주고받은 몫
+      if (lk && X[lk[0]] && h.me?.[1]) { const t = o.find(q => q[0] === lk[0]), a = X[lk[0]].hands; if (t?.[3]) { a.push([h.ms, h.lv, (/\[(\d+)\]/.exec(h.t) || [])[1] || '', h.n, h.me, [t[1], t[2], t[3]], +(+t[4]).toFixed(1), lk[2] ?? null]); if (a.length > 6) a.shift(); } }
+    }
+    let life = {}; const js = `const L=JSON.parse(require('fs').readFileSync('lifetime.json','utf8').replace(/^\\uFEFF/,'')).players;console.log(JSON.stringify(Object.fromEntries(JSON.parse(Buffer.from('${b64(JSON.stringify(need))}','base64').toString()).map(n=>[n,L[n]?{hand:L[n].hand,allin:L[n].allin,ats:L[n].ats,fold:L[n].fold,fta:L[n].fta}:null]))))`;
+    for (const h of HOSTS) { const r = await vmRun(h.host, `-e "eval(Buffer.from('${b64(js)}','base64').toString())"`); if (r.error) continue; try { life = JSON.parse(r.out.split('\n').pop()); break; } catch {} }
+    const pc = q => q[1] ? Math.round(q[0] / q[1] * 100) : null;
+    for (const n of need) { const x = X[n], sum = ([k, b, a, q]) => { if (!k) return null; const mean = a / k, sd = Math.sqrt(Math.max(0, q / k - mean * mean)); return { n: k, bb: +b.toFixed(1), per: +(mean * 100).toFixed(1), ci: +(196 * sd / Math.sqrt(k)).toFixed(1) }; };
+      m[n] = { at: now, life: life[n] || null, sb: [pc(x.sb), x.sb[1]], call: [pc(x.call), x.call[1]], avg: [pc(avg.sb), pc(avg.call)], hu: sum(x.hu), mu: sum(x.mu), hands: x.hands.reverse() }; }
+    for (const n of Object.keys(m)) if (now - m[n].at > 864e5) delete m[n];
+    try { fs.mkdirSync(CACHE, { recursive: true }); fs.writeFileSync(F + '.tmp', JSON.stringify({ v: 2, m })); fs.renameSync(F + '.tmp', F); } catch {}
+  }
+  return { who: Object.fromEntries(names.map(n => [n, m[n]])) };
+}
 /* 프로필 손익: 어제까지는 판 장부(모든 계정, 날이 바뀌거나 6시간마다 다시 합산), 오늘은 실시간 집계 — 둘을 더해 누적. 값 = [bb, 원, 판, 운 bb] */
 function oppPL(names) {
   const F = path.join(CACHE, 'panel-opppl.json'), op = readC(OPP) || {}, day = LG.kstDay(Date.now());
