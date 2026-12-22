@@ -658,18 +658,19 @@ function lobbyView(s) {
   const L = (s.lobbies || [])[0]; if (!L) return null;
   const short = n => String(n || '').replace(/^AoF\s+/, '');
   const mine = new Map((s.tables || []).map(t => [String(t.name).replace(/ · [^·]+$/, ''), t]));
+  const info = p => ({ ...(p.lf ? { lf: p.lf, ps: p.ps } : {}), ...(p.solid ? { solid: true } : {}) });   // 영구기록과 점수에 주는 영향
   const badgeOf = p => p.type === '균형형' ? '균형형' : p.type ? (typeBadge(p.type) || null) : null;
   // 로비 메모리의 블라인드·바이인·칩은 화면 금액의 100배(초보 1억 = 100만) — 칩/bb 비율은 그대로라 bb 계산엔 영향 없음
   const bbOf = n => (L.groups || []).find(g => n.startsWith(g.name + ' ') || n === g.name)?.bb || 0;
   return {
-    host: L.host, label: L.label, channel: short(L.channel),
+    host: L.host, label: L.label, channel: short(L.channel), manual: L.manual ? { ...L.manual, short: short(L.manual.table) } : null,
     groups: (L.groups || []).map(g => ({ name: short(g.name), bb: g.bb / 100, buyin: g.buyin / 100, tables: g.tables, players: g.players, seats: g.seats })),
     tables: (L.tables || []).map(r => {
       const t = mine.get(r.name);
-      const people = t ? (t.opps || (t.opponents || []).map(name => ({ name }))).map(o => ({ name: o.name, hands: o.hands || 0, badge: o.style === '균형형' ? '균형형' : typeBadge(o.type) || null }))
-        : (r.people || []).map(p => ({ name: p.name, hands: p.hands || 0, badge: badgeOf(p), ...(bbOf(r.name) && p.chip ? { bb: Math.round(p.chip / bbOf(r.name) * 10) / 10 } : {}) }));
-      const ev = t ? (t.ev?.ev != null ? { ev: t.ev.ev } : t.ev?.pending ? { pending: true } : null) : r.ev ? { ...(r.ev.ev != null ? { ev: r.ev.ev, seat: r.ev.seat } : {}), ...(r.ev.pending ? { pending: true } : {}) } : null;
-      return { name: short(r.name), no: r.no, players: r.players, max: r.max || 4, watch: r.watch || 0, mine: !!t, last: !!r.last, ev,
+      const people = t ? (t.opps || (t.opponents || []).map(name => ({ name }))).map(o => ({ name: o.name, hands: o.hands || 0, badge: o.style === '균형형' ? '균형형' : typeBadge(o.type) || null, ...info(o) }))
+        : (r.people || []).map(p => ({ name: p.name, hands: p.hands || 0, badge: badgeOf(p), ...info(p), ...(bbOf(r.name) && p.chip ? { bb: Math.round(p.chip / bbOf(r.name) * 10) / 10 } : {}) }));
+      const score = t ? t.score || null : r.score || null;   // { v, unknown } | { pending } 바뀐 명단을 다시 읽는 중
+      return { name: short(r.name), no: r.no, players: r.players, max: r.max || 4, watch: r.watch || 0, mine: !!t, last: !!r.last, score, gate: t ? null : r.gate || null, id: r.name,
         seen: t ? 'now' : r.seenAt || null, people: t || r.people ? people : null };
     }).sort((x, y) => (+(/\[(\d+)\]/.exec(x.name) || [])[1] || 0) - (+(/\[(\d+)\]/.exec(y.name) || [])[1] || 0)),
   };
@@ -785,6 +786,11 @@ async function ctl() {
     const h = HOSTS.find(h => h.host === a1) || HOSTS[0], b = Buffer.from(String(a2 || ''), 'utf8').toString('base64');
     if (!h) return { ok: false, error: '모르는 게임 컴퓨터예요' };
     return sum({ [h.host]: await one(h, ['lobby', b], `scripts\\pilot-ctl.mjs lobby ${b}`) });
+  }
+  if (cmd === 'enter' || cmd === 'enter-stop') {   // 로비 탭 '이 방 들어가기' — 그 방에 앉을 때까지 랜덤입장 되풀이(게임 컴퓨터의 자동 운영이 진행)
+    const h = HOSTS.find(h => h.host === a1) || HOSTS[0], b = Buffer.from(String(a2 || ''), 'utf8').toString('base64');
+    if (!h) return { ok: false, error: '모르는 게임 컴퓨터예요' };
+    return sum({ [h.host]: await one(h, cmd === 'enter' ? [cmd, b] : [cmd], `scripts\\pilot-ctl.mjs ${cmd}${cmd === 'enter' ? ` ${b}` : ''}`) });
   }
   if (cmd === 'jp' || cmd === 'opphist') return { ok: true, ...await statsFor(cmd, pos.includes('force'), pos.includes('all')) };
   if (cmd === 'trades' || cmd === 'trade-add' || cmd === 'trade-del') return trades(cmd, a1);

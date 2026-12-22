@@ -115,10 +115,20 @@ textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);borde
 button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px;min-height:36px;padding:0 4px;cursor:pointer}
 .opp .how{display:block;margin-top:2px;font-size:13px;color:var(--fg)}.opp .how i{font-style:normal;color:var(--mute)}
 .lobch th[scope=row]{font-weight:600;text-align:left;white-space:nowrap}.lobch .rt{text-align:right}.lobch tr.cur{background:var(--card)}.chbtn{font:inherit;font-weight:600;color:inherit;background:none;border:0;padding:8px 6px 8px 0;margin:-8px 0;min-height:44px;cursor:pointer;text-decoration:underline;text-decoration-color:var(--mute);text-underline-offset:3px}.chbtn[aria-current]{text-decoration:none;cursor:default}.chbtn:focus-visible{outline:2px solid var(--accent,#4c8dff);outline-offset:2px;border-radius:6px}
-.lobt{list-style:none;margin:0;padding:0}.lobt li{padding:10px 2px;border-bottom:1px solid var(--line)}.lobt li.mine{box-shadow:inset 3px 0 0 var(--acc);padding-left:8px}
+.lobt{list-style:none;margin:0;padding:0}
+.lobt li{padding:12px 2px 12px 12px;border-bottom:1px solid var(--line);position:relative}.lobt li::before{content:'';position:absolute;left:0;top:10px;bottom:10px;width:4px;border-radius:2px;background:var(--line)}
+.lobt li.ok::before{background:var(--on)}.lobt li.no::before{background:var(--warn)}.lobt li.mine::before{background:var(--acc)}
+.gt{font-size:13px;font-weight:700;color:var(--mute)}.ok .gt{color:var(--on)}:root:not([data-theme=dark]) .ok .gt{color:#027a38}.no .gt{color:var(--warn)}.mine .gt{color:var(--acc)}:root:not([data-theme=dark]) .mine .gt{color:var(--down)}
+.lobt .lh .num:last-child{margin-left:auto}.gw{margin:4px 0 0;font-size:13px;list-style:none;padding:0}.lobt .gw li{padding:0;border:0}.lobt .gw li::before{display:none}
+.avs{display:flex;gap:6px;margin-top:8px;align-items:flex-start}.av{flex:1 1 0;max-width:84px;min-width:0;border:0;background:none;color:var(--fg);font:inherit;padding:2px 0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;border-radius:10px}
+.av i{font-style:normal;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:700;background:var(--card);border:2px solid var(--line);font-variant-numeric:tabular-nums}
+.av.bad i{border-color:var(--warn)}.av[aria-expanded=true] i{background:var(--fg);color:var(--bg);border-color:var(--fg)}.av.none{cursor:default}.av.none i{border-style:dashed;background:none;color:var(--mute);font-weight:400}
+.av small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:1.3}.av small+small{color:var(--mute);margin-top:-3px}
+.pinf{margin-top:8px;background:var(--card);border-radius:12px;padding:10px 12px;font-size:14px}.pinf p{margin:4px 0 0}.pinf .opp{border:0}.pinf dl{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.pinf dt{font-size:12px;color:var(--mute)}.pinf dd{margin:0;font-weight:700}
+.ft{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}.ft .b{min-height:44px;font-weight:600;margin-left:auto}
+.gask{margin-top:8px;background:var(--card);border-radius:12px;padding:12px;font-size:14px}.gask p{margin:0}.gask .two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.gask .b{min-height:44px;font-weight:700}.b.go{border:0;background:var(--acc);color:#fff}:root[data-theme=dark] .b.go{color:#17171c}:root:not([data-theme=dark]) .b.go{background:var(--down)}
+#lob-go{margin:12px 0 0;background:var(--card);border-radius:12px;padding:12px}#lob-go .row b{display:block}#lob-go .b{min-height:44px}
 .lobt .lh{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}.lobt .lh .tag{margin-left:0}
-.dots{display:inline-flex;gap:3px}.dots i{width:8px;height:8px;border-radius:50%;border:1px solid var(--mute)}.dots i.on{background:var(--fg);border-color:var(--fg)}
-.lp{margin:4px 0 0;font-size:14px;display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}.lp>span{white-space:nowrap}
 .grp{margin:16px 0 0}.grp h3{margin:0 0 2px}.grp .solo{margin:0;padding:6px 2px;color:var(--mute);font-size:14px}
 .sort[hidden]{display:none}.sort{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--mute)}.sort select{font:inherit;color:var(--fg);background:var(--card);border:0;border-radius:8px;min-height:36px;padding:0 8px}
 .opp .acts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:6px}
@@ -202,6 +212,8 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     <h3>채널</h3>
     <table class="g lobch"><thead><tr><th scope="col">채널</th><th scope="col">블라인드</th><th scope="col" class="rt">테이블</th><th scope="col" class="rt">인원</th><th scope="col">입장</th></tr></thead><tbody id="lob-ch"></tbody></table>
     <h3 id="lob-th">테이블</h3>
+    <div id="lob-go" role="status" hidden></div>
+    <p id="lob-sum" class="hint"></p>
     <ul id="lob-t" class="lobt"></ul>
   </section>
 
@@ -384,6 +396,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const bbu = (n, u) => n == null || !u ? bb(n) : `${bb(n)} <span class="mute amt">${signed(n * u)}</span>`;
   const bbw = (n, lv) => { const u = bbAmt(lv); return n == null || !u ? bb(n) : `${bb(n)} <span class="mute amt">${signed(n * u)}</span>`; };
   // 테이블 기대값 (bb/100) — 판단 서버와 같은 계산, 사람 구성이 처음이면 VM 에서 20~45초 계산
+  const scTag = e => !e ? '' : e.pending ? '<span class="tag mute">명단 확인 중</span>' : `<span class="tag ev num ${tone(e.v)}" title="입장 기준에 쓰는 방 점수">점수 ${e.v >= 0 ? '+' : ''}${(+e.v).toFixed(1)}</span>`;
   const evTag = e => !e ? '' : e.ev != null ? `<span class="tag ev num ${tone(e.ev)}" title="100판당 기대 bb">기대 ${e.ev >= 0 ? '+' : ''}${(+e.ev).toFixed(1)}</span>` : e.pending ? '<span class="tag ev mute">기대 계산 중</span>' : '';
   const clock = ms => { const d = new Date(ms); return isNaN(d) ? '' : d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }); };
   const SUIT = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -531,6 +544,21 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   /* 로비 탭: 채널 이름을 누르면 게임 로비도 그 채널을 보게 함 */
   let lobGo = null;
+  // 로비 테이블: 사람을 누르면 그 자리에서 정보, '이 방 들어가기'는 그 방에 앉을 때까지 랜덤입장을 되풀이 (조건 미달이면 한 번 더 물음)
+  let lobSel = null, goAsk = null, goMsg = null, lobHtml = '';
+  const enterRoom = async (args, busy) => {
+    goAsk = null; goMsg = { text: busy, until: Date.now() + 15000 }; draw();
+    const r = await send(args); goMsg = r.ok ? { text: busy, until: Date.now() + 1500 } : { text: r.error || '답이 없어요', until: Date.now() + 8000 }; draw(); };
+  $('#lob-go').addEventListener('click', e => { if (e.target.closest('[data-stop]')) { if (D.lobby?.manual) D.lobby.manual.state = 'stop'; enterRoom(['enter-stop', D.lobby?.host || ''], '그만두는 중이에요'); } });
+  $('#lob-t').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (d.av != null) lobSel = lobSel === d.av ? null : d.av;
+    else if (d.ask != null) goAsk = d.ask;
+    else if (d.no != null) goAsk = null;
+    else if (d.enter != null) return void enterRoom(['enter', D.lobby?.host || '', d.enter], '들어가기를 시작해요');
+    else if (d.bl != null || d.nash != null) return blClick(b);
+    draw();
+  });
   $('#lob-ch').addEventListener('click', async e => {
     const b = e.target.closest('button[data-ch]'); if (!b || b.getAttribute('aria-current') || (lobGo && !lobGo.err)) return;
     const ch = b.dataset.ch; lobGo = { ch, until: Date.now() + 20000 }; draw();
@@ -570,13 +598,13 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   $('#opp-sort').value = oppSort;
   $('#opp-sort').addEventListener('change', e => { oppSort = e.target.value; try { localStorage.setItem('wpl-opp-sort', oppSort); } catch {} draw(); });
   // 블랙리스트 넣기·빼기 — 되돌릴 수 있어 묻지 않고, 같은 버튼으로 되돌림
-  $('#opps').addEventListener('click', e => {
-    const nb = e.target.closest('button[data-nash]');
+  const blClick = from => {
+    const nb = from.closest('button[data-nash]');
     if (nb) { const n = nb.dataset.nash, N = cfg.nashList || [], on = N.includes(n);
       save('nash', { nashList: on ? N.filter(x => x !== n) : [...N, n] });
       $('#opp-msg').textContent = on ? `${n} — 내시 고정에서 뺐어요. 다시 상대 맞춤으로 쳐요` : `${n} — 이 사람이 걸린 판은 내시 표 그대로 쳐요`;
       draw(); return; }
-    const b = e.target.closest('button[data-bl]'); if (!b) return;
+    const b = from.closest('button[data-bl]'); if (!b) return;
     const n = b.dataset.bl, one = b.dataset.kind === '1', A = cfg.blacklist || [], B = cfg.blacklist1v1 || [], on = (one ? B : A).includes(n);
     // 한 사람은 한 종류에만 — 고른 쪽에 넣으면 다른 쪽에서 빠짐, 이미 들어 있는 쪽을 다시 누르면 뺌
     const patch = { blacklist: A.filter(x => x !== n), blacklist1v1: B.filter(x => x !== n) };
@@ -584,6 +612,9 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     save('bl', patch);
     $('#opp-msg').textContent = on ? `${n} — 블랙리스트에서 뺐어요` : one ? `${n} — 1:1일 때만 피해요. 다른 사람이 있으면 그대로 쳐요` : `${n} — 무조건 피해요. 이 사람이 있는 방은 이번 판 끝나고 나가요`;
     draw();
+  };
+  $('#opps').addEventListener('click', e => {
+    blClick(e.target);
   });
   // 테이블의 사람을 누르면 그 사람 프로필(상대 탭 · 지금 테이블)로 가서 펼침
   $('#tables').addEventListener('click', e => {
@@ -794,7 +825,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     const order = c => { const i = CH.indexOf(c); return i < 0 ? 99 : i; };
     const G = (L.groups || []).filter(g => CH.includes(g.name)).sort((a, b) => order(b.name) - order(a.name));
     if (lobGo && (lobGo.ch === L.channel || Date.now() > lobGo.until)) lobGo = null;
-    $('#lob-note').textContent = lobGo?.err ? `${lobGo.ch} 채널로 못 바꿨어요 — ${lobGo.err}` : `WPL 로비에서 ${L.channel || '채널'}을 보는 중 · 채널 이름을 누르면 게임 로비도 그 채널로 바뀌어요 · 사람 이름은 로비에서 펼쳐 본 테이블과 내가 앉은 테이블만 보여요 · 기대 = 100판당 bb (앉지 않은 방은 가장 좋은 빈자리 기준)`;
+    $('#lob-note').textContent = lobGo?.err ? `${lobGo.ch} 채널로 못 바꿨어요 — ${lobGo.err}` : `WPL 로비에서 ${L.channel || '채널'}을 보는 중 · 채널 이름을 누르면 게임 로비도 그 채널로 바뀌어요 · 사람 이름은 로비에서 펼쳐 본 테이블과 내가 앉은 테이블만 보여요 · 점수 = 지금 명단으로 셈한 입장 기준 점수(100판당 bb) · 사람이 바뀌면 다시 읽을 때까지 숨겨요`;
     $('#lob-ch').innerHTML = G.map(g => { const b = bi[g.name] || g.buyin, can = b && gold >= b * n, cur = g.name === L.channel;
       const go = lobGo && lobGo.ch === g.name && !cur ? lobGo : null;
       return `<tr${cur ? ' class="cur"' : ''}><th scope="row"><button type="button" class="chbtn" data-ch="${esc(g.name)}"${cur ? ' aria-current="true"' : ''} aria-label="${esc(g.name)} 채널 보기">${esc(g.name)}</button>${cur ? '<span class="tag">보는 중</span>' : go ? `<span class="tag${go.err ? ' warn' : ''}" role="status">${go.err ? '못 바꿈' : '바꾸는 중…'}</span>` : ''}</th><td class="num">${short(g.bb / 2)}/${short(g.bb)}</td><td class="num rt">${g.tables}</td><td class="num rt">${g.players}명</td>
@@ -802,17 +833,35 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     const T = L.tables || [];
     $('#lob-th').innerHTML = `${esc(L.channel || '')} 테이블 <span class="mute small">${T.length}개 · ${T.reduce((a, t) => a + (t.players || 0), 0)}명</span>`;
     const black = new Set(cfg.blacklist || []), black1 = new Set(cfg.blacklist1v1 || []);
-    const verdict = t => { const ps = t.people || []; if (!ps.length) return '';
-      if (ps.some(p => black.has(p.name))) return '<span class="tag down">블랙리스트 있음</span>';
-      if (ps.length === 1 && black1.has(ps[0].name)) return '<span class="tag">1:1 피함</span>';
-      if (ps.length >= t.max - (t.mine ? 0 : 1) && ps.every(p => p.badge === '균형형')) return '<span class="tag">균형형만</span>';
-      return ''; };
-    $('#lob-t').innerHTML = T.length ? T.map(t => { const full = t.players >= t.max, seenM = t.seen && t.seen !== 'now' ? Math.round((Date.now() - Date.parse(t.seen)) / 60000) : null;
-      const dots = Array.from({ length: t.max }, (_, i) => `<i class="${i < t.players ? 'on' : ''}"></i>`).join('');
-      return `<li class="${t.mine ? 'mine' : ''}${full ? ' full' : ''}"><div class="lh"><b>${esc(t.name)}</b><span class="dots" aria-hidden="true">${dots}</span><span class="num">${t.players}/${t.max}${t.watch ? ` · 관전 ${t.watch}` : ''}</span>
-        ${t.mine ? '<span class="tag">앉음</span>' : full ? '<span class="tag">가득</span>' : !t.players ? '<span class="tag">빈 방</span>' : ''}${verdict(t)}${full && !t.mine ? '' : evTag(t.ev)}</div>
-        ${t.people ? `<p class="lp">${t.people.length ? t.people.map(p => `<span><b>${esc(p.name)}</b>${blTag(p.name)}${p.badge ? `<span class="tag">${esc(p.badge)}</span>` : p.hands ? '' : '<span class="mute small"> 처음 봄</span>'}${p.bb != null ? ` <span class="num mute small">${p.bb}bb</span>` : ''}</span>`).join('') : (t.mine ? '<span class="mute">나 혼자 — 상대를 기다리는 중</span>' : '<span class="mute">아무도 없음</span>')}${seenM != null ? `<span class="mute small">${seenM < 1 ? '방금' : seenM + '분 전'} 본 사람${t.last ? ' · 로비에서 펼친 테이블' : ''}</span>` : ''}</p>` : ''}</li>`; }).join('')
+    const mj = L.manual, going = mj?.state === 'on', on = pilots().some(({ p }) => p.runner && p.cfg?.on && !['off', 'outside', 'leaving'].includes(p.status?.phase)), t0 = Date.now();
+    const goHtml = going ? `<div class="row"><div><b>${esc(mj.short)} 들어가는 중</b><span class="small mute">${esc(mj.why || '')}${mj.tries && mj.p ? ` · 한 번에 걸릴 확률 ${mj.p}%` : ''} · ${Math.max(0, Math.ceil((mj.until - t0) / 60000))}분 안에 안 되면 그만둬요</span></div><button type="button" class="b" data-stop>그만두기</button></div>`
+      : goMsg && t0 < goMsg.until ? `<b>${esc(goMsg.text)}</b>` : mj ? `<b>${esc(mj.short)} — ${esc(mj.why)}</b><span class="small mute"> 자동 운영은 원래대로 돌아왔어요</span>` : '';
+    if ($('#lob-go').innerHTML !== goHtml) { $('#lob-go').innerHTML = goHtml; } $('#lob-go').hidden = !goHtml;
+    const nOk = T.filter(t => !t.mine && t.gate?.ok).length, nChk = T.filter(t => !t.mine && t.players && !t.gate).length;
+    $('#lob-sum').textContent = T.length ? `입장 가능 ${nOk}방${nChk ? ` · 명단 확인 중 ${nChk}방` : ''}${on ? '' : ' · 자동 운영이 켜져 있어야 골라서 들어갈 수 있어요'}` : '';
+    const face = n => { const d = /(\d{3})$/.exec(n); return d ? d[1] : [...n].slice(0, 2).join(''); };
+    const day = Object.fromEntries((D.opps || []).map(o => [o.name, o]));
+    const html = T.length ? T.map(t => { const g = t.gate, full = t.players >= t.max, k = t.mine ? 'mine' : full ? 'full' : g ? g.ok ? 'ok' : 'no' : 'unk', seenM = t.seen && t.seen !== 'now' ? Math.round((t0 - Date.parse(t.seen)) / 60000) : null;
+      const lab = { mine: '앉음', full: '가득 참', ok: '✓ 입장 가능', no: '✕ 조건 미달', unk: '명단 확인 중' }[k], ps = k === 'unk' ? [] : t.people || [], sel = ps.find(p => lobSel === `${t.id}|${p.name}`);
+      const others = t.mine ? t.players - 1 : t.players, unk = Math.max(0, others - ps.length), free = Math.max(0, t.max - t.players);
+      const av = ps.map(p => { const bad = black.has(p.name) || black1.has(p.name) || p.solid; return `<button type="button" class="av${bad ? ' bad' : ''}" data-av="${esc(`${t.id}|${p.name}`)}" aria-expanded="${sel === p}" aria-label="${esc(p.name)} 정보"><i aria-hidden="true">${esc(face(p.name))}</i><small>${esc(p.name)}</small><small>${black.has(p.name) ? '블랙리스트' : black1.has(p.name) ? '1:1 피함' : p.solid ? '타이트' : p.badge ? esc(p.badge) : p.bb != null ? p.bb + 'bb' : ''}</small></button>`; }).join('')
+        + (t.mine ? '<span class="av none"><i>나</i><small>내 자리</small></span>' : '') + '<span class="av none"><i>?</i><small>확인 중</small></span>'.repeat(unk) + '<span class="av none"><i></i><small class="mute">빈자리</small></span>'.repeat(free);
+      const f = sel?.lf, o = sel && day[sel.name];
+      const inf = !sel ? '' : `<div class="pinf"><b>${esc(sel.name)}</b>${blTag(sel.name)}${sel.badge ? `<span class="tag">${esc(sel.badge)}</span>` : ''}${sel.solid ? '<span class="tag">타이트</span>' : ''}${sel.bb != null ? ` <span class="mute small num">${sel.bb}bb</span>` : ''}
+        ${f ? `<dl><div><dt>영구기록</dt><dd class="num">${f.hand.toLocaleString('ko-KR')}판</dd></div><div><dt>올인</dt><dd class="num">${f.allin}%</dd></div><div><dt>스틸</dt><dd class="num">${f.ats}%</dd></div><div><dt>올인에 접음</dt><dd class="num">${f.fta}%</dd></div></dl>${sel.ps != null ? `<p>이 사람이 방 점수에 주는 영향 <b class="num ${tone(sel.ps)}">${sel.ps >= 0 ? '+' : ''}${sel.ps.toFixed(1)}</b></p>` : ''}` : '<p class="mute">영구기록이 아직 없어요</p>'}
+        <p class="mute">${o?.hands ? `오늘 같이 ${o.hands}판 · 주고받은 것 ${bb(o.bb)}` : '오늘 같이 친 판이 없어요'}${sel.hands ? ` · 모아 둔 기록 ${sel.hands.toLocaleString('ko-KR')}판` : ''}</p><div class="opp"><div class="acts">${blBtn(sel.name)}</div></div></div>`;
+      const why = k === 'no' ? `<ul class="gw">${g.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : '';
+      const can = !t.mine && !full && on && !going, ask = can && goAsk === t.id;
+      return `<li class="${k}"><div class="lh"><b>${esc(t.name)}</b><span class="gt">${lab}</span>${scTag(k === 'unk' || k === 'full' ? null : t.score)}<span class="num small mute">${t.players}/${t.max}${t.watch ? ` · 관전 ${t.watch}` : ''}</span></div>${why}
+        <div class="avs">${av}</div>${inf}
+        ${ask ? `<div class="gask"><p>${k === 'unk' ? '아직 누가 있는지 몰라요.' : '조건에 안 맞는 방이에요.'} 그래도 들어갈까요?</p><p class="mute small">사람이 바뀌기 전에는 조건 때문에 나오지 않아요. 바뀌면 평소 규칙으로 돌아가요</p><div class="two"><button type="button" class="b" data-no>취소</button><button type="button" class="b go" data-enter="${esc(t.id)}">들어가기</button></div></div>`
+        : can || seenM != null ? `<div class="ft"><span class="mute small">${seenM == null || k === 'unk' ? '' : `${seenM < 1 ? '방금' : seenM + '분 전'} 확인한 명단`}</span>${can ? `<button type="button" class="b" data-${k === 'ok' ? 'enter' : 'ask'}="${esc(t.id)}" aria-label="${esc(t.name)} 들어가기">이 방 들어가기</button>` : ''}</div>` : ''}</li>`; }).join('')
       : '<li class="empty">이 채널에 테이블이 없어요</li>';
+    if (html !== lobHtml) {   // 바뀐 때만 다시 그림 — 누르던 버튼의 포커스를 지킴
+      const a = document.activeElement, at = a?.closest?.('#lob-t') && ['av', 'enter', 'ask', 'no', 'bl', 'nash'].find(x => a.dataset[x] != null), v = at && a.dataset[at], kd = a?.dataset?.kind;
+      lobHtml = html; $('#lob-t').innerHTML = html;
+      if (at) [...$('#lob-t').querySelectorAll(`[data-${at}]`)].find(x => x.dataset[at] === v && x.dataset.kind === kd)?.focus({ preventScroll: true });
+    }
   }
 
   function drawOppNow() {
