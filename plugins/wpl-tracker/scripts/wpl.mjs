@@ -658,7 +658,7 @@ function lobbyView(s) {
   const L = (s.lobbies || [])[0]; if (!L) return null;
   const short = n => String(n || '').replace(/^AoF\s+/, '');
   const mine = new Map((s.tables || []).map(t => [String(t.name).replace(/ · [^·]+$/, ''), t]));
-  const info = p => ({ ...(p.lf ? { lf: p.lf, ps: p.ps } : {}), ...(p.solid ? { solid: true } : {}) });   // 영구기록과 점수에 주는 영향
+  const info = p => ({ ...(p.lf ? { lf: p.lf, ps: p.ps, ...(p.real ? { real: p.real } : {}) } : {}), ...(p.solid ? { solid: true } : {}) });   // 영구기록과 점수에 주는 영향
   const badgeOf = p => p.type === '균형형' ? '균형형' : p.type ? (typeBadge(p.type) || null) : null;
   // 로비 메모리의 블라인드·바이인·칩은 화면 금액의 100배(초보 1억 = 100만) — 칩/bb 비율은 그대로라 bb 계산엔 영향 없음
   const bbOf = n => (L.groups || []).find(g => n.startsWith(g.name + ' ') || n === g.name)?.bb || 0;
@@ -670,7 +670,7 @@ function lobbyView(s) {
       const people = t ? (t.opps || (t.opponents || []).map(name => ({ name }))).map(o => ({ name: o.name, hands: o.hands || 0, badge: o.style === '균형형' ? '균형형' : typeBadge(o.type) || null, ...info(o) }))
         : (r.people || []).map(p => ({ name: p.name, hands: p.hands || 0, badge: badgeOf(p), seat: p.seat, ...info(p), ...(bbOf(r.name) && p.chip ? { bb: Math.round(p.chip / bbOf(r.name) * 10) / 10 } : {}) }));
       const score = t ? t.score || null : r.score || null;   // { v, unknown } | { pending } 바뀐 명단을 다시 읽는 중
-      return { name: short(r.name), no: r.no, players: r.players, max: r.max || 4, watch: r.watch || 0, mine: !!t, last: !!r.last, score, gate: t ? null : r.gate || null, seats: t ? null : r.ev?.seats || null, ...(t?.ev ? { ev: { ...(t.ev.ev != null ? { ev: t.ev.ev } : {}), ...(t.ev.pending ? { pending: true } : {}) } } : {}), id: r.name,
+      return { name: short(r.name), no: r.no, players: r.players, max: r.max || 4, watch: r.watch || 0, mine: !!t, last: !!r.last, score, mix: (t ? t.mix : r.mix) ?? null, gate: t ? null : r.gate || null, seats: t ? null : r.ev?.seats || null, ...(t?.ev ? { ev: { ...(t.ev.ev != null ? { ev: t.ev.ev } : {}), ...(t.ev.pending ? { pending: true } : {}) } } : {}), id: r.name,
         seen: t ? 'now' : r.seenAt || null, people: t || r.people ? people : null };
     }).sort((x, y) => (+(/\[(\d+)\]/.exec(x.name) || [])[1] || 0) - (+(/\[(\d+)\]/.exec(y.name) || [])[1] || 0)),
   };
@@ -792,6 +792,11 @@ async function ctl() {
     if (!h) return { ok: false, error: '모르는 게임 컴퓨터예요' };
     return sum({ [h.host]: await one(h, cmd === 'enter' ? [cmd, b] : [cmd], `scripts\\pilot-ctl.mjs ${cmd}${cmd === 'enter' ? ` ${b}` : ''}`) });
   }
+  if (cmd === 'opppl') {   // 프로필 — 이름마다 오늘·누적 손익
+    let names; try { names = JSON.parse(String(a1 || '[]')); } catch { names = null; }
+    if (!Array.isArray(names)) return { ok: false, error: '이름 목록을 읽지 못했어요' };
+    return { ok: true, ...oppPL(names.filter(n => typeof n === 'string').slice(0, 60)) };
+  }
   if (cmd === 'jp' || cmd === 'opphist') return { ok: true, ...await statsFor(cmd, pos.includes('force'), pos.includes('all')) };
   if (cmd === 'trades' || cmd === 'trade-add' || cmd === 'trade-del') return trades(cmd, a1);
   if (cmd === 'oppev') {   // 상대 탭 '후보' — 이름 목록 → 게임 컴퓨터가 1:1 기대값(캐시에 없으면 계산 줄에 넣고 pending)
@@ -835,6 +840,20 @@ function trades(cmd, arg) {
 }
 /* 패널의 기록·상대 탭 — 수집된 핸드 기록에서 잭팟·피기 통계와 상대 누적 기록. 게임 컴퓨터에서 몇 초 걸려서 10분 동안 캐시하고,
    지금 접속한 계정(닉네임) 것만 줌. 컴퓨터가 여러 대면 붙어 있는 것 가운데 첫 계정 */
+/* 프로필 손익: 어제까지는 판 장부(모든 계정, 날이 바뀌거나 6시간마다 다시 합산), 오늘은 실시간 집계 — 둘을 더해 누적. 값 = [bb, 원, 판, 운 bb] */
+function oppPL(names) {
+  const F = path.join(CACHE, 'panel-opppl.json'), op = readC(OPP) || {}, day = LG.kstDay(Date.now());
+  let c = readJ(F); if (c.day !== day || !c.m || Date.now() - c.at > 6 * 36e5) {
+    const m = {}, mine = new Set(); let from = null; const rows = [...LG.open(DATA).rows()]; for (const h of rows) mine.add(h.a);
+    for (const h of rows) { const d = LG.kstDay(h.ms); if (d >= day) continue; if (!from || d < from) from = d;
+      for (const [n, , , , v] of h.o || h.o2 || []) { if (mine.has(n) || !(Math.abs(v) <= 60)) continue; const x = m[n] ||= [0, 0, 0, 0]; x[0] += v; x[1] += v * (h.bb || 0); x[2]++; const lk = h.lu && !Array.isArray(h.lu[0]) ? h.lu : null; if (lk && lk[0] === n) x[3] += +lk[1] || 0; } }
+    for (const x of Object.values(m)) { x[0] = +x[0].toFixed(1); x[1] = Math.round(x[1]); x[3] = +x[3].toFixed(1); }
+    c = { at: Date.now(), day, from, m }; try { fs.mkdirSync(CACHE, { recursive: true }); fs.writeFileSync(F + '.tmp', JSON.stringify(c)); fs.renameSync(F + '.tmp', F); } catch {}
+  }
+  const D0 = op[day] ? dayData(op, day, null).opp || {} : {}, out = {};
+  for (const n of names) { const t = D0[n], a = c.m[n] || [0, 0, 0, 0], y = t ? [+(t.bb || 0).toFixed(1), Math.round(t.net || 0), t.hands || 0, +(t.luck || 0).toFixed(1)] : [0, 0, 0, 0]; out[n] = { today: y, all: a.map((v, i) => +(v + y[i]).toFixed(1)) }; }
+  return { from: c.from, pl: out, at: Date.now() };
+}
 async function statsFor(kind, force, everyone) {
   const F = path.join(CACHE, `panel-${kind}${everyone ? '-all' : ''}.json`), old = readJ(F);
   if (!force && old.at && Date.now() - old.at < 600000) return { ...old.data, at: old.at, cached: true };
