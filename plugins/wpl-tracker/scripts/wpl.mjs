@@ -675,6 +675,21 @@ function lobbyView(s) {
     }).sort((x, y) => (+(/\[(\d+)\]/.exec(x.name) || [])[1] || 0) - (+(/\[(\d+)\]/.exec(y.name) || [])[1] || 0)),
   };
 }
+/* 읽어 둔 로비 명단 — 채널마다 마지막으로 다 읽은 방을 남겨, 게임 로비가 다른 채널일 때도 보기 전용으로 보여 줌. 인원이 바뀐 방은 명단을 지움 */
+const LOBSEEN = path.join(CACHE, 'lobby-seen.json');
+function mergeLobby(old, V, now = Date.now()) {
+  const was = new Map((old?.rows || []).map(r => [r.id, r]));
+  return { at: now, rows: (V.tables || []).map(r => {
+    const p = was.get(r.id), full = !r.players || (r.people && r.seen && !r.score?.pending && (r.mine || r.people.length === r.players));
+    if (full) return { ...r, seen: r.seen === 'now' || !r.players ? new Date(now).toISOString() : r.seen };
+    return p && p.players === r.players && p.people ? p : { name: r.name, id: r.id, no: r.no, players: r.players, max: r.max, watch: r.watch, people: null, score: null, mix: null, gate: null, seats: null, seen: null };
+  }) };
+}
+let lobSavedAt = 0;
+function noteLobby(s, now = Date.now()) {
+  if (now - lobSavedAt < 2000) return; const V = lobbyView(s); if (!V?.channel || !V.tables.length) return;
+  lobSavedAt = now; const all = readJ(LOBSEEN); all[V.channel] = mergeLobby(all[V.channel], V, now); writeKeep(LOBSEEN, all);
+}
 /* 실시간 패널(panels/실시간.html)에 넘기는 한 줄 — 목록(items)이 아니라 화면이 그릴 값만 가볍게 */
 // 실시간 패널 한 벌 — 지금(테이블·사람) · 기록(오늘 보유 그래프·등급별·최근 올인) · 상대(오늘 주고받은 사람). 휴대폰이 0.3초마다 받으니 작게
 function liveView(s) {
@@ -764,7 +779,7 @@ async function ctl() {
       const rs = await Promise.all(HOSTS.map(async h => {
         const st = await one(h, ['status'], 'scripts\\pilot-ctl.mjs status'); if (!st.ok) return st;
         if (!Array.isArray(st.pilot?.[K.key])) return { ok: false, error: '지금 설정을 읽지 못했어요' };
-        const b = b64(JSON.stringify({ [K.key]: add ? [...new Set([...st.pilot[K.key], p.name])] : st.pilot[K.key].filter(n => n !== p.name), by: 'pkm' }));
+        const b = b64(JSON.stringify({ edit: { [K.key]: { [add ? 'add' : 'del']: [p.name] } }, by: 'pkm' }));   // 그 사람만 넣고 뺌 — 그 사이 다른 곳에서 바꾼 명단을 덮지 않게
         const r = await one(h, ['set', b], `scripts\\pilot-ctl.mjs set ${b}`);
         return r.ok && (r.pilot?.[K.key] || []).includes(p.name) !== add ? { ok: false, error: '저장했지만 목록에 반영되지 않았어요' } : r;
       }));
@@ -797,6 +812,7 @@ async function ctl() {
     try { for (const h of LG.open(DATA).day(day)) for (const n of Object.keys(h.vs || {})) if (!(last[n] > h.ms)) last[n] = h.ms; } catch {}
     return { ok: true, at: Date.now(), list: Object.entries(O).filter(([, o]) => o.hands).map(([name, o]) => ({ name, net: Math.round(o.net), bb: r1(o.bb), hands: o.hands, luck: r1(o.luck || 0), skill: r1(o.bb - (o.luck || 0) + rakeOf(o)), last: Math.max(last[name] || 0, Date.parse(o.last) || 0) })) };
   }
+  if (cmd === 'lobbyseen') return { ok: true, seen: readJ(LOBSEEN)[String(a1 || '')] || null };   // 읽어 둔 그 채널 명단(보기 전용)
   if (cmd === 'oppface') {   // 결정할 때 볼 것 — 나와 1:1 에서의 빈도·결과, 영구기록, 최근 나와 올인 붙은 핸드
     let names; try { names = JSON.parse(String(a1 || '[]')); } catch { names = null; }
     if (!Array.isArray(names)) return { ok: false, error: '이름 목록을 읽지 못했어요' };
@@ -1079,7 +1095,39 @@ async function oppHistView() {
   return { items: shown.flatMap(g => oppHistItems(g.d, g.tab, g.idp)), note };
 }
 
+/* 확인 필요(알림) — 자동 운영이 켜져 있어야 할 시간인데 게임이 꺼짐·컴퓨터 연결 끊김·자리 관리 멈춤·테이블 훑기 실패면 항목 하나. 새 항목이 생기면 pkm 이 알린다.
+   같은 문제가 이어지는 동안과 풀린 지 10분 안에 되풀이되면 같은 id 라 다시 알리지 않음. 이 Mac 이 자다 깬 직후의 옛 값으로 알리지 않게, 연달아 본 시간이 MIN 을 넘어야 올림 */
+function alertView(now = Date.now()) {
+  if (settingsError()) return { items: [] };
+  ensureKeeper();
+  const F = path.join(CACHE, 'alerts.state.json'), old = readJ(F) || {}, st = {}, items = [], MIN = 3 * 60000, GAP = 10 * 60000;
+  const mins = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; }, d = new Date(now + 9 * 3600e3), cur = d.getUTCHours() * 60 + d.getUTCMinutes();
+  const inTime = c => { const a = mins(c.from) % 1440, b = mins(c.to) % 1440; return !(a >= 0) || !(b >= 0) || a === b ? true : a < b ? cur >= a && cur < b : cur >= a || cur < b; };
+  for (const h of HOSTS) {
+    const c = readJ(hostFile(h)) || {}, p = c.good?.pilot || c.good?.seat?.pilot, on = p?.cfg?.on === true && inTime(p.cfg), seen = Date.parse(c.good?.at) || 0, bad = {};
+    if (on) {
+      const e = c.err && Date.parse(c.err.at) > seen ? c.err.error : null;
+      if (e === 'wpl-off' || e === 'not-ready') bad.game = ['게임이 꺼져 있어요', '자동 운영이 켜져 있는데 게임을 읽을 수 없어요. 게임 컴퓨터에서 WPL을 켜고 로그인해 주세요', MIN];
+      else if (e || now - seen > 180000) bad.host = ['게임 컴퓨터와 연결이 끊겼어요', '자동 운영이 도는지 볼 수 없어요. 게임 컴퓨터가 켜져 있는지 확인해 주세요', MIN];
+      else {
+        if (p.runner === false) bad.runner = ['자리 관리가 멈췄어요', '자동 운영이 켜져 있는데 자리 관리 프로그램이 돌지 않아요. 게임 컴퓨터의 매크로를 확인해 주세요', MIN];
+        const T = { game: '게임이 꺼져 있어요', scan: '테이블 훑기가 멈춰 있어요', people: '테이블 훑기가 계속 실패해요', ch: '로비 채널이 안 바뀌어요' };
+        for (const w of p.status?.warn || []) if (w?.key && !(w.key === 'people' && p.status.warn.some(x => x.key === 'scan'))) bad[w.key] = [T[w.key] || '자동 운영을 확인해 주세요', String(w.text || ''), 0];
+      }
+    }
+    for (const k of new Set([...Object.keys(bad), ...Object.keys(old).filter(x => x.startsWith(`${h.host}:`)).map(x => x.slice(h.host.length + 1))])) {
+      const id = `${h.host}:${k}`, o = old[id] && now - old[id].last < GAP ? old[id] : null;
+      if (!bad[k]) { if (o) st[id] = o; continue; }
+      const x = st[id] = { first: o?.first ?? now, last: now }, [title, text, wait] = bad[k];
+      if (now - x.first >= wait) items.push({ id: `${k}-${HOSTS.indexOf(h)}-${x.first}`, title: HOSTS.length > 1 ? `${h.label} — ${title}` : title, meta: [text, `${hm(new Date(x.first).toISOString())}부터`], tags: ['확인 필요'], at: new Date(x.first).toISOString() });
+    }
+  }
+  fs.mkdirSync(CACHE, { recursive: true }); writeKeep(F, st);
+  return { items };
+}
+
 if (mode === 'opphist') oppHistView().then(print);
+else if (mode === 'alert') print(alertView());
 else if (mode === 'jp') jpView().then(print);
 else if (['leave', 'seatmax', 'seatch', 'macro', 'seat'].includes(mode)) action().then(print);
 else if (mode === 'ctl') ctl().then(print);
@@ -1121,7 +1169,7 @@ function keeper() {
   const note = m => { try { fs.appendFileSync(KLOG, `${new Date().toLocaleString('sv-SE')} ${m}\n`); } catch {} };   // 연결·끊김 기록 — 멈췄을 때 이유를 보려고
   note(`이음이 시작 ${process.pid}`);
   const put = (h, s) => { try { hostPut(h, s); const all = combine(); if (all.error && conns.some(c => !c.got && !c.fails)) return;   // 아직 접속 중인 컴퓨터가 있으면 오류를 보이지 않음
-    ingest(all); } catch (e) { note(`저장 실패 ${e.message}`); } };
+    ingest(all); try { noteLobby(all); } catch {} } catch (e) { note(`저장 실패 ${e.message}`); } };
   const fail = (h, error, detail) => put(h, { at: new Date().toISOString(), error, ...(detail ? { detail } : {}) });
   const connect = c => {
     let buf = '', err = '', good = false; c.got = false; const t0 = Date.now();
