@@ -351,6 +351,8 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <span class="lab" id="l-hu"><button type="button" class="term" data-term="hu">방에 둘뿐일 때</button></span>
       <label class="chk"><input type="checkbox" id="nash2" aria-describedby="h-nash2"><span>내시로 치기</span></label>
       <p class="hint" id="h-nash2">나까지 둘만 앉은 방에서는 상대가 누구든 내시로 쳐요</p>
+      <label class="chk"><input type="checkbox" id="hujoin" aria-describedby="h-hujoin"><span>한 명 있는 방에 들어가기</span></label>
+      <p class="hint" id="h-hujoin">끄면 상대가 한 명뿐인 방에는 새로 안 들어가요. 이미 앉은 방은 그대로 쳐요</p>
       <ul class="per" aria-labelledby="l-hu"><li><div class="n"><b>이만큼 지나면 나가기</b><small>종합이 +2 이상인 상대면 남아요</small></div><div class="step"><button type="button" data-hu="-1" aria-label="나가는 시간 줄이기">−</button><output class="num" id="hu-out" aria-label="1대1 방에서 나가는 시간" aria-live="polite"></output><button type="button" data-hu="1" aria-label="나가는 시간 늘리기">+</button></div></li></ul>
       <p class="hint">그 전에 사람이 더 들어오면 나가지 않아요. 0으로 내리면 시간 때문에 나가지 않아요</p>
       <p class="st" id="st-hu" aria-live="polite"></p>
@@ -422,7 +424,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   let D = null, lastGold = null, lastAt = 0, connErr = '', tab = 'now', oppView = 'now', scope = 'me';
   const ST = { jp: {}, opphist: {} };   // 잭팟·피기(게임 컴퓨터의 수집 기록)와 상대 누적(판 장부) — 탭을 열 때 한 번 가져옴(10분 캐시)
-  const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, exitBi: 50, blacklist: [], blacklist1v1: [], nashList: [], perCh: {}, minMix: null, minMix1: null, minMixBy: {}, lv5Start: {}, nash2: true, huMin: 3, watch: {} };
+  const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, exitBi: 50, blacklist: [], blacklist1v1: [], nashList: [], perCh: {}, minMix: null, minMix1: null, minMixBy: {}, lv5Start: {}, nash2: true, huMin: 3, huJoin: true, watch: {} };
   const hm = t => t === '24:00' ? '00:00' : t || '';
   const pend = {}, busyT = {}, acting = {}, openOpp = new Set();
 
@@ -550,12 +552,13 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const lvSave = v => { cfg.lv5Start = v; pend.lv5 = Date.now(); stat('lv5', ''); later('lv5', () => save('lv5', { lv5Start: cfg.lv5Start }), 600); draw(); };
   $('#lv5').addEventListener('click', e => { const b = e.target.closest('button[data-lv]'); if (!b) return; const { lv, k } = b.dataset, v = Math.min(5, Math.max(2, lvOf5(lv, k) + +b.dataset.d)); lvSave({ ...(cfg.lv5Start || {}), [lv]: { sb: lvOf5(lv, 'sb'), bb: lvOf5(lv, 'bb'), [k]: v } }); });
   $('#lv5-def').addEventListener('click', () => { lvSave({}); $('#lv5 button:not(:disabled)')?.focus({ preventScroll: true }); });
-  const huSave = o => { Object.assign(cfg, o); pend.hu = Date.now(); stat('hu', ''); later('hu', () => save('hu', { nash2: cfg.nash2, huMin: cfg.huMin }), 600); draw(); };
+  const huSave = o => { Object.assign(cfg, o); pend.hu = Date.now(); stat('hu', ''); later('hu', () => save('hu', { nash2: cfg.nash2, huMin: cfg.huMin, huJoin: cfg.huJoin !== false }), 600); draw(); };
   $('#nash2').addEventListener('change', e => huSave({ nash2: e.target.checked }));
+  $('#hujoin').addEventListener('change', e => huSave({ huJoin: e.target.checked }));
   $('#hu-out').parentElement.addEventListener('click', e => { const b = e.target.closest('button[data-hu]'); if (b) huSave({ huMin: Math.min(60, Math.max(0, (cfg.huMin ?? 3) + +b.dataset.hu)) }); });
   let lv5Html = '';
   function drawLv5() {
-    const two = cfg.nash2 !== false, hm = cfg.huMin ?? 3; $('#nash2').checked = two; $('#hu-out').textContent = hm ? `${hm}분` : '안 나감';
+    const two = cfg.nash2 !== false, hm = cfg.huMin ?? 3; $('#nash2').checked = two; $('#hujoin').checked = cfg.huJoin !== false; $('#hu-out').textContent = hm ? `${hm}분` : '안 나감';
     for (const b of document.querySelectorAll('[data-hu]')) { const off = +b.dataset.hu < 0 ? hm <= 0 : hm >= 60; if (off && document.activeElement === b) document.querySelector(`[data-hu="${-b.dataset.hu}"]`).focus({ preventScroll: true }); b.disabled = off; }
     $('#h-lv5').textContent = `${two ? '3·4명 방에서 앞이 다 접어 스몰과 빅만 남았을 때' : '스몰과 빅만 남았을 때'} 처음에 쓰는 폭이에요. 높일수록 올인은 좁게, 콜은 넓게 해요`;
     const html = Object.keys(LV_DEF).flatMap(l => ['sb', 'bb'].map(k => { const v = lvOf5(l, k), w = `${LV_NAME[l]} ${LV_POS[k]}`, bt = (d, off, t, x) => `<button type="button" data-lv="${l}" data-k="${k}" data-d="${d}" aria-label="${w} 시작 단계 ${x}"${off ? ' disabled' : ''}>${t}</button>`;
@@ -1259,7 +1262,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   function draw() {
     if (!D) return;
     const ps = pilots(), first = ps[0]?.p?.cfg;
-    if (first) for (const [k, keys] of [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['score', ['minMix', 'minMix1', 'minMixBy']], ['lv5', ['lv5Start']], ['hu', ['nash2', 'huMin']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']], ['nash', ['nashList']], ['watch', ['watch']], ['jackpot', ['jackpot']]])
+    if (first) for (const [k, keys] of [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['score', ['minMix', 'minMix1', 'minMixBy']], ['lv5', ['lv5Start']], ['hu', ['nash2', 'huMin', 'huJoin']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']], ['nash', ['nashList']], ['watch', ['watch']], ['jackpot', ['jackpot']]])
       if (!pend[k]) for (const key of keys) if (first[key] != null) cfg[key] = first[key];
     drawOn();
     const multi = (D.hosts || []).length > 1;
