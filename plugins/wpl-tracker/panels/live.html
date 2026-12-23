@@ -320,21 +320,6 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <p class="st" id="st-jackpot" aria-live="polite"></p>
     </div>
     <div class="field">
-      <span class="lab" id="l-ev">기대값 퇴장</span>
-      <ul class="per" aria-labelledby="l-ev">
-        <li><div class="n"><b id="l-ev3">3명 방</b><small>평균 상대면 중수 −1.1</small></div><div class="step">
-          <button type="button" data-evk="minEv" data-evd="-1" aria-label="3명 방 기준 낮추기">−</button>
-          <output id="minev" class="num" aria-labelledby="l-ev3" aria-live="polite">—</output>
-          <button type="button" data-evk="minEv" data-evd="1" aria-label="3명 방 기준 높이기">+</button></div></li>
-        <li><div class="n"><b id="l-ev4">4명 방</b><small>평균 상대면 중수 +0.7</small></div><div class="step">
-          <button type="button" data-evk="minEv4" data-evd="-1" aria-label="4명 방 기준 낮추기">−</button>
-          <output id="minev4" class="num" aria-labelledby="l-ev4" aria-live="polite">—</output>
-          <button type="button" data-evk="minEv4" data-evd="1" aria-label="4명 방 기준 높이기">+</button></div></li>
-      </ul>
-      <p class="hint" id="ev-hint">테이블 기대값(100판당 bb, 레이크 낸 뒤)이 이 값 이하로 10판 넘게 이어지면 나가요. 1:1은 빼요. 그렇게 나간 상대 조합은 6시간 동안 기억해, 다시 만나면 바로 나가고 로비 훑기에서도 빼요</p>
-      <p class="st" id="st-ev" aria-live="polite"></p>
-    </div>
-    <div class="field">
       <span class="lab" id="l-per">채널별 최대 방</span>
       <p class="hint" style="margin:0 0 4px">위 채널부터 채우고, 자리가 없으면 아래 채널로 모자란 만큼 채워요. 0이면 안 가요</p>
       <ul class="per" id="per" aria-labelledby="l-per"></ul>
@@ -342,14 +327,21 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <p class="st" id="st-per" aria-live="polite"></p>
     </div>
     <div class="field">
-      <span class="lab" id="l-score">입장 기준</span>
-      <p class="hint" style="margin:0 0 4px">방 점수(앉은 사람들로 셈한 100판당 기대 bb)가 이 값 이상인 방에만 앉아요. 앉은 방도 이 값 아래로 3판이나 2분 이어지면 나가요. 높이면 좋은 방만, 낮추면 더 자주 앉아요. 인원은 나를 포함한 수예요</p>
-      <ul class="per"><li><div class="n"><b id="l-sc0">기본</b><small>따로 정하지 않은 방에 써요</small></div><div class="step">
-        <button type="button" data-sck="" data-d="-1" aria-label="기본 입장 기준 낮추기">−</button>
-        <output id="sc0" class="num" aria-labelledby="l-sc0" aria-live="polite">—</output>
-        <button type="button" data-sck="" data-d="1" aria-label="기본 입장 기준 높이기">+</button></div></li></ul>
+      <span class="lab" id="l-score">입장 기준 — 종합</span>
+      <p class="hint" style="margin:0 0 4px">로비 탭의 <b>종합</b>(100판당 bb 어림, 레이크 뒤)이 이 값 이상인 방에만 앉고, 높은 방부터 들어가요. 높이면 좋은 방만, 낮추면 더 자주 앉아요</p>
+      <ul class="per">
+        <li><div class="n"><b>3·4명 방</b><small id="mx-out"></small></div><div class="step">
+          <button type="button" data-mxk="" data-d="-1" aria-label="3·4명 방 입장 기준 낮추기">−</button>
+          <output id="mx0" class="num" aria-label="3·4명 방 입장 기준" aria-live="polite">—</output>
+          <button type="button" data-mxk="" data-d="1" aria-label="3·4명 방 입장 기준 높이기">+</button></div></li>
+        <li><div class="n"><b>1:1 방</b><small id="mx-out1"></small></div><div class="step">
+          <button type="button" data-mxk=":2" data-d="-1" aria-label="1대1 방 입장 기준 낮추기">−</button>
+          <output id="mx1" class="num" aria-label="1대1 방 입장 기준" aria-live="polite">—</output>
+          <button type="button" data-mxk=":2" data-d="1" aria-label="1대1 방 입장 기준 높이기">+</button></div></li></ul>
       <div id="score"></div>
       <p class="persum" id="score-sum"></p>
+      <button type="button" class="lnk" id="mx-def" hidden>추천값(3·4명 +2 · 1:1 −2)으로 되돌리기</button>
+      <p class="hint">추천값은 최근 5만 판에서 안 벌리던 방을 뺀 선이에요. 블랙리스트·1:1 피하기·채널별 방 수는 이 값과 따로 지켜요</p>
       <p class="st" id="st-score" aria-live="polite"></p>
     </div>
     <div class="field">
@@ -400,7 +392,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const bbu = (n, u) => n == null || !u ? bb(n) : `${bb(n)} <span class="mute amt">${signed(n * u)}</span>`;
   const bbw = (n, lv) => { const u = bbAmt(lv); return n == null || !u ? bb(n) : `${bb(n)} <span class="mute amt">${signed(n * u)}</span>`; };
   // 테이블 기대값 (bb/100) — 판단 서버와 같은 계산, 사람 구성이 처음이면 VM 에서 20~45초 계산
-  const scTag = e => !e ? '' : e.pending ? '<span class="tag mute">명단 확인 중</span>' : `<span class="tag ev num ${tone(e.v)}" title="입장 기준에 쓰는 방 점수">점수 ${e.v >= 0 ? '+' : ''}${(+e.v).toFixed(1)}</span>`;
+  const scTag = e => !e ? '' : e.pending ? '<span class="tag mute">명단 확인 중</span>' : `<span class="tag ev num ${tone(e.v)}" title="영구기록으로 어림한 방 점수">점수 ${e.v >= 0 ? '+' : ''}${(+e.v).toFixed(1)}</span>`;
   const evTag = e => !e ? '' : e.ev != null ? `<span class="tag ev num ${tone(e.ev)}" title="100판당 기대 bb">기대 ${e.ev >= 0 ? '+' : ''}${(+e.ev).toFixed(1)}</span>` : e.pending ? '<span class="tag ev mute">기대 계산 중</span>' : '';
   const clock = ms => { const d = new Date(ms); return isNaN(d) ? '' : d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }); };
   const SUIT = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -408,7 +400,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   let D = null, lastGold = null, lastAt = 0, connErr = '', tab = 'now', oppView = 'now', scope = 'me';
   const ST = { jp: {}, opphist: {} };   // 잭팟·피기(게임 컴퓨터의 수집 기록)와 상대 누적(판 장부) — 탭을 열 때 한 번 가져옴(10분 캐시)
-  const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, exitBi: 50, blacklist: [], blacklist1v1: [], nashList: [], perCh: {}, minEv: null, minEv4: null, minScore: null, minScoreBy: {}, watch: {} };
+  const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, exitBi: 50, blacklist: [], blacklist1v1: [], nashList: [], perCh: {}, minMix: null, minMix1: null, minMixBy: {}, watch: {} };
   const hm = t => t === '24:00' ? '00:00' : t || '';
   const pend = {}, busyT = {}, acting = {}, openOpp = new Set();
 
@@ -492,12 +484,6 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     else { const v = stepBI(cfg.exitBi || 50, d, cfg.bi); if (v == null) return; cfg.exitBi = v; pend.exit = Date.now(); stat('exit', ''); later('exit', () => save('exit', { exitBi: v }), 450); }
     draw();
   }));
-  // 기대값 퇴장 기준: 끔 ↔ −10 … +2 (0.5 단위). 맨 아래에서 더 내리면 끔
-  const EVS = [null, ...Array.from({ length: 25 }, (_, i) => -10 + i * 0.5)];
-  document.querySelectorAll('[data-evd]').forEach(b => b.addEventListener('click', () => {
-    const k = b.dataset.evk, i = EVS.indexOf(cfg[k] ?? null), j = Math.max(0, Math.min(EVS.length - 1, (i < 0 ? EVS.indexOf(k === 'minEv4' ? -1 : -2) : i) + +b.dataset.evd));
-    cfg[k] = EVS[j]; pend.ev = Date.now(); stat('ev', ''); later('ev', () => save('ev', { minEv: cfg.minEv ?? null, minEv4: cfg.minEv4 ?? null }), 450); draw();
-  }));
   // 채널별 최대 방 — 버튼은 그려질 때마다 새로 생겨서 위임으로 받음
   $('#per').addEventListener('click', e => {
     const b = e.target.closest('button[data-ch]'); if (!b) return;
@@ -505,34 +491,35 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     cfg.perCh = { ...cfg.perCh, [c]: v }; if (!v) delete cfg.perCh[c];
     pend.per = Date.now(); stat('per', ''); later('per', () => save('per', { perCh: cfg.perCh }), 450); draw();
   });
-  // 입장 기준 — 기본(minScore)과 채널·인원별(minScoreBy: '중수1' 또는 '중수1:4'). 물려받는 값과 같아지면 따로 정한 것을 지움
-  const SC_MIN = -10, SC_MAX = 20, scBase = () => cfg.minScore ?? 2, scUp = k => k.includes(':') ? (cfg.minScoreBy || {})[k.split(':')[0]] ?? scBase() : scBase(), scOf = k => (cfg.minScoreBy || {})[k] ?? scUp(k);
+  // 입장 기준 = 종합 하나 (2026-12-23) — minMix(3·4명) · minMix1(1:1) · minMixBy { '중수1', '중수1:2' }. 기본값과 같아지면 따로 정한 것을 지움
+  const MX = { '': 2, ':2': -2 }, MX_MIN = -10, MX_MAX = 20, mxBase = t => (t ? cfg.minMix1 : cfg.minMix) ?? MX[t], mxOf = k => { const t = k.endsWith(':2') ? ':2' : ''; return k === t ? mxBase(t) : (cfg.minMixBy || {})[k] ?? mxBase(t); };
   const scTxt = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}`;
   let scOpen = null, scHtml = '';
-  const scSave = () => { pend.score = Date.now(); stat('score', ''); later('score', () => save('score', { minScore: scBase(), minScoreBy: cfg.minScoreBy || {} }), 600); draw(); };
+  const scSave = () => { pend.score = Date.now(); stat('score', ''); later('score', () => save('score', { minMix: mxBase(''), minMix1: mxBase(':2'), minMixBy: cfg.minMixBy || {} }), 600); draw(); };
   $('#l-score').parentElement.addEventListener('click', e => {
-    const r = e.target.closest('button[data-screset]'); if (r) { const c = r.dataset.screset; cfg.minScoreBy = Object.fromEntries(Object.entries(cfg.minScoreBy || {}).filter(([k]) => k.split(':')[0] !== c)); scSave(); return; }
-    const b = e.target.closest('button[data-sck]'); if (!b) return;
-    const k = b.dataset.sck, v = Math.min(SC_MAX, Math.max(SC_MIN, (k ? scOf(k) : scBase()) + +b.dataset.d));
-    if (!k) cfg.minScore = v; else { const by = { ...(cfg.minScoreBy || {}) }; if (v === scUp(k)) delete by[k]; else by[k] = v; cfg.minScoreBy = by; }
+    if (e.target.closest('#mx-def')) { cfg.minMix = MX['']; cfg.minMix1 = MX[':2']; cfg.minMixBy = {}; scSave(); $('#l-score').parentElement.querySelector('button').focus({ preventScroll: true }); return; }
+    const r = e.target.closest('button[data-screset]'); if (r) { const c = r.dataset.screset; cfg.minMixBy = Object.fromEntries(Object.entries(cfg.minMixBy || {}).filter(([k]) => k.split(':')[0] !== c)); scSave(); return; }
+    const b = e.target.closest('button[data-mxk]'); if (!b) return;
+    const k = b.dataset.mxk, t = k.endsWith(':2') ? ':2' : '', v = Math.min(MX_MAX, Math.max(MX_MIN, mxOf(k) + +b.dataset.d));
+    if (k === t) cfg[t ? 'minMix1' : 'minMix'] = v; else { const by = { ...(cfg.minMixBy || {}) }; if (v === mxBase(t)) delete by[k]; else by[k] = v; cfg.minMixBy = by; }
     scSave();
   });
   $('#score').addEventListener('toggle', e => { const c = e.target.dataset?.sc; if (c && scOpen) scOpen[e.target.open ? 'add' : 'delete'](c); }, true);
   function drawScore() {
-    const P = cfg.perCh || {}, by = cfg.minScoreBy || {}; scOpen ||= new Set(CH.filter(c => P[c] > 0));
-    $('#sc0').textContent = scTxt(scBase());
-    for (const d of [-1, 1]) document.querySelector(`[data-sck=""][data-d="${d}"]`).disabled = d < 0 ? scBase() <= SC_MIN : scBase() >= SC_MAX;
-    const step = (k, name, who) => { const v = scOf(k), own = k in by; return `<li class="${own ? '' : 'zero'}"><div class="n"><b>${name}</b><small>${own ? '따로 정함' : k.includes(':') && k.split(':')[0] in by ? '이 채널 값' : '기본값'}</small></div>
-      <div class="step"><button type="button" data-sck="${esc(k)}" data-d="-1" aria-label="${esc(who)} 입장 기준 낮추기"${v <= SC_MIN ? ' disabled' : ''}>−</button><output class="num" aria-label="${esc(who)} 입장 기준">${scTxt(v)}</output><button type="button" data-sck="${esc(k)}" data-d="1" aria-label="${esc(who)} 입장 기준 높이기"${v >= SC_MAX ? ' disabled' : ''}>+</button></div></li>`; };
-    const html = [...CH].reverse().map(c => { const own = Object.keys(by).some(k => k.split(':')[0] === c), V = [2, 3, 4].map(n => scOf(`${c}:${n}`)), one = V.every(v => v === V[0]);
-      return `<details class="sc" data-sc="${esc(c)}"${scOpen.has(c) ? ' open' : ''}><summary><b>${esc(c)}</b><span class="num ${own ? '' : 'mute'}">${one ? scTxt(V[0]) : [2, 3, 4].map((n, i) => `${n}명 ${scTxt(V[i])}`).join(' · ')}${own ? '' : ' 기본'}</span></summary>
-        <ul class="per">${step(c, '채널 전체', c)}${[2, 3, 4].map(n => step(`${c}:${n}`, `${n}명 방`, `${c} ${n}명 방`)).join('')}</ul>${own ? `<button type="button" class="lnk" data-screset="${esc(c)}">${esc(c)} 기본값으로 되돌리기</button>` : ''}</details>`; }).join('');
+    const P = cfg.perCh || {}, by = cfg.minMixBy || {}; scOpen ||= new Set();
+    for (const [t, id, out, gap] of [['', '#mx0', '#mx-out', 2], [':2', '#mx1', '#mx-out1', 1]]) { const v = mxBase(t); $(id).textContent = scTxt(v); $(out).textContent = `앉은 뒤엔 ${scTxt(v - gap)} 밑으로 3판이나 2분 이어지면 나가요`;
+      for (const d of [-1, 1]) document.querySelector(`[data-mxk="${t}"][data-d="${d}"]`).disabled = d < 0 ? v <= MX_MIN : v >= MX_MAX; }
+    const step = (k, name, who) => { const v = mxOf(k), own = k in by; return `<li class="${own ? '' : 'zero'}"><div class="n"><b>${name}</b><small>${own ? '따로 정함' : '위 기본값'}</small></div>
+      <div class="step"><button type="button" data-mxk="${esc(k)}" data-d="-1" aria-label="${esc(who)} 입장 기준 낮추기"${v <= MX_MIN ? ' disabled' : ''}>−</button><output class="num" aria-label="${esc(who)} 입장 기준">${scTxt(v)}</output><button type="button" data-mxk="${esc(k)}" data-d="1" aria-label="${esc(who)} 입장 기준 높이기"${v >= MX_MAX ? ' disabled' : ''}>+</button></div></li>`; };
+    const html = [...CH].reverse().map(c => { const own = c in by || `${c}:2` in by;
+      return `<details class="sc" data-sc="${esc(c)}"${scOpen.has(c) ? ' open' : ''}><summary><b>${esc(c)}</b><span class="num ${own ? '' : 'mute'}">${own ? `3·4명 ${scTxt(mxOf(c))} · 1:1 ${scTxt(mxOf(`${c}:2`))}` : '기본값'}</span></summary>
+        <ul class="per">${step(c, '3·4명 방', `${c} 3·4명 방`)}${step(`${c}:2`, '1:1 방', `${c} 1대1 방`)}</ul>${own ? `<button type="button" class="lnk" data-screset="${esc(c)}">${esc(c)} 기본값으로 되돌리기</button>` : ''}</details>`; }).join('');
     if (html !== scHtml) {   // 바뀐 때만 다시 그림 — 누르던 버튼의 포커스를 지킴
-      const a = document.activeElement, f = a?.closest?.('#score') && (a.dataset.sck ? `[data-sck="${a.dataset.sck}"][data-d="${a.dataset.d}"]` : a.dataset.screset ? `[data-sc="${a.dataset.screset}"] summary` : a.tagName === 'SUMMARY' ? `[data-sc="${a.parentElement.dataset.sc}"] summary` : null);
+      const a = document.activeElement, f = a?.closest?.('#score') && (a.dataset.mxk ? `[data-mxk="${a.dataset.mxk}"][data-d="${a.dataset.d}"]` : a.dataset.screset ? `[data-sc="${a.dataset.screset}"] summary` : a.tagName === 'SUMMARY' ? `[data-sc="${a.parentElement.dataset.sc}"] summary` : null);
       scHtml = html; $('#score').innerHTML = html; if (f) $('#score').querySelector(f)?.focus({ preventScroll: true });
     }
-    const go = [...CH].reverse().filter(c => P[c] > 0), rows = go.map(c => `${c} ${[2, 3, 4].map(n => `${n}명 ${scTxt(scOf(`${c}:${n}`))}`).join(' · ')}`);
-    const pc = pilots()[0]?.p?.cfg || {}, off = pc.minScore == null && !(pc.snipe === true && pc.snipeOnly === true); $('#score-sum').textContent = off ? '저격 전용이 꺼져 있고 기준도 정하지 않아 지금은 쓰지 않아요' : rows.length ? `지금 가는 채널 — ${rows.join(' / ')}` : '';
+    $('#mx-def').hidden = mxBase('') === MX[''] && mxBase(':2') === MX[':2'] && !Object.keys(by).length;
+    const go = [...CH].reverse().filter(c => P[c] > 0), pc = pilots()[0]?.p?.cfg; $('#score-sum').textContent = pc && pc.minMix == null ? '아직 예전 기준을 쓰고 있어요 — 값을 한 번 바꾸면 이 기준으로 넘어가요' : go.length ? `지금 가는 채널 — ${go.map(c => `${c} 3·4명 ${scTxt(mxOf(c))} · 1:1 ${scTxt(mxOf(`${c}:2`))}`).join(' / ')}` : '';
   }
   // 관전 창 수 (채널마다 0~4)
   $('#watch').addEventListener('click', e => {
@@ -860,7 +847,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     const view = lobPick || L.channel, live = view === L.channel, pk = pilots().map(({ p }) => p.status?.peek).find(x => x?.ch === view) || null, peeking = pk?.state === 'on';
     if (!live) needSeen(view);
     const SC = live ? null : LS.m[view], cached = SC?.seen || null;
-    $('#lob-note').textContent = lobGo?.err ? `${lobGo.ch} 채널로 못 바꿨어요 — ${lobGo.err}` : `게임 로비는 지금 ${L.channel || '?'} · 채널 이름을 누르면 게임 로비가 그 채널을 다 훑고(길어도 2분, 그동안 새로 들어가지 않아요) 원래대로 돌아가요. 훑은 명단은 여기 남아요 · 사람 이름은 로비에서 펼쳐 본 테이블과 내가 앉은 테이블만 보여요 · 점수 = 이런 사람들과 쳤을 때 실제로 벌던 정도(영구기록으로 어림) · 기대 = 이 사람들의 올인·콜 빈도로 한 판씩 계산한 값, 가장 좋은 빈자리 기준 · 종합 = 둘을 실제 결과에 맞춰 합친 값(3~4명 방만) · 모두 100판당 bb, 레이크 뒤 · 모두 기준을 넘어야 앉고, 종합이 높은 방부터 노려요 · 사람이 바뀌면 다시 읽을 때까지 숨겨요`;
+    $('#lob-note').textContent = lobGo?.err ? `${lobGo.ch} 채널로 못 바꿨어요 — ${lobGo.err}` : `게임 로비는 지금 ${L.channel || '?'} · 채널 이름을 누르면 게임 로비가 그 채널을 다 훑고(길어도 2분, 그동안 새로 들어가지 않아요) 원래대로 돌아가요. 훑은 명단은 여기 남아요 · 사람 이름은 로비에서 펼쳐 본 테이블과 내가 앉은 테이블만 보여요 · 점수 = 이런 사람들과 쳤을 때 실제로 벌던 정도(영구기록으로 어림) · 기대 = 이 사람들의 올인·콜 빈도로 한 판씩 계산한 값, 가장 좋은 빈자리 기준 · 종합 = 둘을 실제 결과에 맞춰 합친 값 · 모두 100판당 bb, 레이크 뒤 · 종합이 입장 기준(설정 탭) 이상이면 앉고, 높은 방부터 노려요 · 사람이 바뀌면 다시 읽을 때까지 숨겨요`;
     $('#lob-ch').innerHTML = G.map(g => { const b = bi[g.name] || g.buyin, can = b && gold >= b * n, cur = g.name === view;
       const go = lobGo && lobGo.ch === g.name && !cur ? lobGo : null;
       return `<tr${cur ? ' class="cur"' : ''}><th scope="row"><button type="button" class="chbtn" data-ch="${esc(g.name)}"${cur ? ' aria-current="true"' : ''} aria-label="${esc(g.name)} 채널 보기">${esc(g.name)}</button>${cur ? '<span class="tag">보는 중</span>' : g.name === L.channel ? '<span class="tag">게임 로비</span>' : go ? `<span class="tag${go.err ? ' warn' : ''}" role="status">${go.err ? '못 바꿈' : '바꾸는 중…'}</span>` : ''}</th><td class="num">${short(g.bb / 2)}/${short(g.bb)}</td><td class="num rt">${g.tables}</td><td class="num rt">${g.players}명</td>
@@ -898,7 +885,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
         ${faceHtml(sel.name, false)}${sel.real ? `<p><span class="tag warn" style="margin-left:0">기록과 다름</span> 영구기록대로면 올인에 ${sel.real.exp}% 콜할 사람인데 내 앞에서는 ${sel.real.call}%만 콜했어요 (${sel.real.n.toLocaleString('ko-KR')}번) · 점수에는 실제 본 쪽을 써요</p>` : ''}${plHtml(sel.name)}<div class="opp"><div class="acts">${blBtn(sel.name)}</div></div></div>`;
       const why = k === 'no' ? `<ul class="gw">${g.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : '';
       const can = live && !t.mine && !full && on && !going, ask = can && goAsk === t.id;
-      return `<li class="${k}"><div class="lh"><b>${esc(t.name)}</b><span class="gt">${lab}</span>${k === 'unk' || k === 'full' ? '' : (t.mix != null && !t.score?.pending ? `<span class="tag mix num ${tone(t.mix)}" title="점수와 기대를 합친 어림">종합 ${t.mix >= 0 ? '+' : ''}${t.mix.toFixed(1)}</span>` : '') + scTag(t.score) + evTag(evB)}<span class="num small mute">${t.players}/${t.max}${t.watch ? ` · 관전 ${t.watch}` : ''}</span></div>${why}
+      return `<li class="${k}"><div class="lh"><b>${esc(t.name)}</b><span class="gt">${lab}</span>${k === 'unk' || k === 'full' ? '' : (t.mix != null && !t.score?.pending ? `<span class="tag mix num ${tone(t.mix)}" title="입장 기준에 쓰는 값 — 점수와 기대를 합친 어림">종합 ${t.mix >= 0 ? '+' : ''}${t.mix.toFixed(1)}</span>` : '') + scTag(t.score) + evTag(evB)}<span class="num small mute">${t.players}/${t.max}${t.watch ? ` · 관전 ${t.watch}` : ''}</span></div>${why}
         <div class="avs">${av}</div>${S ? '<p class="mute small seatn">빈자리 숫자는 그 자리에 앉았을 때의 기대값이에요 (100판당 bb, 레이크 뒤)</p>' : ''}${inf}
         ${ask ? `<div class="gask"><p>${k === 'unk' ? '아직 누가 있는지 몰라요.' : offCh(g) ? '안 가는 채널로 설정해 둔 방이에요.' : '조건에 안 맞는 방이에요.'} 그래도 들어갈까요?</p><p class="mute small">사람이 바뀌기 전에는 조건 때문에 나오지 않아요. 바뀌면 평소 규칙으로 돌아가요</p><div class="two"><button type="button" class="b" data-no>취소</button><button type="button" class="b go" data-enter="${esc(t.id)}">들어가기</button></div></div>`
         : can || seenM != null ? `<div class="ft"><span class="mute small">${seenM == null || k === 'unk' ? '' : `${seenM < 1 ? '방금' : seenM + '분 전'} 확인한 명단`}</span>${can ? `<button type="button" class="b" data-${k === 'ok' && !offCh(g) ? 'enter' : 'ask'}="${esc(t.id)}" aria-label="${esc(t.name)} 들어가기">이 방 들어가기</button>` : ''}</div>` : ''}</li>`; }).join('')
@@ -979,12 +966,12 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   function drawEvl() {
     $('#scope-opp').innerHTML = '';
     const multi = (D.hosts || []).length > 1, L = pilots().flatMap(({ h, p }) => (p.status?.evLeaves || []).map(x => ({ ...x, who: multi ? h.label : '' }))).sort((a, b) => b.at - a.at);
-    $('#opp-note').textContent = cfg.minEv == null && cfg.minEv4 == null ? '기대값 퇴장이 꺼져 있어요 — 설정 탭에서 기준을 정하면 켜져요' : `테이블 기대값이 기준(3명 ${cfg.minEv ?? '끔'} · 4명 ${cfg.minEv4 ?? '끔'}) 이하라 나간 기록 · 그때 같이 앉아 있던 사람`;
+    $('#opp-note').textContent = '종합이 기준보다 낮아져 나간 기록 · 그때 같이 앉아 있던 사람 (12월 23일 낮 전에는 기대값 기준)';
     const day = ms => { const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()} ${clock(ms).slice(0, 5)}`; };
     $('#opps').innerHTML = L.length ? `<ul class="cand">${L.map(x => `<li><div class="ch"><div class="n"><b>${esc(String(x.table).replace(/^AoF\s+/, ''))}</b>${x.who ? ` <span class="mute small">${esc(x.who)}</span>` : ''}<small class="num">${day(x.at)} · 기준 ${x.min}bb · ${x.known ? '나갔던 조합이라 바로' : x.hands != null ? `${x.hands}판 이어짐` : ''}</small></div>
-        <b class="v num ${tone(x.ev)}">기대 ${bb(x.ev)}</b></div>
+        <b class="v num ${tone(x.ev)}">${x.mix ? '종합' : '기대'} ${bb(x.ev)}</b></div>
         ${(x.opps || []).map(n => `<div class="acts"><b>${esc(n)}</b>${blTag(n)}${blBtn(n)}</div>`).join('')}</li>`).join('')}</ul>`
-      : '<p class="empty">아직 기대값으로 나간 테이블이 없어요</p>';
+      : '<p class="empty">아직 기준보다 낮아져 나간 테이블이 없어요</p>';
   }
   function drawOpp() {
     $('#sort-wrap').hidden = oppView === 'now' || oppView === 'cand' || oppView === 'evl'; $('#opp-find').hidden = oppView !== 'today'; $('#opp-more').hidden = true;
@@ -1010,9 +997,6 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   function drawSet() {
     if (timeEdit || ![$('#from'), $('#to')].includes(document.activeElement)) drawTime();
     $('#bi').textContent = cfg.bi ?? '—'; $('#exit').textContent = cfg.exitBi ?? '—'; if (!pend.jackpot) $('#jackpot').checked = cfg.jackpot === true;
-    for (const [k, id] of [['minEv', '#minev'], ['minEv4', '#minev4']]) { const v = cfg[k] ?? null;
-      $(id).textContent = v == null ? '끔' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}`;
-      document.querySelector(`[data-evk="${k}"][data-evd="-1"]`).disabled = v == null; document.querySelector(`[data-evk="${k}"][data-evd="1"]`).disabled = v === EVS[EVS.length - 1]; }
     if (document.activeElement !== $('#bl') && !pend.bl) $('#bl').value = (cfg.blacklist || []).join('\n');
     if (document.activeElement !== $('#bl1') && !pend.bl1 && !pend.bl) $('#bl1').value = (cfg.blacklist1v1 || []).join('\n');
     if (document.activeElement !== $('#nash') && !pend.nash) $('#nash').value = (cfg.nashList || []).join('\n');
@@ -1187,7 +1171,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   function draw() {
     if (!D) return;
     const ps = pilots(), first = ps[0]?.p?.cfg;
-    if (first) for (const [k, keys] of [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['ev', ['minEv', 'minEv4']], ['score', ['minScore', 'minScoreBy']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']], ['nash', ['nashList']], ['watch', ['watch']], ['jackpot', ['jackpot']]])
+    if (first) for (const [k, keys] of [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['score', ['minMix', 'minMix1', 'minMixBy']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']], ['nash', ['nashList']], ['watch', ['watch']], ['jackpot', ['jackpot']]])
       if (!pend[k]) for (const key of keys) if (first[key] != null) cfg[key] = first[key];
     drawOn();
     const multi = (D.hosts || []).length > 1;
