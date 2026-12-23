@@ -348,6 +348,14 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <p class="st" id="st-score" aria-live="polite"></p>
     </div>
     <div class="field">
+      <span class="lab" id="l-lv5"><button type="button" class="term" data-term="lv5">1:1 시작 단계</button></span>
+      <p class="hint" style="margin:0 0 4px">단둘이 붙을 때 처음에 쓰는 폭이에요. 높일수록 올인은 좁게, 콜은 넓게 해요</p>
+      <ul class="per" id="lv5" aria-labelledby="l-lv5"></ul>
+      <button type="button" class="lnk" id="lv5-def" hidden>처음 값(초보 4·4, 나머지 3·3)으로 되돌리기</button>
+      <p class="hint">내시로 상대하는 사람에게는 이 값을 쓰지 않아요</p>
+      <p class="st" id="st-lv5" aria-live="polite"></p>
+    </div>
+    <div class="field">
       <span class="lab" id="l-watch">관전 창</span>
       <p class="hint" style="margin:0 0 4px">앉지 않고 열어 둬 판 기록만 모아요. 들어갈 수 있는 채널은 관전하지 않고 앉을 후보로 써요. 앉는 방이 먼저라 12 − 최대 방 − 2창까지만 열어요</p>
       <ul class="per" id="watch" aria-labelledby="l-watch"></ul>
@@ -406,7 +414,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   let D = null, lastGold = null, lastAt = 0, connErr = '', tab = 'now', oppView = 'now', scope = 'me';
   const ST = { jp: {}, opphist: {} };   // 잭팟·피기(게임 컴퓨터의 수집 기록)와 상대 누적(판 장부) — 탭을 열 때 한 번 가져옴(10분 캐시)
-  const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, exitBi: 50, blacklist: [], blacklist1v1: [], nashList: [], perCh: {}, minMix: null, minMix1: null, minMixBy: {}, watch: {} };
+  const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, exitBi: 50, blacklist: [], blacklist1v1: [], nashList: [], perCh: {}, minMix: null, minMix1: null, minMixBy: {}, lv5Start: {}, watch: {} };
   const hm = t => t === '24:00' ? '00:00' : t || '';
   const pend = {}, busyT = {}, acting = {}, openOpp = new Set();
 
@@ -528,6 +536,19 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     const go = [...CH].reverse().filter(c => P[c] > 0), pc = pilots()[0]?.p?.cfg; $('#score-sum').textContent = pc && pc.minMix == null ? '아직 예전 기준을 쓰고 있어요 — 값을 한 번 바꾸면 이 기준으로 넘어가요' : go.length ? `지금 가는 채널 — ${go.map(c => `${c} 3·4명 ${scTxt(mxOf(c))} · 1:1 ${scTxt(mxOf(`${c}:2`))}`).join(' / ')}` : '';
   }
   // 관전 창 수 (채널마다 0~4)
+  // 1:1 시작 단계 (2026-12-23) — lv5Start { 초보: { sb, bb }, … }. sb 스몰 올인 · bb 빅 콜, 2~5. 폭은 게임 컴퓨터 exploit.mjs 의 단계 범위
+  const LV_DEF = { 초보: 4, 중수: 3, 프로: 3 }, LV_NAME = { 초보: '초보', 중수: '중수1·2', 프로: '프로' }, LV_W = { sb: { 2: 71, 3: 59, 4: 50, 5: 42 }, bb: { 2: 30, 3: 35, 4: 39, 5: 42 } }, LV_POS = { sb: '스몰 올인', bb: '빅 콜' };
+  const lvOf5 = (l, k) => (cfg.lv5Start || {})[l]?.[k] ?? LV_DEF[l];
+  const lvSave = v => { cfg.lv5Start = v; pend.lv5 = Date.now(); stat('lv5', ''); later('lv5', () => save('lv5', { lv5Start: cfg.lv5Start }), 600); draw(); };
+  $('#lv5').addEventListener('click', e => { const b = e.target.closest('button[data-lv]'); if (!b) return; const { lv, k } = b.dataset, v = Math.min(5, Math.max(2, lvOf5(lv, k) + +b.dataset.d)); lvSave({ ...(cfg.lv5Start || {}), [lv]: { sb: lvOf5(lv, 'sb'), bb: lvOf5(lv, 'bb'), [k]: v } }); });
+  $('#lv5-def').addEventListener('click', () => { lvSave({}); $('#lv5 button:not(:disabled)')?.focus({ preventScroll: true }); });
+  let lv5Html = '';
+  function drawLv5() {
+    const html = Object.keys(LV_DEF).flatMap(l => ['sb', 'bb'].map(k => { const v = lvOf5(l, k), w = `${LV_NAME[l]} ${LV_POS[k]}`, bt = (d, off, t, x) => `<button type="button" data-lv="${l}" data-k="${k}" data-d="${d}" aria-label="${w} 시작 단계 ${x}"${off ? ' disabled' : ''}>${t}</button>`;
+      return `<li><div class="n"><b>${w}</b><small class="num">손패의 ${LV_W[k][v]}%${v === LV_DEF[l] ? '' : ` · 처음 값 ${LV_DEF[l]}`}</small></div><div class="step">${bt(-1, v <= 2, '−', '낮추기')}<output class="num" aria-label="${w} 시작 단계" aria-live="polite">${v}</output>${bt(1, v >= 5, '+', '높이기')}</div></li>`; })).join('');
+    if (html !== lv5Html) { const a = document.activeElement, f = a?.closest?.('#lv5') && a.dataset; lv5Html = html; $('#lv5').innerHTML = html; if (f) [...$('#lv5').querySelectorAll('button')].filter(x => x.dataset.lv === f.lv && x.dataset.k === f.k && !x.disabled).sort((x, y) => (y.dataset.d === f.d) - (x.dataset.d === f.d))[0]?.focus({ preventScroll: true }); }
+    $('#lv5-def').hidden = Object.keys(LV_DEF).every(l => ['sb', 'bb'].every(k => lvOf5(l, k) === LV_DEF[l]));
+  }
   $('#watch').addEventListener('click', e => {
     const b = e.target.closest('button[data-wch]'); if (!b) return;
     const c = b.dataset.wch, v = Math.min(4, Math.max(0, ((cfg.watch || {})[c] || 0) + +b.dataset.d));
@@ -684,6 +705,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     took: ['뺏은 블라인드', () => '<p>나 혼자 올인하고 모두 접어서 번 블라인드의 합이에요</p>'],
     gave: ['내준 블라인드', () => '<p>내가 블라인드일 때 한 사람의 올인에 접어서 잃은 합이에요. 나쁜 패를 접은 것도 들어가니 마이너스가 정상이에요</p>'],
     ci: ['±', () => '<p>실력이 같아도 운만으로 이만큼은 오르내려요. 100번 중 95번은 이 폭 안에 들어와요</p><p class="fx">5.1bb × √판 수</p>'],
+    lv5: ['1:1 시작 단계', () => `<p>단둘이 붙거나 앞이 다 접어 스몰과 빅만 남았을 때, 처음에 쓰는 폭이에요</p><p class="fx num">${['sb', 'bb'].map(k => `${LV_POS[k]}: ${[2, 3, 4, 5].map(v => `${v}단계 ${LV_W[k][v]}%`).join(' · ')}`).join('<br>')}</p><p>3단계가 내시 균형이에요. 상대가 치는 걸 보면서 여기서부터 저절로 오르내려요. 기록이 쌓인 상대는 그 사람 빈도로 계산한 값이 먼저라 이 값의 영향이 작아요</p>`],
     bi: ['입장 BI', () => `<p>채널 바이인의 몇 배를 갖고 있어야 들어가는지예요</p><p class="fx">보유 ≥ 바이인 × ${cfg.bi}</p>`],
     exit: ['퇴장 BI', () => `<p>보유가 이 아래로 내려가면 그 채널을 떠나요</p><p class="fx">보유 &lt; 바이인 × ${cfg.exitBi}</p>`],
   };
@@ -1045,6 +1067,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   }
 
   function drawSet() {
+    drawLv5();
     if (timeEdit || ![$('#from'), $('#to')].includes(document.activeElement)) drawTime();
     $('#bi').textContent = cfg.bi ?? '—'; $('#exit').textContent = cfg.exitBi ?? '—'; if (!pend.jackpot) $('#jackpot').checked = cfg.jackpot === true;
     if (document.activeElement !== $('#bl') && !pend.bl) $('#bl').value = (cfg.blacklist || []).join('\n');
@@ -1221,7 +1244,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   function draw() {
     if (!D) return;
     const ps = pilots(), first = ps[0]?.p?.cfg;
-    if (first) for (const [k, keys] of [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['score', ['minMix', 'minMix1', 'minMixBy']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']], ['nash', ['nashList']], ['watch', ['watch']], ['jackpot', ['jackpot']]])
+    if (first) for (const [k, keys] of [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['score', ['minMix', 'minMix1', 'minMixBy']], ['lv5', ['lv5Start']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']], ['nash', ['nashList']], ['watch', ['watch']], ['jackpot', ['jackpot']]])
       if (!pend[k]) for (const key of keys) if (first[key] != null) cfg[key] = first[key];
     drawOn();
     const multi = (D.hosts || []).length > 1;
