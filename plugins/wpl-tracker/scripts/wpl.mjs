@@ -403,7 +403,7 @@ const howOf = o => {
   const n = o.hands || 0, L = o.life, lv = lvMove(o.lv5);
   const base = o.style === '균형형' ? '균형형 — 범위표대로' : o.exploit ? `기록 ${n.toLocaleString('ko-KR')}판 — 이 사람 빈도로 맞춤` : L ? `기록 ${n}판 — 평생 기록 쪽으로 맞춤` : `기록 ${n}판 — 처음 보는 상대 평균으로`;
   if (o.style === '균형형') return { base, moves: lv ? [lv] : [] };
-  const moves = (o.read?.spots || []).filter(x => x[4] >= 10 && Math.abs(x[1] - x[2]) >= 5)
+  const moves = (o.read?.spots || []).filter(x => !(lv && /^SB(→BB)?$/.test(x[0])) && x[4] >= 10 && Math.abs(x[1] - x[2]) >= 5)
     .sort((a, b) => Math.abs(b[1] - b[2]) * Math.sqrt(b[4]) - Math.abs(a[1] - a[2]) * Math.sqrt(a[4])).slice(0, 3)
     .map(([k, f, pf]) => { const more = f > pf; if (!k.includes('→')) return { why: `${k} 올인 ${f}% (방 ${pf}%)`, act: more ? '받으면 넓게 콜' : '받으면 좁게 콜' };
       const [from, to] = k.split('→'); return { why: `${to} 콜 ${f}% (방 ${pf}%)`, act: more ? `내 ${from} 올인 좁힘` : `내 ${from} 올인 넓힘` }; });
@@ -413,6 +413,24 @@ const howOf = o => {
   }
   const by = new Map(); for (const m of moves) by.has(m.act) ? by.get(m.act).push(m.why) : by.set(m.act, [m.why]);   // 같은 대응은 한 줄로
   return { base, moves: [...(lv ? [lv] : []), ...[...by].map(([act, w]) => ({ act, why: w.join(' · ') }))] };
+};
+/* 상대 비율 → 내 폭 (상대 탭). 내 폭 = 단계 범위 + 빅 콜은 이득표 보정까지 끝난 값. 표는 게임 컴퓨터의 판단 코드에서 한 시간마다 읽어 둠(읽기만), 못 읽으면 단계 폭만 */
+const WIDTH_JS = `const fs=require('fs');import('file:///'+process.cwd().replace(/\\\\/g,'/')+'/scripts/exploit.mjs').then(X=>{const C=c=>c.length===2?6:c[2]==='s'?4:12,W=s=>s?Math.round([...s].reduce((a,c)=>a+C(c),0)/13.26):null;const sb={2:{},4:{}},bb={};for(const n of [2,4])for(let l=2;l<=5;l++)sb[n][l]=W(X.lv5Range('SB',l,n));for(let l=2;l<=6;l++)bb[l]=W(X.lv5Range('BB',l));const opt={};let p0=0,step=1;try{const T=JSON.parse(fs.readFileSync('opt-table.json','utf8'));p0=T.p0;step=T.step;if(X.OPT&&X.OPT_ON.B)for(const [lv,R] of Object.entries(T.B||{})){opt[lv]={};for(let l=2;l<=6;l++){const s=X.lv5Range('BB',l);opt[lv][l]=R.map(r=>Math.round(T.cls.reduce((a,c,i)=>a+((s.has(c)?r[i]>=-X.OPT_M:r[i]>X.OPT_M)?C(c):0),0)/13.26))}}}catch(e){opt.err=e.message}console.log(JSON.stringify({sb,bb,opt,p0,step,min:X.OPT_MIN}));process.exit(0)});`;
+const WIDTH_F = path.join(CACHE, 'panel-width.json'); let widthBusy = 0;
+const widths = () => {
+  const c = readC(WIDTH_F, {}), now = Date.now();
+  if (!(now - c.at < 36e5) && now - widthBusy > 300000) { widthBusy = now; (async () => { for (const h of HOSTS) { const r = await vmRun(h.host, `-e "eval(Buffer.from('${b64(WIDTH_JS)}','base64').toString())"`); if (r.error) continue; try { const d = JSON.parse(r.out.split('\n').pop()); if (d.sb?.[2] && d.bb) { writeC(WIDTH_F, { at: Date.now(), ...d }); return; } } catch {} } })().catch(() => {}); }
+  return c.bb ? c : null;
+};
+/** → { sb: 상대 스몰 올인 { f, avg, n }, bb: 상대 빅 콜, call: 내 빅 콜 { w, nash, why }, push: 내 스몰 올인 } */
+const planOf = (o, { level, players }, cfg, W) => {
+  if (!o.lv5) return null;
+  const spot = k => { const x = (o.read?.spots || []).find(s => s[0] === k); return x && x[4] > 0 ? { f: x[1], avg: x[2], n: x[4] } : null; }, sb = spot('SB'), bb = spot('SB→BB');
+  const two = players === 2, SB = W?.sb?.[two ? 2 : 4] || LV_SB, BB = W?.bb || LV_BB, fix = (cfg?.nashList || []).includes(o.name), nash = fix || two && cfg?.nash2 !== false, nw = fix ? '내시로 고정한 상대' : '방에 둘뿐이라 내시';
+  const [sl, sy, ss] = o.lv5.sb, [bl, by] = o.lv5.bb, R = W?.opt?.[/^중수/.test(level || '') ? '중수' : level]?.[bl];
+  let cw = BB[bl], cy = by === '시작' ? '시작 폭' : by;
+  if (R && sb && sb.n >= W.min) { const x = Math.max(0, Math.min(R.length - 1, (sb.f - W.p0) / W.step)), i = Math.floor(x), v = Math.round(R[i] + (x - i) * ((R[i + 1] ?? R[i]) - R[i])); if (v !== cw) { cw = v; cy = '이 사람 비율에 맞춤'; } }
+  return { sb, bb, call: nash ? { w: BB[3], nash: BB[3], why: nw } : { w: cw ?? null, nash: BB[3], why: cy }, push: nash ? { w: SB[3], nash: SB[3], why: nw } : { w: SB[sl] ?? null, nash: SB[3], why: sy === '시작' ? '시작 폭' : sy === '계단' ? `${ss}번 이어서 접음` : sy } };
 };
 const peopleOf = (t, vs = {}, D = {}) => {
   const here = t.opps || (t.opponents || []).map(name => ({ name })), seated = new Set(here.map(o => o.name));
@@ -723,7 +741,7 @@ function liveView(s) {
       headsUp: !!t.headsUp, chips: t.money?.chips ?? null, net: t.recent?.net ?? null, bb: t.recent?.bb ?? null, hands: t.recent?.hands ?? 0,
       opponents: (t.opponents || []).slice(0, 8),
       live: t.live || null,
-      vs: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), lv: lvShort(o.lv5), ...howOf(o), lines: personDetail(o, null).lines.slice(0, 6) })),
+      vs: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), lv: lvShort(o.lv5), ...howOf(o), plan: planOf(o, t, cfgOf(s), widths()), life: (o.lf || o.life)?.ats != null ? { ats: (o.lf || o.life).ats, fta: (o.lf || o.life).fta } : null, lines: personDetail(o, null).lines.slice(0, 6) })),
       ...(() => { const x = session(t.name); return x ? { series: thin(x.series, 40), sessBb: r1(x.bb), sessHands: x.hands, people: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), net: Math.round((x.vs || {})[o.name] || 0) })) } : {}; })() }; }),
   };
 }
