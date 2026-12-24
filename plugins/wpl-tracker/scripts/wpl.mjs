@@ -741,7 +741,7 @@ function liveView(s) {
       headsUp: !!t.headsUp, chips: t.money?.chips ?? null, net: t.recent?.net ?? null, bb: t.recent?.bb ?? null, hands: t.recent?.hands ?? 0,
       opponents: (t.opponents || []).slice(0, 8),
       live: t.live || null,
-      vs: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), lv: lvShort(o.lv5), ...howOf(o), plan: planOf(o, t, cfgOf(s), widths()), life: (o.lf || o.life)?.ats != null ? { ats: (o.lf || o.life).ats, fta: (o.lf || o.life).fta } : null, lines: personDetail(o, null).lines.slice(0, 6) })),
+      vs: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), lv: lvShort(o.lv5), ...howOf(o), plan: planOf(o, t, cfgOf(s), widths()), evs: t.ev?.vs?.[o.name] || null, life: (o.lf || o.life)?.ats != null ? { ats: (o.lf || o.life).ats, fta: (o.lf || o.life).fta } : null, lines: personDetail(o, null).lines.slice(0, 6) })),
       ...(() => { const x = session(t.name); return x ? { series: thin(x.series, 40), sessBb: r1(x.bb), sessHands: x.hands, people: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), net: Math.round((x.vs || {})[o.name] || 0) })) } : {}; })() }; }),
   };
 }
