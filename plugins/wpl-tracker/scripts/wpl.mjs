@@ -1136,6 +1136,17 @@ async function oppHistView() {
   return { items: shown.flatMap(g => oppHistItems(g.d, g.tab, g.idp)), note };
 }
 
+/* 보유 대조 — 게임 컴퓨터가 '판 손익으로 이어 센 보유'와 '잔고 + 방 칩'이 3천만 넘게 20초 이상 어긋났다고 하면(goldChk) 보유대조.jsonl 에 한 줄, 알림 하나(아래 alertView) */
+const GOLDLOG = path.join(DATA, '보유대조.jsonl');
+const goldPrize = (c, prizes) => { const d = c.raw - c.total; return (prizes || []).find(x => d > 0 && Math.abs(x.amount - d) <= d * 0.02 && Math.abs(Date.parse(x.at) - c.id) < 180000) || null; };   // 차이가 방금 받은 피기·잭팟과 같은 금액인지
+let goldSaid = null;
+function noteGold(h, s) {
+  const c = s?.goldChk; if (!c?.id || !Number.isFinite(c.total) || !Number.isFinite(c.raw)) return false; const id = `${h.host}:${c.id}`; if (id === goldSaid) return false;
+  if (readText(GOLDLOG).includes(`"id":"${id}"`)) { goldSaid = id; return false; }
+  const z = goldPrize(c, s.prizes); fs.mkdirSync(DATA, { recursive: true });
+  fs.appendFileSync(GOLDLOG, JSON.stringify({ at: new Date(Date.parse(c.at) + 9 * 3600e3).toISOString().slice(0, 19).replace('T', ' '), 이어센보유: c.total, 잔고와칩: c.raw, 차이: c.raw - c.total, 초: c.sec, 방: c.rooms || [], ...(z ? { 같은금액: z.kind } : {}), id }) + '\n');
+  goldSaid = id; return true;
+}
 /* 확인 필요(알림) — 자동 운영이 켜져 있어야 할 시간인데 게임이 꺼짐·컴퓨터 연결 끊김·자리 관리 멈춤·테이블 훑기 실패면 항목 하나. 새 항목이 생기면 pkm 이 알린다.
    같은 문제가 이어지는 동안과 풀린 지 10분 안에 되풀이되면 같은 id 라 다시 알리지 않음. 이 Mac 이 자다 깬 직후의 옛 값으로 알리지 않게, 연달아 본 시간이 MIN 을 넘어야 올림 */
 function alertView(now = Date.now()) {
@@ -1156,6 +1167,8 @@ function alertView(now = Date.now()) {
         for (const w of p.status?.warn || []) if (w?.key && !(w.key === 'people' && p.status.warn.some(x => x.key === 'scan'))) bad[w.key] = [T[w.key] || '자동 운영을 확인해 주세요', String(w.text || ''), 0];
       }
     }
+    const g = c.good?.goldChk;   // 보유 대조: 자동 운영이 꺼져 있어도 알림. 생긴 지 10분까지 보임, 한 건에 한 번
+    if (g?.id && now - Date.parse(g.at) < GAP && now - seen < GAP) { const z = goldPrize(g, c.good.prizes); bad[`gold${g.id}`] = ['보유 금액이 서로 안 맞아요', `판 손익으로 센 보유 ${won(g.total)}, 잔고와 방 칩을 더한 값 ${won(g.raw)} — ${won(g.raw - g.total, true)} 차이가 ${g.sec}초 이어졌어요${z ? `. 방금 받은 ${z.kind}와 같은 금액이라 보상일 수 있어요` : ''}`, 0]; }
     for (const k of new Set([...Object.keys(bad), ...Object.keys(old).filter(x => x.startsWith(`${h.host}:`)).map(x => x.slice(h.host.length + 1))])) {
       const id = `${h.host}:${k}`, o = old[id] && now - old[id].last < GAP ? old[id] : null;
       if (!bad[k]) { if (o) st[id] = o; continue; }
@@ -1209,7 +1222,7 @@ function keeper() {
   if (ageOf(KLOG) < Infinity && fs.statSync(KLOG).size > 200000) fs.truncateSync(KLOG);
   const note = m => { try { fs.appendFileSync(KLOG, `${new Date().toLocaleString('sv-SE')} ${m}\n`); } catch {} };   // 연결·끊김 기록 — 멈췄을 때 이유를 보려고
   note(`이음이 시작 ${process.pid}`);
-  const put = (h, s) => { try { hostPut(h, s); const all = combine(); if (all.error && conns.some(c => !c.got && !c.fails)) return;   // 아직 접속 중인 컴퓨터가 있으면 오류를 보이지 않음
+  const put = (h, s) => { try { noteGold(h, s); } catch (e) { note(`보유 대조 기록 실패 ${e.message}`); } try { hostPut(h, s); const all = combine(); if (all.error && conns.some(c => !c.got && !c.fails)) return;   // 아직 접속 중인 컴퓨터가 있으면 오류를 보이지 않음
     ingest(all); try { noteLobby(all); } catch {} } catch (e) { note(`저장 실패 ${e.message}`); } };
   const fail = (h, error, detail) => put(h, { at: new Date().toISOString(), error, ...(detail ? { detail } : {}) });
   const connect = c => {
