@@ -2,7 +2,7 @@
 pkm_plugin: 1
 id: wpl-tracker
 name: WPL 트래커
-version: 0.43.0
+version: 0.44.0
 author: pkm
 permissions:
   bundled: [scripts/wpl.mjs, scripts/ledger.mjs, scripts/score.mjs]
