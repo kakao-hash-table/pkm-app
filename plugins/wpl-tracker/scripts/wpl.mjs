@@ -432,6 +432,26 @@ const planOf = (o, { level, players }, cfg, W) => {
   if (R && sb && sb.n >= W.min) { const x = Math.max(0, Math.min(R.length - 1, (sb.f - W.p0) / W.step)), i = Math.floor(x), v = Math.round(R[i] + (x - i) * ((R[i + 1] ?? R[i]) - R[i])); if (v !== cw) { cw = v; cy = '이 사람 비율에 맞춤'; } }
   return { sb, bb, call: nash ? { w: BB[3], nash: BB[3], why: nw } : { w: cw ?? null, nash: BB[3], why: cy }, push: nash ? { w: SB[3], nash: SB[3], why: nw } : { w: SB[sl] ?? null, nash: SB[3], why: sy === '시작' ? '시작 폭' : sy === '계단' ? `${ss}번 이어서 접음` : sy } };
 };
+/* 컷오프·버튼이 혼자 올인했을 때 내가 받은 비율 — 장부에서 날마다 세어 둠(파일이 그대로면 다시 안 읽음). 한 번에 이틀치씩만 세어 화면을 막지 않음 */
+const FACED_F = path.join(CACHE, 'faced.json'), NASH_CALL = { 'CO→BTN': 9.2, 'CO→SB': 11.5, 'BTN→SB': 14.9, 'CO→BB': 14, 'BTN→BB': 18.4 };
+let facedC = null, facedAt = 0, facedSum = null;
+const facedAll = () => {
+  if (Date.now() - facedAt < (facedSum?.full ? 60000 : 1000)) return facedSum; facedAt = Date.now();
+  try {
+    const L = LG.open(DATA), C = facedC ||= readC(FACED_F, {}), days = L.days(), size = d => { for (const r of [path.join(L.RAW, 'day'), L.OLD]) try { const s = fs.statSync(path.join(r, `${d}.jsonl.gz`)); return `${s.size}:${Math.round(s.mtimeMs)}`; } catch {} return ''; };
+    const todo = days.filter(d => C[d]?.k !== size(d)); for (const d of todo.slice(-2)) C[d] = { k: size(d), v: LG.faced(L.day(d)) };
+    for (const d of Object.keys(C)) if (!days.includes(d)) delete C[d];
+    if (todo.length) writeC(FACED_F, C);
+    if (todo.length || !facedSum) { const by = {}; for (const { v } of Object.values(C)) for (const [n, m] of Object.entries(v)) for (const [k, [a, b]] of Object.entries(m)) { const z = (by[n] ||= {})[k] ||= [0, 0]; z[0] += a; z[1] += b; } facedSum = { by, full: todo.length <= 2 }; }
+  } catch {}
+  return facedSum;
+};
+/** → [{ pos, f, avg, n, call: { w, k, n, nash, far }|null, by: [[내 자리, 받음, 답한 판, 내시]] }] · far = 내시와의 차이가 우연으로 보기 어려울 때 1·-1 */
+const opensOf = (o, players, F) => ['CO', 'BTN'].filter(p => players > (p === 'CO' ? 3 : 2)).map(pos => {
+  const x = (o.read?.spots || []).find(s => s[0] === pos), m = F?.full && F.by[o.name] || {}, by = ['BTN', 'SB', 'BB'].filter(q => m[`${pos}→${q}`]).map(q => [q, ...m[`${pos}→${q}`], NASH_CALL[`${pos}→${q}`]]);
+  const n = by.reduce((a, b) => a + b[2], 0), k = by.reduce((a, b) => a + b[1], 0), nash = n ? by.reduce((a, b) => a + b[2] * b[3], 0) / n : 0, q = nash / 100, z = n ? (k / n - q) / Math.sqrt(q * (1 - q) / n) : 0;
+  return { pos, ...(x && x[4] > 0 ? { f: x[1], avg: x[2], n: x[4] } : { n: 0 }), wait: !F?.full, call: n ? { w: Math.round(k / n * 100), k, n, nash: Math.round(nash), far: n >= 20 && Math.abs(z) > 2 ? Math.sign(z) : 0 } : null, by };
+});
 const peopleOf = (t, vs = {}, D = {}) => {
   const here = t.opps || (t.opponents || []).map(name => ({ name })), seated = new Set(here.map(o => o.name));
   const face = (name, v) => ({ name, initial: /^G_\d+$/.test(name) ? name.slice(-2) : Array.from(name)[0], ...(v ? { value: won(v, true), tone: v > 0 ? 'up' : 'down' } : { value: '0' }) });
@@ -741,7 +761,7 @@ function liveView(s) {
       headsUp: !!t.headsUp, chips: t.money?.chips ?? null, net: t.recent?.net ?? null, bb: t.recent?.bb ?? null, hands: t.recent?.hands ?? 0,
       opponents: (t.opponents || []).slice(0, 8),
       live: t.live || null,
-      vs: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), lv: lvShort(o.lv5), ...howOf(o), plan: planOf(o, t, cfgOf(s), widths()), evs: t.ev?.vs?.[o.name] || null, life: (o.lf || o.life)?.ats != null ? { ats: (o.lf || o.life).ats, fta: (o.lf || o.life).fta } : null, lines: personDetail(o, null).lines.slice(0, 6) })),
+      vs: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), lv: lvShort(o.lv5), ...howOf(o), plan: planOf(o, t, cfgOf(s), widths()), opens: opensOf(o, t.players, facedAll()), evs: t.ev?.vs?.[o.name] || null, life: (o.lf || o.life)?.ats != null ? { ats: (o.lf || o.life).ats, fta: (o.lf || o.life).fta } : null, lines: personDetail(o, null).lines.slice(0, 6) })),
       ...(() => { const x = session(t.name); return x ? { series: thin(x.series, 40), sessBb: r1(x.bb), sessHands: x.hands, people: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), net: Math.round((x.vs || {})[o.name] || 0) })) } : {}; })() }; }),
   };
 }

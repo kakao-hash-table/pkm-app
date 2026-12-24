@@ -48,3 +48,11 @@ test('누적 봉: 헤즈업 채널은 빼고, 피기를 더하고, 날을 이어
   assert.deepEqual(a, [[t0, 0, 500, -400, -100, 2, -400, 300], [t0 + 36e5, -100, 100, -100, 100, 1, 200, 0]]);
   const J = LG.joinBars([a, [], LG.hourBars([h(1441, -1)])]); assert.equal(J.length, 3); assert.deepEqual(J[2].slice(1), [100, 100, 0, 0, 1, -100, 0]);
 });
+
+test('컷오프·버튼 혼자 올인에 내가 받은 횟수', async () => {
+  const { faced } = await import('../plugins/wpl-tracker/scripts/ledger.mjs');
+  const h = (sh, pos, action, o) => ({ dec: { sh, pos, action }, o });
+  const o = [['가', 'CO'], ['나', 'BTN'], ['다', 'SB']];
+  assert.deepEqual(faced([h(['CO'], 'BB', '올인', o), h(['CO'], 'BB', '폴드', o), h(['BTN'], 'BB', '폴드', o), h(['CO', 'BTN'], 'BB', '올인', o), h(['SB'], 'BB', '올인', o), h(['CO'], 'BB', '올인', [['라', '']]), { o }]),
+    { 가: { 'CO→BB': [1, 2] }, 나: { 'BTN→BB': [0, 1] } });
+});

@@ -144,6 +144,18 @@ export function build(L, now = Date.now()) {
   return done;
 }
 
+/* ── 컷오프·버튼 혼자 올인에 내가 받은 횟수 ── */
+/** rows → { 상대: { 'CO→BB': [받음, 답한 판], … } } — 올인한 사람이 그 한 명뿐이고 누군지 아는 판만 */
+export function faced(rows) {
+  const out = {};
+  for (const x of rows) {
+    const d = x.dec, s = d?.sh; if (!s || s.length !== 1 || !/^(CO|BTN)$/.test(s[0]) || !d.pos || !d.action) continue;
+    const who = (x.o || x.o2 || []).find(p => p[1] === s[0])?.[0]; if (!who) continue;
+    const c = (out[who] ||= {})[`${s[0]}→${d.pos}`] ||= [0, 0]; c[1]++; if (d.action !== '폴드') c[0]++;
+  }
+  return out;
+}
+
 /* ── 누적 봉: 헤즈업 채널을 뺀 판 결과 + 받은 피기(원). 하루치를 한 시간씩 묶되 값은 그날 0시를 0으로 둔 것 ── */
 export const HOUR = 36e5;
 /** rows = 그날 장부, prizes = [[시각, 원], …] → [[시(ms), 시작, 최고, 최저, 끝, 판, 판 결과, 피기], …] */
