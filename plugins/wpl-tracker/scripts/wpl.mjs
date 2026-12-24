@@ -823,6 +823,7 @@ async function ctl() {
     if (!Array.isArray(names)) return { ok: false, error: '이름 목록을 읽지 못했어요' };
     return { ok: true, ...oppPL(names.filter(n => typeof n === 'string').slice(0, 60)) };
   }
+  if (cmd === 'cum') return { ok: true, ...await cumBars() };   // 기록 탭 — 지금까지 누적(판 결과 + 피기) 봉
   if (cmd === 'jp' || cmd === 'opphist') return { ok: true, ...await statsFor(cmd, pos.includes('force'), pos.includes('all')) };
   if (cmd === 'trades' || cmd === 'trade-add' || cmd === 'trade-del') return trades(cmd, a1);
   if (cmd === 'oppev') {   // 상대 탭 '후보' — 이름 목록 → 게임 컴퓨터가 1:1 기대값(캐시에 없으면 계산 줄에 넣고 pending)
@@ -905,6 +906,28 @@ function oppPL(names) {
   for (const n of names) { const t = D0[n], a = c.m[n] || [0, 0, 0, 0], y = t ? [+(t.bb || 0).toFixed(1), Math.round(t.net || 0), t.hands || 0, +(t.luck || 0).toFixed(1)] : [0, 0, 0, 0]; out[n] = { today: y, all: a.map((v, i) => +(v + y[i]).toFixed(1)) }; }
   return { from: c.from, pl: out, at: Date.now() };
 }
+/* 지금까지 누적: 판 장부(모든 계정, 헤즈업 채널 제외) + 내가 받은 피기(잭팟 제외). 바뀐 날만 다시 셈.
+   피기는 게임 컴퓨터의 두 기록(수집된 판 jp-index.json, 판단 서버가 적은 prizes.live.jsonl)을 판 번호로 합침 — 그 컴퓨터는 읽기만 */
+const PIG_JS = `const fs=require('fs'),g=[],k={};let from=null;try{const I=JSON.parse(fs.readFileSync('../../HandHistory/jp-index.json','utf8'));for(const [f,r] of Object.entries(I)){if(!r.k)continue;k[r.d]=(k[r.d]||0)+1;if(r.pw>0&&r.lv!=='헤즈업')g.push([+f.slice(0,-5),r.d,r.pw])}}catch{}const had=new Set(g.map(x=>x[0]));for(const l of fs.readFileSync('prizes.live.jsonl','utf8').split('\\n')){let x;try{x=JSON.parse(l)}catch{continue}from=from||x.at;const id=+x.hand;if(x.kind!=='피기'||!(x.amount>0)||!id||had.has(id)||/^AoF 헤즈업/.test(x.table||''))continue;had.add(id);g.push([id,x.at,x.amount])}console.log(JSON.stringify({g,k,from}))`;
+async function cumBars() {
+  const PF = path.join(CACHE, 'piggy.json'), CF = path.join(CACHE, 'panel-cum.json'); let pig = readJ(PF), stale = null;
+  if (!(Date.now() - pig.at < 300000)) {
+    let got = null; for (const h of HOSTS) { const r = await vmRun(h.host, `-e "eval(Buffer.from('${b64(PIG_JS)}','base64').toString())"`); if (r.error) { stale = r.error; continue; } try { const d = JSON.parse(r.out.split('\n').pop()); if (Array.isArray(d.g)) { got = d; break; } } catch { stale = '피기 기록을 읽지 못했어요'; } }
+    if (got) { stale = null; pig = { at: Date.now(), ...got }; try { writeC(PF, pig); } catch {} }
+  }
+  const L = LG.open(DATA), old = readJ(CF), was = old.v === 1 ? old.days || {} : {}, days = {}, G = pig.g || [], live = Date.parse(pig.from || '') || Infinity;
+  const dayOf = x => x[1].length === 10 ? x[1] : LG.kstDay(Date.parse(x[1])), sig = f => { try { const s = fs.statSync(f); return `${s.size}:${Math.round(s.mtimeMs)}`; } catch { return ''; } };
+  for (const day of L.days()) {
+    const mine = G.filter(x => dayOf(x) === day), key = [sig(path.join(L.RAW, 'day', `${day}.jsonl.gz`)) || sig(path.join(L.OLD, `${day}.jsonl.gz`)), mine.length, Math.round(mine.reduce((a, x) => a + x[2], 0)), pig.from || ''].join('|');
+    if (was[day]?.key === key) { days[day] = was[day]; continue; }
+    const rows = L.day(day), at = new Map(mine.length ? rows.filter(h => h.id).map(h => [h.id, h.ms]) : []);
+    days[day] = { key, bars: LG.hourBars(rows, mine.map(([id, d, w]) => [at.get(id) || (d.length === 10 ? Date.parse(`${d}T12:00:00+09:00`) : Date.parse(d)), w])), last: rows.at(-1)?.ms || 0, old: rows.filter(h => h.lv !== '헤즈업' && h.ms < live).length };
+  }
+  if (Object.keys(days).some(d => days[d] !== was[d])) try { writeC(CF, { v: 1, days }); } catch {}
+  const list = Object.keys(days).sort(), gap = pig.g ? list.map(d => [d, days[d].old - (pig.k?.[d] || 0)]).filter(([, n]) => n > 0) : [];
+  return { at: Date.now(), bars: LG.joinBars(list.map(d => days[d].bars)), last: Math.max(0, ...list.map(d => days[d].last)), gap: gap.length ? { n: gap.reduce((a, [, n]) => a + n, 0), from: gap[0][0], to: gap.at(-1)[0] } : null, noPig: !pig.g, pigAt: pig.at || null, stale };
+}
+const writeC = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); const t = `${f}.${process.pid}.tmp`; fs.writeFileSync(t, JSON.stringify(o)); fs.renameSync(t, f); };
 async function statsFor(kind, force, everyone) {
   const F = path.join(CACHE, `panel-${kind}${everyone ? '-all' : ''}.json`), old = readJ(F);
   if (!force && old.at && Date.now() - old.at < 600000) return { ...old.data, at: old.at, cached: true };

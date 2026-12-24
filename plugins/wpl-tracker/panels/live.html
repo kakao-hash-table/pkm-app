@@ -72,6 +72,9 @@ button.b:disabled{opacity:.5;cursor:default}
 .chart svg{touch-action:pan-y;cursor:crosshair}.chart svg:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .chart .cur{stroke:var(--mute);stroke-dasharray:none}.chart .dot{stroke-width:9;stroke-linecap:round}.chart .dot.lo{stroke:var(--down)}.chart .dot.hi{stroke:var(--up)}.chart .dot.sel{stroke:var(--acc)}
 .chart .pick{font-size:13px;margin-top:6px;min-height:1.4em}.chart .ext{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;margin-top:2px}
+.cbar{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}.cbar b.v{display:block;font-size:22px;line-height:1.3}#cum .seg{background:var(--line)}#cum .seg button{min-height:44px}#cum svg{height:220px;margin-top:8px}#cum svg text{font-size:11px;fill:var(--mute)}
+#cum .cd1{stroke:none}#cum .wick{stroke-dasharray:none;stroke-width:1}#cum .cu{fill:var(--up);stroke:var(--up)}#cum .cn{fill:var(--down);stroke:var(--down)}#cum .cs{fill:var(--mute);opacity:.18}
+.cnav{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:var(--mute);margin-top:4px}.cnav button{min-width:72px;min-height:44px}.cnav button:disabled{opacity:.35;cursor:default}
 .scroll{overflow-x:auto}#sk b,#sk2 b{display:block;font-size:15px;white-space:normal;overflow-wrap:anywhere}
 table.g{width:100%;border-collapse:collapse;font-size:13px}
 table.g th,table.g td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;font-weight:400}
@@ -223,6 +226,8 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   </section>
 
   <section id="p-rec" role="tabpanel" aria-labelledby="tab-rec" hidden>
+    <h3 id="cum-h">지금까지 누적</h3>
+    <div class="chart" id="cum"></div>
     <h3>오늘 보유</h3>
     <div class="chart"><div id="chart"></div></div>
     <h3>잭팟·피기</h3>
@@ -866,6 +871,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     out.innerHTML = `${clock(t).slice(0, 5)} · <b>${won(v)}</b> <span class="${tone(v - pick.start)}">${signed(v - pick.start)}</span>`;
   }
   function drawRec() {
+    drawCum();
     const T = D.today || {}, pts = (T.pts || []).filter(p => p[1] != null);
     if (pts.length < 2) $('#chart').innerHTML = '<p class="empty">오늘 기록이 두 점 이상 쌓이면 그래프가 보여요</p>';
     else {
@@ -900,6 +906,55 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     const logs = pilots().flatMap(({ h, p }) => (p.status?.log || []).map(l => ({ ...l, who: multi ? h.label : '' }))).sort((a, b) => +b.at - +a.at).slice(0, 30);
     $('#log').innerHTML = logs.length ? logs.map(l => `<li><span class="num">${clock(+l.at)}</span> ${l.who ? esc(l.who) + ' · ' : ''}${esc(l.text)}</li>`).join('') : '<li>아직 기록이 없어요</li>';
   }
+
+  /* 지금까지 누적 — 1일봉·1시간봉. 봉은 시간 단위로 받아 와 하루 단위는 여기서 묶음 */
+  const CUM = { d: null, err: '', busy: false, tried: 0, unit: (() => { try { return localStorage.getItem('wpl-cum') === 'h' ? 'h' : 'd'; } catch { return 'd'; } })(), end: null, sel: null, drawn: '' }, CUM_N = { d: 30, h: 48 }, WD = '일월화수목금토';
+  async function loadCum() {
+    if (CUM.busy || Date.now() - CUM.tried < (CUM.d ? 120000 : 20000)) return; CUM.busy = true; CUM.tried = Date.now();
+    const r = await send(['cum']); CUM.busy = false; CUM.tried = Date.now();
+    if (r.ok && Array.isArray(r.out.bars)) { CUM.d = r.out; CUM.err = ''; } else CUM.err = r.error || '답이 비어 있어요'; drawCum();
+  }
+  const kst = ms => new Date(ms + 324e5), dayTx = ms => { const d = kst(ms); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
+  const barTx = t => CUM.unit === 'd' ? `${dayTx(t)} (${WD[kst(t).getUTCDay()]})` : `${dayTx(t)} ${String(kst(t).getUTCHours()).padStart(2, '0')}시`;
+  function cumList() {
+    if (CUM.unit === 'h') return CUM.d.bars; const out = [];
+    for (const b of CUM.d.bars) { const t = Math.floor((b[0] + 324e5) / 864e5) * 864e5 - 324e5, x = out[out.length - 1]; if (!x || x[0] !== t) out.push([t, ...b.slice(1)]); else { x[2] = Math.max(x[2], b[2]); x[3] = Math.min(x[3], b[3]); x[4] = b[4]; for (const i of [5, 6, 7]) x[i] += b[i]; } }
+    return out;
+  }
+  function drawCum() {
+    if (tab !== 'rec') return; loadCum(); const box = $('#cum'), d = CUM.d, W = Math.max(280, Math.round(box.clientWidth - 24)), key = [d?.at, CUM.err, CUM.unit, CUM.end, CUM.sel, W].join('|');
+    if (key === CUM.drawn) return; CUM.drawn = key;
+    if (!d) { box.innerHTML = CUM.err ? `<p class="empty">누적 기록을 못 가져왔어요 — ${esc(CUM.err)}. 잠시 뒤 다시 가져와요</p>` : '<p class="empty" role="status">판 장부를 모으는 중… 처음엔 몇 초 걸려요</p>'; return; }
+    const all = cumList(), N = CUM_N[CUM.unit], end = Math.max(Math.min(N, all.length), Math.min(all.length, CUM.end ?? all.length)), from = Math.max(0, end - N), B = all.slice(from, end);
+    if (!B.length) { box.innerHTML = '<p class="empty">아직 끝난 판이 없어요</p>'; return; }
+    const had = box.contains(document.activeElement) ? document.activeElement.dataset.cum || 'svg' : null;
+    const now = all[all.length - 1][4], net = all.reduce((a, b) => a + b[6], 0), pig = all.reduce((a, b) => a + b[7], 0), hands = all.reduce((a, b) => a + b[5], 0);
+    const H = 220, R = 46, top = 8, bot = 18, lo = Math.min(...B.map(b => b[3])), hi = Math.max(...B.map(b => b[2])), sp = hi - lo || 1, y = v => +(top + (hi - v) / sp * (H - top - bot)).toFixed(1), step = (W - R) / Math.max(B.length, 12), bw = Math.max(2, Math.min(14, step * 0.66)), x = i => +(step * (i + 0.5)).toFixed(1);
+    const raw = sp / 4, mag = 10 ** Math.floor(Math.log10(raw)), tick = [1, 2, 5, 10].map(k => k * mag).find(k => k >= raw), ticks = []; for (let v = Math.ceil(lo / tick) * tick; v <= hi; v += tick) ticks.push(v);
+    const eok = v => { const a = +(Math.abs(v) / 1e8).toFixed(tick < 1e8 ? 1 : 0); return `${v < 0 && a ? '−' : ''}${a}억`; };
+    const si = CUM.sel == null ? -1 : B.findIndex(b => b[0] === CUM.sel), s = si < 0 ? B[B.length - 1] : B[si], lab = Math.ceil(46 / step), diff = s[4] - s[1];
+    box.innerHTML = `<div class="cbar"><div><b class="v num ${tone(now)}">${signed(now)}</b><span class="small num">판 결과 ${signed(net)} · 피기 ${signed(pig)}</span></div>
+      <div class="seg" role="group" aria-label="봉 단위"><button type="button" data-cum="d" aria-pressed="${CUM.unit === 'd'}">1일봉</button><button type="button" data-cum="h" aria-pressed="${CUM.unit === 'h'}">1시간봉</button></div></div>
+      <svg viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="누적 손익 ${CUM.unit === 'd' ? '1일봉' : '1시간봉'}, ${barTx(B[0][0])}부터 ${barTx(B[B.length - 1][0])}까지. 좌우 화살표로 봉을 골라요">
+      ${ticks.map(v => `<line x1="0" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${W - R + 5}" y="${y(v) + 4}">${eok(v)}</text>`).join('')}
+      ${si < 0 ? '' : `<rect class="cs" x="${(x(si) - step / 2).toFixed(1)}" y="0" width="${step.toFixed(1)}" height="${H - bot}"/>`}
+      ${B.map((b, i) => { const c = b[4] >= b[1] ? 'cu' : 'cn', a = y(Math.max(b[1], b[4])), z = y(Math.min(b[1], b[4])); return `<line class="wick ${c}" x1="${x(i)}" x2="${x(i)}" y1="${y(b[2])}" y2="${y(b[3])}"/><rect class="cd1 ${c}" x="${(x(i) - bw / 2).toFixed(1)}" y="${a}" width="${bw.toFixed(1)}" height="${Math.max(1, z - a).toFixed(1)}"/>${(B.length - 1 - i) % lab ? '' : `<text x="${x(i)}" y="${H - 4}" text-anchor="${x(i) < 18 ? 'start' : 'middle'}">${CUM.unit === 'd' ? dayTx(b[0]) : `${kst(b[0]).getUTCHours()}시`}</text>`}`; }).join('')}</svg>
+      <p class="pick num" aria-live="polite"><b>${barTx(s[0])}</b> <b class="${tone(diff)}">${signed(diff)}</b> <span class="mute">${s[5].toLocaleString('ko-KR')}판${s[7] ? ` · 피기 ${signed(s[7])} 포함` : ''}</span><br>끝 ${signed(s[4])} <span class="mute">· 최고 ${signed(s[2])} · 최저 ${signed(s[3])}</span></p>
+      ${all.length > N ? `<div class="cnav num"><button type="button" class="b" data-cum="prev"${from <= 0 ? ' disabled' : ''}>이전</button><span>${barTx(B[0][0])} ~ ${barTx(B[B.length - 1][0])}</span><button type="button" class="b" data-cum="next"${end >= all.length ? ' disabled' : ''}>다음</button></div>` : ''}
+      <p class="hint">${dayTx(all[0][0])}부터 ${hands.toLocaleString('ko-KR')}판 · 모든 계정 · 헤즈업 방과 잭팟은 빼고 셌어요${d.last ? ` · ${ago(d.last)} 판까지` : ''}</p>
+      ${d.noPig ? '<p class="hint down">게임 컴퓨터에 닿지 않아 피기는 아직 못 더했어요</p>' : d.gap ? `<p class="hint">${d.gap.from.slice(5).replace('-', '/')} ~ ${d.gap.to.slice(5).replace('-', '/')} 사이 ${d.gap.n.toLocaleString('ko-KR')}판은 피기 기록이 없어, 그때 받은 피기는 빠져 있어요</p>` : ''}`;
+    const svg = box.querySelector('svg'), hit = e => { const r = svg.getBoundingClientRect(), i = Math.floor((e.clientX - r.left) / r.width * W / step); return B[Math.max(0, Math.min(B.length - 1, i))][0]; };
+    svg.addEventListener('click', e => { CUM.sel = hit(e); drawCum(); });
+    svg.addEventListener('keydown', e => { const n = { ArrowLeft: -1, ArrowRight: 1, Home: -1e9, End: 1e9 }[e.key]; if (n == null) return; e.preventDefault(); const i = Math.max(0, Math.min(all.length - 1, (si < 0 ? end - 1 : from + si) + n)); CUM.sel = all[i][0]; if (i < from) CUM.end = i + N; else if (i >= end) CUM.end = i + 1 >= all.length ? null : i + 1; drawCum(); });
+    if (had) (had === 'svg' ? svg : box.querySelector(`[data-cum="${had}"]:not(:disabled)`) || svg).focus({ preventScroll: true });
+  }
+  $('#cum').addEventListener('click', e => {
+    const k = e.target.closest('button[data-cum]')?.dataset.cum; if (!k) return;
+    if (k === 'd' || k === 'h') { CUM.unit = k; CUM.end = CUM.sel = null; try { localStorage.setItem('wpl-cum', k); } catch {} }
+    else { const n = cumList().length, N = CUM_N[CUM.unit], end = (CUM.end ?? n) + (k === 'prev' ? -N : N); CUM.end = end >= n ? null : Math.max(N, end); CUM.sel = null; }
+    drawCum();
+  });
+  addEventListener('resize', () => drawCum());
 
   function drawJp() {
     const o = statOf('jp'), d = o.data;
@@ -1269,7 +1324,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     $('#phase').innerHTML = D.error ? `<div>게임 컴퓨터 값을 읽지 못했어요</div><p class="why">${esc(D.detail || D.error)}</p>`
       : ps.length ? ps.map(({ h, p }) => `<div>${multi ? esc(h.label) + ' · ' : ''}${esc(PHASE(p, p.cfg || {}))}</div>${p.status?.plan?.length ? `<p class="why num">${p.status.plan.map(x => `${esc(x.ch)} ${x.n}/${x.max}${!x.ok ? ' 보유 부족' : x.skip ? ` 자리 없어 ${Math.ceil(x.skip / 60)}분 건너뜀` : ''}`).join(' · ')}</p>` : ''}${(p.status?.warn || []).map(w => `<p class="why" role="alert"><span class="tag warn">확인 필요</span> ${esc(w.text)}</p>`).join('')}${p.status?.reason ? `<p class="why">${esc(p.status.reason)}</p>` : ''}${watchLine(p.status?.watch)}`).join('')
       : '<div>게임 컴퓨터에 자동 운영이 아직 없어요</div><p class="why">게임 컴퓨터의 aof 스크립트를 업데이트하면 켤 수 있어요</p>';
-    if (D.error) { if (tab === 'opp' && oppView === 'life') drawOpp(); return; }   // 누적은 이 Mac 의 판 장부라 게임이 꺼져 있어도 보임
+    if (D.error) { if (tab === 'opp' && oppView === 'life') drawOpp(); drawCum(); return; }   // 누적은 이 Mac 의 판 장부라 게임이 꺼져 있어도 보임
     drawFbTab();
     ({ now: drawNow, lob: drawLob, rec: drawRec, fb: drawFb, opp: drawOpp, tr: drawTr, set: drawSet })[tab]();
     if (tk) termFill();

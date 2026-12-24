@@ -144,6 +144,25 @@ export function build(L, now = Date.now()) {
   return done;
 }
 
+/* ── 누적 봉: 헤즈업 채널을 뺀 판 결과 + 받은 피기(원). 하루치를 한 시간씩 묶되 값은 그날 0시를 0으로 둔 것 ── */
+export const HOUR = 36e5;
+/** rows = 그날 장부, prizes = [[시각, 원], …] → [[시(ms), 시작, 최고, 최저, 끝, 판, 판 결과, 피기], …] */
+export function hourBars(rows, prizes = []) {
+  const ev = [...rows.filter(h => h.lv !== '헤즈업' && Number.isFinite(h.net * h.bb)).map(h => [h.ms, h.net * h.bb, 0]), ...prizes.map(([ms, w]) => [ms, w, 1])].sort((a, b) => a[0] - b[0] || a[2] - b[2]);
+  const out = []; let v = 0, b = null;
+  for (const [ms, w, pig] of ev) {
+    const t = Math.floor(ms / HOUR) * HOUR; if (!b || b[0] !== t) out.push(b = [t, v, v, v, v, 0, 0, 0]);
+    v += w; b[2] = Math.max(b[2], v); b[3] = Math.min(b[3], v); b[4] = v; if (pig) b[7] += w; else { b[5]++; b[6] += w; }
+  }
+  return out;
+}
+/** 날마다 0에서 시작한 봉을 이어 붙임 */
+export function joinBars(days) {
+  let base = 0; const out = [];
+  for (const bars of days) { for (const [t, o, h, l, c, ...rest] of bars) out.push([t, ...[o, h, l, c].map(x => Math.round(base + x)), ...rest.map(Math.round)]); if (bars.length) base += bars.at(-1)[4]; }
+  return out;
+}
+
 /* ── 상대별 누적 (전에 게임 컴퓨터의 opp-stats.mjs 가 내던 것과 같은 꼴) ── */
 const thin = (a, max = 150) => a.length <= max ? a : Array.from({ length: max }, (_, i) => a[Math.round(i * (a.length - 1) / (max - 1))]);
 export function oppStats(rows, { hero = null, top = 30, recent = 8, min = 20 } = {}) {

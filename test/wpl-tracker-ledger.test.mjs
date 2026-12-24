@@ -42,3 +42,9 @@ test('오늘 집계는 같은 판을 한 번만 세고, 표시 파일이 없어�
   assert.equal(lv.hands, 2); assert.equal(files.book.length, 2); assert.ok(!/seen/.test(one)); assert.equal(files.book[0][1].tk, `${T} · 나`);
   delete files.M; keep(snap(list)); assert.equal(Object.values(L())[0].hands, 2);
 });
+test('누적 봉: 헤즈업 채널은 빼고, 피기를 더하고, 날을 이어 붙인다', () => {
+  const t0 = Date.parse('2026-01-05T10:00:00+09:00'), h = (min, net, lv = '초보') => ({ ms: t0 + min * 6e4, net, bb: 100, lv });
+  const a = LG.hourBars([h(1, 5), h(2, -9), h(3, 500, '헤즈업'), h(61, 2)], [[t0 + 2 * 6e4, 300]]);
+  assert.deepEqual(a, [[t0, 0, 500, -400, -100, 2, -400, 300], [t0 + 36e5, -100, 100, -100, 100, 1, 200, 0]]);
+  const J = LG.joinBars([a, [], LG.hourBars([h(1441, -1)])]); assert.equal(J.length, 3); assert.deepEqual(J[2].slice(1), [100, 100, 0, 0, 1, -100, 0]);
+});
