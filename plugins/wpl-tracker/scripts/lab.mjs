@@ -123,7 +123,10 @@ export function news(S, now) {
   const L = [], nm = (spot, id) => { const o = optOf(spot, id, S); return o ? `${whenText(o[4], spot)} ${o[1]}` : id; };
   for (const m of S.made) L.push({ id: `made-${m.id}`, at: m.at, title: `새 전략을 만들었어요 — ${SPOTS[m.spot]}`, meta: [nm(m.spot, m.id), `지난 판에서 답이 갈린 ${m.ch}판, 판마다 ${b2(m.est)} 나음. 실제 판으로 시험해요`], tags: ['새 전략'] });
   for (const l of S.log) L.push({ id: `end-${l.id}`, at: l.end, title: { win: '새 전략으로 바꿨어요', lose: '시험한 전략을 버렸어요', same: '시험이 끝났어요. 차이가 없었어요' }[l.how] + ` — ${SPOTS[l.spot]}`, meta: [nm(l.spot, l.opt), `실제 ${l.n ?? 0}판${l.m != null ? `, 판마다 ${b2(l.m)}` : ''}`], tags: [{ win: '채택', lose: '중단', same: '그대로' }[l.how]] });
-  return L.filter(x => now - x.at < 14 * 864e5).sort((a, b) => b.at - a.at).slice(0, 20).map(x => ({ ...x, at: new Date(x.at).toISOString() }));
+  // 한 번에 나온 소식은 하나로 — 알림도 한 번만. id 는 묶음의 첫 소식 것이라 이미 알린 소식은 다시 안 울림
+  const G = new Map(); for (const x of L) { const k = `${x.id.split('-')[0]}|${x.at}`; G.set(k, [...(G.get(k) || []), x]); }
+  const one = g => g.length < 2 ? g[0] : { ...g[0], title: g[0].id.startsWith('made') ? `새 전략 ${g.length}개를 만들었어요` : `전략 시험 ${g.length}개가 끝났어요`, meta: g.map(x => `${x.title.split(' — ')[1]}: ${x.meta[0]}${x.id.startsWith('end') ? ` (${x.tags[0]})` : ''}`), tags: [...new Set(g.flatMap(x => x.tags))] };
+  return [...G.values()].map(one).filter(x => now - x.at < 14 * 864e5).sort((a, b) => b.at - a.at).slice(0, 20).map(x => ({ ...x, at: new Date(x.at).toISOString() }));
 }
 /** 히스토리에 이어 붙일 전략 구간 — 채택한 것만 */
 export const adopted = S => S.log.filter(l => l.how === 'win' && !l.undone).map(l => { const o = optOf(l.spot, l.opt, S); return { at: l.end, name: `${SPOTS[l.spot]} 바꿈`, what: o ? `${o[4] ? `${whenText(o[4], l.spot)} — ` : ''}${o[1]}` : l.opt }; });

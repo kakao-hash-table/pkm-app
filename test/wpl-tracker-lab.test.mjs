@@ -34,3 +34,8 @@ test('찾아낸 전략: 후보에 한 번만 더하고, 먼저 시험하고, 채
   const rows = Array.from({ length: 300 }, (_, i) => row(r, 'p' + i % 60, 'B', '폴드', '올인', 1 + i % 3)), q = B.turn(S, cfg, rows, now + 2); assert.deepEqual(q.ab.rules, [{ spot: 'steal', when: f.when, set: f.set }]); assert.notEqual(S.runs.find(x => x.spot === 'steal').opt, 'm1'); assert.equal(B.adopted(S).length, 1); assert.equal(B.news(S, now + 2).length, 2);
   cfg.ab = q.ab; const u = B.undo(S, r.id, cfg, now + 3); assert.equal(u.ab.rules, undefined); assert.equal(B.undo(S, r.id, cfg, now + 4), null);
 });
+test('한 번에 나온 소식은 하나로 묶고, 따로 나온 것은 따로', () => {
+  const S = B.load({ on: true }), f = i => ({ spot: 'steal', name: '전략' + i, set: { FLEX1: i / 10 }, when: { lv: ['초보'] }, est: 0.2, ch: 100, who: 40, per: 1 });
+  B.take(S, [f(1), f(2)], now); const a = B.news(S, now); assert.equal(a.length, 1); assert.equal(a[0].title, '새 전략 2개를 만들었어요'); assert.equal(a[0].meta.length, 2); assert.equal(a[0].id, 'made-' + S.made[0].id);
+  B.take(S, [f(3)], now + 1000); const b = B.news(S, now + 1000); assert.equal(b.length, 2); assert.equal(b[1].id, a[0].id);
+});
