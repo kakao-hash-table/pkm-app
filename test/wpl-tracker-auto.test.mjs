@@ -11,6 +11,7 @@ let b=A.gateBins([...mk(2.5,3,-.3,2000),...mk(1.5,3,.3,2000)],cfg);assert.equal(
 b=A.gateBins(mk(1.5,3,.3,2000),cfg);assert.equal(A.recGate(S,cfg,b)[0].patch.minMix,1);
 b=A.gateBins(mk(1.5,3,.3,1000),cfg);assert.equal(A.recGate(S,cfg,b).length,0);
 b=A.gateBins(mk(2.5,3,-.3,2000),{...cfg,minMix:5});assert.equal(A.recGate(S,{...cfg,minMix:5},b).length,0);
+b=A.gateBins(mk(2.5,3,-.3,2000).map(h=>({...h,lv:'프로'})),{...cfg,minMix:9,minMixBy:{프로:2}});{const c={...cfg,minMix:9,minMixBy:{프로:2}},g=A.recGate(S,c,b);assert.deepEqual(g[0].patch,{minMixBy:{프로:3}});assert.deepEqual(A.undoOf({kind:'gate',undo:g[0].undo},{...c,minMixBy:{프로:3}}).minMixBy,{프로:2});}
 const F=[{name:'가',ev:-3,hands:200},{name:'나',ev:-3,hands:50},{name:'x',ev:-9,hands:900},{name:'손',ev:5,hands:900}];
 let p=A.plan(S,cfg,{facts:F},now);assert.deepEqual(p.recs.map(x=>x.id),['rooms|초보|4','people|add|가']);assert.equal(p.act.length,0);
 S.mode.rooms=S.mode.people=true;p=A.plan(S,cfg,{facts:F},now);assert.equal(p.act.length,2);for(const x of p.act)A.noteDone(S,x,'auto',now);

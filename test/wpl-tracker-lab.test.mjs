@@ -1,0 +1,26 @@
+// WPL 트래커 전략 시험 — 채점, 채택·중단 기준, 되돌리기, 이상하면 쉬기
+import { test } from 'node:test'; import assert from 'node:assert'; import * as B from '../plugins/wpl-tracker/scripts/lab.mjs';
+const now = 1e12, rnd = (s => () => (s = Math.imul(s ^ s >>> 15, 48271) + 11 >>> 0) / 2 ** 32)(77), z = () => Math.sqrt(-2 * Math.log(rnd() || 1e-9)) * Math.cos(6.2832 * rnd());
+const row = (run, who, arm, a, b, net, ms = now) => ({ ms, net, n: 3, o: [[who, 'BTN', '올인']], me: ['BB', 'Ah Kh', arm === 'A' ? a : b], dec: { pos: 'BB', sh: ['BTN'], action: arm === 'A' ? a : b, ab: [run.id, arm, a, b] } });
+test('채점 부호와 걸러내기', () => {
+  const r = { id: 'steal-1', spot: 'steal' }, P = B.points([row(r, '가', 'B', '폴드', '올인', 3), row(r, '나', 'A', '올인', '폴드', 3), row(r, '다', 'B', '올인', '폴드', -1), row(r, '라', 'A', '올인', '올인', 9), row({ id: 'x' }, '마', 'B', '폴드', '올인', 9)], r);
+  assert.deepEqual(P.map(p => [p.who, p.v]), [['가', 4], ['나', -4]]);
+});
+test('진짜 차이가 없으면 거의 채택하지 않고, 크면 채택함', () => {
+  const run = d => { const P = []; for (let i = 0; i < 1000; i++) { P.push({ ms: i, who: 'p' + (i * 7 % 90), v: d + 3.4 * z() }); if (i % 20 === 19) { const v = B.verdict(B.stat(P), { at: now }, now); if (v) return v; } } return 'same'; };
+  const cnt = d => { const c = { win: 0, lose: 0, same: 0 }; for (let i = 0; i < 400; i++) c[run(d)]++; return c; }, z0 = cnt(0), up = cnt(0.8), dn = cnt(-0.8); console.log('차이 0', z0, '+0.8bb', up, '−0.8bb', dn);
+  assert.ok(z0.win <= 16); assert.ok(up.win >= 340); assert.ok(dn.lose >= 340); assert.equal(dn.win, 0);
+});
+test('켜기 → 시험 → 채택 → 되돌리기', () => {
+  const S = B.load(); assert.equal(B.turn(S, {}, [], now), null); assert.equal(B.abOf(S), null); S.on = true;
+  const cfg = { nash2: true, lv5Start: {} }, p = B.turn(S, cfg, [], now); assert.equal(p.ab.exps.length, 5); assert.equal(new Set(p.ab.exps.map(e => e.spot)).size, 5); cfg.ab = p.ab; assert.equal(B.turn(S, cfg, [], now), null);
+  const r = S.runs.find(x => x.spot === 'steal'), rows = Array.from({ length: 300 }, (_, i) => row(r, 'p' + i % 60, 'B', '폴드', '올인', 1 + i % 3)), q = B.turn(S, cfg, rows, now + 1); assert.equal(S.cur.steal, 's2'); assert.equal(q.ab.base.LOOSE_K, 1); assert.notEqual(q.ab.exps.find(e => e.spot === 'steal').set.LOOSE_D, 0.1);
+  const u = B.undo(S, r.id, cfg, now + 2); assert.deepEqual(u.ab.base, {}); assert.equal(B.undo(S, r.id, cfg, now + 3), null); cfg.ab = u.ab; const w = B.turn(S, cfg, rows, now + 4); assert.equal(S.runs.find(x => x.spot === 'steal').opt, 's4'); assert.ok(w.ab);
+  const h = S.runs.find(x => x.spot === 'hu'), H = Array.from({ length: 300 }, (_, i) => ({ ...row(h, 'p' + i % 60, 'B', '폴드', '올인', 2 + i % 3), n: 2 })), k = B.turn(S, cfg, H, now + 5); assert.equal(k.nash2, false); cfg.nash2 = false; cfg.ab = k.ab; assert.equal(S.runs.find(x => x.spot === 'hu').opt, 'h1'); assert.equal(B.undo(S, h.id, cfg, now + 6).nash2, true);
+  S.on = false; cfg.ab = B.abOf(S); assert.equal(cfg.ab, null);
+});
+test('점검에 걸리면 시험만 쉼', () => {
+  const S = B.load({ on: true, cur: { bb: 'b-' } }); B.turn(S, {}, [], now); const ok = Array.from({ length: 200 }, () => ({ ms: now, net: 0, n: 3, o: [], me: ['BB', '', '폴드'], dec: { pos: 'BB', action: '폴드', sh: [] } })), base = { now, playing: false, S };
+  assert.equal(B.holdOf(B.health({ ...base, rows: ok })), ''); const bad = ok.map((h, i) => i % 10 ? h : { ...h, me: ['BB', '', '올인'] }); S.hold = B.holdOf(B.health({ ...base, rows: bad })); assert.equal(S.hold, '답대로 누르기'); assert.deepEqual(B.abOf(S), { on: false, base: { OPT_B_M: 0.05 }, exps: [] });
+  assert.equal(B.holdOf(B.health({ ...base, rows: ok.map(h => ({ ...h, dec: { ...h.dec, sk: 1 } })) })), '빠진 규칙');
+});

@@ -30,17 +30,23 @@ export function recGate(S, cfg, bins) {
     if (up?.n >= LIM.bin && up.per + up.ci < 0 && v + 1 <= lim[1]) go(v + 1, `종합 ${sg(v)}~${sg(v + 1)}인 방에서 ${up.n.toLocaleString('ko-KR')}판을 쳤는데 100판당 ${sg(up.per)}bb(±${up.ci})로 잃었어요`);
     else if (dn?.n >= LIM.bin && dn.per - dn.ci > 0 && v - 1 >= lim[0]) go(v - 1, `종합 ${sg(v - 1)}~${sg(v)}인 방에서도 ${dn.n.toLocaleString('ko-KR')}판 동안 100판당 ${sg(dn.per)}bb(±${dn.ci})로 벌었어요`);
   }
+  for (const [k, b] of Object.entries(bins?.by || {})) {   // 채널 하나만 따로: 그 채널에서만 충분히 나쁘거나 좋을 때
+    const two = k.endsWith(':2'), lim = two ? LIM.gate1 : LIM.gate, v = (cfg.minMixBy || {})[k] ?? cfg[two ? 'minMix1' : 'minMix']; if (v == null) continue;
+    const to = b.above.n >= LIM.bin && b.above.per + b.above.ci < 0 && v + 1 <= lim[1] ? v + 1 : b.below.n >= LIM.bin && b.below.per - b.below.ci > 0 && v - 1 >= lim[0] ? v - 1 : null; if (to == null) continue;
+    const x = to > v ? b.above : b.below, by = { ...(cfg.minMixBy || {}), [k]: to };
+    out.push({ id: `gate|${k}|${to}`, kind: 'gate', what: `${k.replace(':2', '')} ${two ? '1:1 방' : '3·4명 방'} ${sg(v)} → ${sg(to)}`, why: `이 채널에서 기준 바로 ${to > v ? '위' : '아래'} 방을 ${x.n.toLocaleString('ko-KR')}판 쳤는데 100판당 ${sg(x.per)}bb(±${x.ci})였어요`, patch: { minMixBy: by }, undo: { by: k, from: (cfg.minMixBy || {})[k] ?? null, to } });
+  }
   return out.slice(0, 1);
 }
 /** 장부 줄 → 지금 기준 위아래 한 칸의 성적. 판마다 적힌 종합(mix)이 있는 판만 */
 export function gateBins(rows, cfg) {
-  const T = { g4: { above: [0, 0, 0], below: [0, 0, 0] }, g2: { above: [0, 0, 0], below: [0, 0, 0] } };
+  const z = () => ({ above: [0, 0, 0], below: [0, 0, 0] }), T = { g4: z(), g2: z() }, C = {}, put = (x, v) => { x[0]++; x[1] += v; x[2] += v * v; };
   for (const h of rows) { if (h.mix == null || h.net == null || !(h.n >= 2) || Math.abs(h.net) > 60) continue;
     const k = h.n === 2 ? 'g2' : 'g4', g = k === 'g2' ? cfg.minMix1 : cfg.minMix; if (g == null) continue;
-    const w = h.mix >= g && h.mix < g + 1 ? 'above' : h.mix < g && h.mix >= g - 1 ? 'below' : null; if (!w) continue;
-    const v = h.net - (h.lu?.[1] || 0), x = T[k][w]; x[0]++; x[1] += v; x[2] += v * v; }
+    const side = g => h.mix >= g && h.mix < g + 1 ? 'above' : h.mix < g && h.mix >= g - 1 ? 'below' : null, v = h.net - (h.lu?.[1] || 0), w = side(g); if (w) put(T[k][w], v);
+    if (h.lv) { const c = h.lv + (k === 'g2' ? ':2' : ''), x = side((cfg.minMixBy || {})[c] ?? g); if (x) put((C[c] ||= z())[x], v); } }
   const f = ([n, s, q]) => { if (!n) return { n: 0, per: 0, ci: 0 }; const m = s / n; return { n, per: +(m * 100).toFixed(1), ci: +(196 * Math.sqrt(Math.max(0, q / n - m * m) / n)).toFixed(1) }; };
-  return Object.fromEntries(Object.entries(T).map(([k, x]) => [k, { above: f(x.above), below: f(x.below) }]));
+  const all = o => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, { above: f(x.above), below: f(x.below) }])); return { ...all(T), by: all(C) };
 }
 
 /** facts: [{ name, ev(둘만 남을 때 100판당 기대), hands, level, pending }] */
@@ -65,6 +71,7 @@ export const patchOf = r => r.kind === 'people' ? { edit: { blacklist1v1: { [r.a
 export function undoOf(l, cfg) {
   if (l.kind === 'people') return (cfg.blacklist1v1 || []).includes(l.name) === l.add ? { edit: { blacklist1v1: { [l.add ? 'del' : 'add']: [l.name] } }, by: 'pkm' } : null;
   const u = l.undo; if (l.kind === 'rooms') return (cfg.perCh || {})[u.ch] === u.to ? { perCh: { ...cfg.perCh, [u.ch]: u.from }, by: 'pkm' } : null;
+  if (u.by) { const m = { ...(cfg.minMixBy || {}) }; if (m[u.by] !== u.to) return null; if (u.from == null) delete m[u.by]; else m[u.by] = u.from; return { minMixBy: m, by: 'pkm' }; }
   return cfg[u.key] === u.to ? { [u.key]: u.from, by: 'pkm' } : null;
 }
 export function noteDone(S, r, by, now) {

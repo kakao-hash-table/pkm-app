@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import * as LG from './ledger.mjs';
 import * as AU from './auto.mjs';
+import * as LAB from './lab.mjs';
 
 const args = Object.fromEntries(process.argv.slice(3).map(a => { const m = /^--([\w-]+)=(.*)$/s.exec(a); return m ? [m[1], m[2]] : [a, true]; }));
 const mode = process.argv[2], STREAM = !!args['--stream'];
@@ -290,7 +291,7 @@ function allins({ before = Infinity, ch = '', name = '' }) {
   return { list: out, more: false };
 }
 /* AI 자동 조정 — 규칙은 auto.mjs. 이음이가 10분마다 auto-tick 을 띄움. 모두 '직접'이면 추천만 적어 둠 */
-const autoView = S => ({ ok: true, at: S.at, mode: S.mode, recs: S.recs, note: S.note, own: S.own, log: S.log.slice(-40).reverse() });
+const autoView = (S, cfg) => ({ ok: true, at: S.at, lab: LAB.view(LAB.load(S.lab), cfg, Date.now()), mode: S.mode, recs: S.recs, note: S.note, own: S.own, log: S.log.slice(-40).reverse() });
 function autoSample(s, cfg, now) {
   const V = lobbyView(s), seen = readJ(LOBSEEN), ch = {}, st = Object.values(s.pilots || {}).find(p => p?.cfg)?.status || {};
   for (const [c, m] of Object.entries(cfg.perCh || {})) { if (!(m > 0)) continue;
@@ -824,9 +825,16 @@ async function ctl() {
   if (cmd === 'map') { const m = readJ(MAPF, null); return m ? { ok: true, map: m } : { ok: false, error: '지도 파일이 아직 없어요' }; }
   if (cmd?.startsWith('auto')) {
     const now = Date.now(), snap = readJ(SNAP), cfg = cfgOf(snap), S = readKeep(AUTO, {}); if (!S) return { ok: false, error: '자동 조정 기록을 읽지 못했어요. 바꾼 것은 없어요' };
-    const st = AU.load(S), done = x => { writeKeep(AUTO, st); delete CJ[AUTO]; return { ...autoView(st), ...x }; };
+    const st = AU.load(S), done = x => { writeKeep(AUTO, st); delete CJ[AUTO]; return { ...autoView(st, cfg), ...x }; };
     const put = async patch => { const b = b64(JSON.stringify(patch)), rs = await Promise.all(HOSTS.map(h => one(h, ['set', b], `scripts\\pilot-ctl.mjs set ${b}`))); return sum(Object.fromEntries(HOSTS.map((h, i) => [h.label, rs[i]]))); };
-    if (cmd === 'auto') return autoView(st);
+    if (cmd === 'auto') return autoView(st, cfg);
+    const lab = LAB.load(st.lab), playing = () => { const s = Object.values(snap?.pilots || {}).find(p => p?.cfg)?.status || {}; return !!cfg?.on && ['full', 'joining'].includes(s.phase) && (snap.tables || []).length > 0; };
+    const labTurn = async () => {   // 전략 시험 한 차례: 점검 → 채점 → 채택·중단 → 다음 시험. 게임 컴퓨터가 받은 뒤에만 기록
+      const L = LG.open(DATA), from = LG.kstDay(Math.min(now - 3 * 864e5, ...lab.runs.map(r => r.at))), rows = L.days().filter(d => d >= from).flatMap(d => L.day(d)), book = (() => { try { return fs.statSync(L.STATE).mtimeMs; } catch { return 0; } })(), judge = HOSTS.map(h => readJ(hostFile(h)).good?.data?.judge).find(Boolean);
+      lab.health = LAB.health({ now, rows: rows.filter(h => now - h.ms < 3 * 864e5), playing: playing(), judge, collected: book, S: lab }); lab.hold = LAB.holdOf(lab.health); lab.at = now;
+      const p = LAB.turn(lab, cfg, rows, now); if (p) { const k = await put({ ...p, by: 'pkm' }); if (!k.ok) return k; Object.assign(cfg, p); } st.lab = lab; return { ok: true }; };
+    if (cmd === 'auto-set' && a1 === 'lab') { if (!cfg) return { ok: false, error: '게임 컴퓨터의 지금 설정을 아직 못 읽었어요' }; lab.on = a2 === '1'; const k = await labTurn(); return k.ok ? done() : { ok: false, error: k.error }; }
+    if (cmd === 'auto-undo' && String(a1).startsWith('lab|')) { const p = cfg && LAB.undo(lab, String(a1).slice(4), cfg, now); if (!p) return { ok: false, error: '그 뒤에 값이 또 바뀌어 되돌릴 수 없어요' }; const k = await put({ ...p, by: 'pkm' }); if (!k.ok) return { ok: false, error: k.error }; Object.assign(cfg, p); st.lab = lab; return done(); }
     if (cmd === 'auto-set') { if (!(a1 in AU.KINDS)) return { ok: false, error: '모르는 항목이에요' }; st.mode[a1] = a2 === '1'; return done(); }
     if (!cfg) return { ok: false, error: '게임 컴퓨터의 지금 설정을 아직 못 읽었어요' };
     if (cmd === 'auto-do') { const r = st.recs.find(x => x.id === a1); if (!r) return { ok: false, error: '이미 바꿨거나 사라진 추천이에요' }; const k = await put(AU.patchOf(r)); if (!k.ok) return { ok: false, error: k.error }; AU.noteDone(st, r, 'me', now); return done(); }
@@ -835,10 +843,11 @@ async function ctl() {
     if (cmd === 'auto-tick') {
       if (!(now - Date.parse(snap.at) < 180000)) return { ok: false, error: '게임 컴퓨터 값이 오래됐어요' };
       AU.sample(st, autoSample(snap, cfg, now));
-      const key = `${cfg.minMix}|${cfg.minMix1}`; if (st.bins?.key !== key || now - st.bins.at > 36e5) { const L = LG.open(DATA); st.bins = { key, at: now, v: AU.gateBins(L.days().slice(-14).flatMap(d => L.day(d)), cfg) }; }
+      const key = `2|${cfg.minMix}|${cfg.minMix1}|${JSON.stringify(cfg.minMixBy || {})}`; if (st.bins?.key !== key || now - st.bins.at > 36e5) { const L = LG.open(DATA); st.bins = { key, at: now, v: AU.gateBins(L.days().slice(-14).flatMap(d => L.day(d)), cfg) }; }
       const facts = fbReports().flatMap(r => Object.entries(r.facts || {}).map(([name, f]) => ({ name, ...f }))), { recs, act } = AU.plan(st, cfg, { bins: st.bins.v, facts }, now);
-      st.recs = recs; st.at = now; st.note = { gate: Object.values(st.bins.v).map(x => Math.min(x.above.n, x.below.n)), need: AU.LIM.bin, on: st.hist.at(-1).on };
+      st.recs = recs; st.at = now; st.note = { gate: ['g4', 'g2'].map(k => st.bins.v[k]).map(x => Math.min(x.above.n, x.below.n)), need: AU.LIM.bin, on: st.hist.at(-1).on };
       for (const r of act) { const k = await put(AU.patchOf(r)); if (k.ok) AU.noteDone(st, r, 'auto', now); else { st.note.err = k.error; break; } }
+      const lt = await labTurn(); if (!lt.ok) st.note.lab = lt.error;
       return done();
     }
     return { ok: false, error: '모르는 명령이에요' };

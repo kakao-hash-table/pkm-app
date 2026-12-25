@@ -112,7 +112,7 @@ export function merge({ base = [], r = [], o = [], d = [], l = [], used = new Se
     used.add(mark);
     if (x.dec) continue;
     if (!x.id && q.id) { x.id = q.id; byId.set(q.id, x); } if (q.me) x.a = q.me; if (x.n == null) x.n = q.n;
-    x.me ||= [q.pos, (q.cards || []).join(' '), q.action]; x.dec = { pos: q.pos, action: q.action, src: q.src, sh: q.sh, ch: q.ch, d: q.d, ...(q.vsme ? { vsme: true } : {}), ...(q.jp ? { jp: true } : {}) };
+    x.me ||= [q.pos, (q.cards || []).join(' '), q.action]; x.dec = { pos: q.pos, action: q.action, src: q.src, sh: q.sh, ch: q.ch, d: q.d, ...(q.vsme ? { vsme: true } : {}), ...(q.jp ? { jp: true } : {}), ...(q.ab ? { ab: q.ab } : {}), ...(q.sk ? { sk: 1 } : {}) };
   }
   for (const h of l) {   // 원본이 없는 판만 실시간 기록으로 채움
     const x = byId.get(h.id); if (!x || x.o || !h.pl?.length) continue;
@@ -221,7 +221,7 @@ const known=new Set(A.known||[]);let ids=[];try{ids=fs.readdirSync(CACHE).filter
 end.more=ids.length>A.max;ids=ids.slice(0,A.max);for(const i of ids){let r=null;try{r=hand(JSON.parse(fs.readFileSync(path.join(CACHE,i+'.json'),'utf8').replace(/^\\uFEFF/,'')))}catch{continue}if(r&&r.ms>0)out.push(['o',r]);end.last=i}
 let room=A.bytes;const tail=(f,from,cb)=>{let size;try{size=fs.statSync(f).size}catch{return from}if(size<from)from=0;const n=Math.min(size-from,room);if(n<=0){if(size>from)end.more=true;return from}const b=Buffer.alloc(n),fd=fs.openSync(f,'r');fs.readSync(fd,b,0,n,from);fs.closeSync(fd);const e=b.lastIndexOf(10);if(e<0)return from;room-=n;if(from+e+1<size&&size-from>n)end.more=true;for(const l of b.subarray(0,e).toString('utf8').split('\\n')){if(!l.trim())continue;let j;try{j=JSON.parse(l.replace(/^\\uFEFF/,''))}catch{continue}cb(j)}return from+e+1};
 let days=[];try{days=fs.readdirSync(LOGS).map(f=>(/^판단-(\\d{4}-\\d\\d-\\d\\d)\\.jsonl$/.exec(f)||[])[1]).filter(d=>d&&d>=(A.since||'')).sort()}catch{}
-for(const d of days)end.dec[d]=tail(path.join(LOGS,'판단-'+d+'.jsonl'),A.dec[d]||0,r=>{if(!r.table||!r.t)return;const x=r.exploit||{};out.push(['d',{id:r.hand||null,ms:Date.parse(d+'T'+r.t+'+09:00'),day:d,me:r.me||'',t:r.table,n:r.n,pos:r.pos,cards:r.cards,action:r.action,src:r.source,sh:r.shovers,ch:x.changed??null,d:x.d??null,...(/"vsme"/.test(JSON.stringify(x))?{vsme:1}:{}),...(/잭팟/.test(r.reason||'')?{jp:1}:{})}])});
+for(const d of days)end.dec[d]=tail(path.join(LOGS,'판단-'+d+'.jsonl'),A.dec[d]||0,r=>{if(!r.table||!r.t)return;const x=r.exploit||{};out.push(['d',{id:r.hand||null,ms:Date.parse(d+'T'+r.t+'+09:00'),day:d,me:r.me||'',t:r.table,n:r.n,pos:r.pos,cards:r.cards,action:r.action,src:r.source,sh:r.shovers,ch:x.changed??null,d:x.d??null,...(/"vsme"/.test(JSON.stringify(x))?{vsme:1}:{}),...(/잭팟/.test(r.reason||'')?{jp:1}:{}),...(r.ab?{ab:r.ab}:{}),...(r.skipped?{sk:1}:{})}])});
 end.live=tail(path.join(LOGS,'live-hands.jsonl'),A.live||0,r=>{if(r.id)out.push(['l',{id:r.id,n:r.n,pl:r.pl,sp:r.sp,sd:r.sd}])});
 process.stdout.write('@@'+zlib.gzipSync(JSON.stringify({out,end})).toString('base64')+'@@');`;
 function pull(host, dir, a) {
