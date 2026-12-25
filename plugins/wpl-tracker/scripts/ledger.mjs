@@ -86,13 +86,13 @@ export function merge({ base = [], r = [], o = [], d = [], l = [], used = new Se
     if (!x) { x = { a, t, ms, lv: (/^AoF\s+(\S+)/.exec(t) || [])[1] || '기타', bb }; rows.push(x); index(x); }
     if ((x.rn || 0) > full(v)) continue;
     x.rn = full(v); x.net = v[0] / bb; x.vs = Object.fromEntries(Object.entries(v[2] || {}).map(([n, c]) => [n, +(c / bb).toFixed(4)]));
-    if (v[3] !== undefined) x.lu = v[3] ? [v[3][0], +(v[3][1] / bb).toFixed(4), v[3][2] ?? null] : null; if (v[4] != null) x.st = v[4]; if (v[5] != null) x.rake = +(v[5] / bb).toFixed(4); if (v[6] != null) x.tev = v[6];
+    if (v[3] !== undefined) x.lu = v[3] ? [v[3][0], +(v[3][1] / bb).toFixed(4), v[3][2] ?? null] : null; if (v[4] != null) x.st = v[4]; if (v[5] != null) x.rake = +(v[5] / bb).toFixed(4); if (v[6] != null) x.tev = v[6]; if (v[7] != null) x.mix = +(+v[7]).toFixed(2);
   }
   const tables = new Map(); for (const x of rows) (tables.get(x.t) || tables.set(x.t, []).get(x.t)).push(x);
   const order = () => { for (const a of tables.values()) a.sort((p, q) => p.ms - q.ms); };
   const upTo = (a, ms) => { let lo = 0, hi = a.length - 1, best = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].ms <= ms) { best = m; lo = m + 1; } else hi = m - 1; } return best; };
   order();
-  const fill = (x, h) => { x.id = h.id; x.a = h.a; x.n = h.n; x.me = h.me; x.o = h.o; if (h.lk) x.lk = h.lk; if (x.net == null) x.net = h.net; byId.set(h.id, x); };
+  const fill = (x, h) => { x.id = h.id; x.a = h.a; x.n = h.n; x.me = h.me; x.o = h.o; if (h.lk) x.lk = h.lk; if (h.bd) x.bd = h.bd; if (x.net == null) x.net = h.net; byId.set(h.id, x); };
   const left = [];
   for (const h of o) { if (byId.has(h.id)) { fill(byId.get(h.id), h); continue; } const x = (at.get(k(h.t, h.ms)) || []).find(z => !z.id && (same(z, h.a) || near(z.net, h.net))); if (x) fill(x, h); else left.push(h); }
   const fresh = [];
@@ -215,7 +215,7 @@ for(const s of h.Streets||[])for(const e of s.Entries||[]){const x=P(e.Name),a=S
 const me=h.HeroName,m=pl[me];if(!m)return null;const net=h.WonCoins||0,ops=Object.keys(pl).filter(n=>n!==me),w={};
 if(net>0)for(const n of ops)w[n]=Math.max(0,pl[n].put-pl[n].won);else if(net<0)for(const n of ops)w[n]=pl[n].won;const tot=Object.values(w).reduce((a,b)=>a+b,0);
 const lv=(/^AoF\\s+(\\S+)/.exec(h.Game||'')||[])[1]||'기타',tb=(/\\[(\\d+)\\]/.exec(h.Game||'')||[])[1]||'',act=x=>x.act||(x.put?'블라인드':'폴드');
-const r={id:+h.Id,ms:Date.parse(h.Date+'T'+(h.Time||'00:00:00')+'+09:00'),a:me,t:tb?'AoF '+lv+' ['+tb+']':'AoF '+lv,lv,bb:h.BB,n:ops.length+1,net:net/h.BB,me:[m.pos,h.HeroCards||m.cards||'',act(m)],o:ops.map(n=>[n,pl[n].pos,act(pl[n]),pl[n].cards||'',tot?+(net*w[n]/tot/h.BB).toFixed(4):0])};
+const r={id:+h.Id,ms:Date.parse(h.Date+'T'+(h.Time||'00:00:00')+'+09:00'),a:me,t:tb?'AoF '+lv+' ['+tb+']':'AoF '+lv,lv,bb:h.BB,n:ops.length+1,net:net/h.BB,...(h.Board?{bd:h.Board}:{}),me:[m.pos,h.HeroCards||m.cards||'',act(m)],o:ops.map(n=>[n,pl[n].pos,act(pl[n]),pl[n].cards||'',tot?+(net*w[n]/tot/h.BB).toFixed(4):0])};
 const s=r.o.filter(x=>x[2]==='올인');if(r.me[2]==='올인'&&s.length===1&&s[0][3]&&Math.abs(r.net)>=3){const e=EQ(cls(r.me[1]),cls(s[0][3]));if(e!=null){const k=20*(lv==='중수2'?.022:lv==='프로'?.021:.025);r.lk=[s[0][0],+(r.net-(2*e-1)*Math.abs(r.net)).toFixed(4),+(e*k).toFixed(4),+((1-e)*k).toFixed(4)]}}return r}
 const known=new Set(A.known||[]);let ids=[];try{ids=fs.readdirSync(CACHE).filter(f=>/^\\d+\\.json$/.test(f)).map(f=>+f.slice(0,-5)).filter(i=>i>A.from&&!known.has(i)).sort((a,b)=>a-b)}catch{}
 end.more=ids.length>A.max;ids=ids.slice(0,A.max);for(const i of ids){let r=null;try{r=hand(JSON.parse(fs.readFileSync(path.join(CACHE,i+'.json'),'utf8').replace(/^\\uFEFF/,'')))}catch{continue}if(r&&r.ms>0)out.push(['o',r]);end.last=i}
