@@ -428,6 +428,21 @@ const planOf = (o, { level, players }, cfg, W) => {
   if (R && sb && sb.n >= W.min) { const x = Math.max(0, Math.min(R.length - 1, (sb.f - W.p0) / W.step)), i = Math.floor(x), v = Math.round(R[i] + (x - i) * ((R[i + 1] ?? R[i]) - R[i])); if (v !== cw) { cw = v; cy = '이 사람 비율에 맞춤'; } }
   return { sb, bb, call: nash ? { w: BB[3], nash: BB[3], why: nw } : { w: cw ?? null, nash: BB[3], why: cy }, push: nash ? { w: SB[3], nash: SB[3], why: nw } : { w: SB[sl] ?? null, nash: SB[3], why: sy === '시작' ? '시작 폭' : sy === '계단' ? `${ss}번 이어서 접음` : sy } };
 };
+/* 자료 상태 — 장부에 쌓인 판을 날마다 세어 두고(파일이 그대로면 다시 안 읽음), 판단 서버가 읽은 마지막 판 번호를 시각으로 바꿈 */
+const COUNT_F = path.join(CACHE, 'count.json');
+export function dataView(now = Date.now()) {
+  const L = LG.open(DATA), C = readC(COUNT_F, {}), days = L.days(), today = LG.kstDay(now); let ch = false;
+  const size = d => { for (const r of [path.join(L.RAW, 'day'), L.OLD]) try { const s = fs.statSync(path.join(r, `${d}.jsonl.gz`)); return `${s.size}:${Math.round(s.mtimeMs)}`; } catch {} return ''; };
+  for (const d of days) { const k = size(d); if (C[d]?.k === k) continue; ch = true; const v = { n: 0, dec: 0, last: 0, lo: 0, hi: 0, lv: {} };
+    for (const h of L.day(d)) { v.n++; if (h.dec) v.dec++; if (h.ms > v.last) v.last = h.ms; if (h.id) { if (!v.lo || h.id < v.lo) v.lo = h.id; if (h.id > v.hi) v.hi = h.id; } v.lv[h.lv || '모름'] = (v.lv[h.lv || '모름'] || 0) + 1; }
+    C[d] = { k, v }; }
+  for (const d of Object.keys(C)) if (!days.includes(d)) { delete C[d]; ch = true; } if (ch) writeC(COUNT_F, C);
+  const when = id => { if (!id) return null; const d = days.filter(d => C[d].v.lo && C[d].v.lo <= id).pop(); if (!d) return null; if (id >= C[d].v.hi) return { ms: C[d].v.last, newer: 0 }; let ms = 0, newer = 0; for (const h of L.day(d)) if (h.id) { if (h.id <= id) ms = Math.max(ms, h.ms); else newer++; } return { ms: ms || null, newer: newer + days.filter(x => x > d).reduce((a, x) => a + C[x].v.n, 0) }; };
+  const sum = f => days.reduce((a, d) => a + f(C[d].v), 0), st = (() => { try { return Math.round(fs.statSync(L.STATE).mtimeMs); } catch { return null; } })(), z = { n: 0, dec: 0, lv: {} }, seen = s => s && { hands: s.hands, live: s.live, to: s.to || null, from: s.from || null, ...when(s.lastId) };
+  return { ok: true, at: now, total: sum(v => v.n), dec: sum(v => v.dec), from: days[0] || null, days: days.length, last: days.reduce((a, d) => Math.max(a, C[d].v.last), 0) || null, collected: st, today: { day: today, ...(({ n, dec, lv }) => ({ n, dec, lv }))(C[today]?.v || z) }, recent: days.slice(-7).reverse().map(d => [d, C[d].v.n, C[d].v.dec]),
+    hosts: HOSTS.map(h => { const c = readJ(hostFile(h)), g = c.good, x = g?.data, j = x?.judge; if (!g || now - Date.parse(g.at) > 2 * 864e5) return null; const fresh = now - Date.parse(g.at) < STALE_MS;
+      return { label: h.label, link: fresh, on: !!j && fresh && x.now - j.at < 60000, judge: j ? { at: j.at, startedAt: j.startedAt, code: j.code, strategy: j.strategy, seen: seen(j.seen) } : null, ready: seen(x?.ready), files: x?.files || null }; }).filter(Boolean) };
+}
 /* 컷오프·버튼이 혼자 올인했을 때 내가 받은 비율 — 장부에서 날마다 세어 둠(파일이 그대로면 다시 안 읽음). 한 번에 이틀치씩만 세어 화면을 막지 않음 */
 const FACED_F = path.join(CACHE, 'faced.json'), NASH_CALL = { 'CO→BTN': 9.2, 'CO→SB': 11.5, 'BTN→SB': 14.9, 'CO→BB': 14, 'BTN→BB': 18.4 };
 let facedC = null, facedAt = 0, facedSum = null;
@@ -805,6 +820,7 @@ async function ctl() {
   }
   if (cmd === 'history') return histView();
   if (cmd === 'allins') { let q = {}; try { q = JSON.parse(String(a1 || '{}')); } catch {} return { ok: true, ...allins({ before: +q.before || Infinity, ch: String(q.ch || ''), name: String(q.name || '') }) }; }
+  if (cmd === 'data') return dataView();
   if (cmd === 'map') { const m = readJ(MAPF, null); return m ? { ok: true, map: m } : { ok: false, error: '지도 파일이 아직 없어요' }; }
   if (cmd?.startsWith('auto')) {
     const now = Date.now(), snap = readJ(SNAP), cfg = cfgOf(snap), S = readKeep(AUTO, {}); if (!S) return { ok: false, error: '자동 조정 기록을 읽지 못했어요. 바꾼 것은 없어요' };
