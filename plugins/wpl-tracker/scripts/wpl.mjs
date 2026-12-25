@@ -291,7 +291,7 @@ function allins({ before = Infinity, ch = '', name = '' }) {
   return { list: out, more: false };
 }
 /* AI 자동 조정 — 규칙은 auto.mjs. 이음이가 10분마다 auto-tick 을 띄움. 모두 '직접'이면 추천만 적어 둠 */
-const autoView = (S, cfg) => ({ ok: true, at: S.at, lab: LAB.view(LAB.load(S.lab), cfg, Date.now()), mode: S.mode, recs: S.recs, note: S.note, own: S.own, log: S.log.slice(-40).reverse() });
+const autoView = S => ({ ok: true, at: S.at, lab: LAB.view(LAB.load(S.lab)), mode: S.mode, recs: S.recs, note: S.note, own: S.own, log: S.log.slice(-40).reverse() });
 function autoSample(s, cfg, now) {
   const V = lobbyView(s), seen = readJ(LOBSEEN), ch = {}, st = Object.values(s.pilots || {}).find(p => p?.cfg)?.status || {};
   for (const [c, m] of Object.entries(cfg.perCh || {})) { if (!(m > 0)) continue;
@@ -825,9 +825,9 @@ async function ctl() {
   if (cmd === 'map') { const m = readJ(MAPF, null); return m ? { ok: true, map: m } : { ok: false, error: '지도 파일이 아직 없어요' }; }
   if (cmd?.startsWith('auto')) {
     const now = Date.now(), snap = readJ(SNAP), cfg = cfgOf(snap), S = readKeep(AUTO, {}); if (!S) return { ok: false, error: '자동 조정 기록을 읽지 못했어요. 바꾼 것은 없어요' };
-    const st = AU.load(S), done = x => { writeKeep(AUTO, st); delete CJ[AUTO]; return { ...autoView(st, cfg), ...x }; };
+    const st = AU.load(S), done = x => { writeKeep(AUTO, st); delete CJ[AUTO]; return { ...autoView(st), ...x }; };
     const put = async patch => { const b = b64(JSON.stringify(patch)), rs = await Promise.all(HOSTS.map(h => one(h, ['set', b], `scripts\\pilot-ctl.mjs set ${b}`))); return sum(Object.fromEntries(HOSTS.map((h, i) => [h.label, rs[i]]))); };
-    if (cmd === 'auto') return autoView(st, cfg);
+    if (cmd === 'auto') return autoView(st);
     const lab = LAB.load(st.lab), playing = () => { const s = Object.values(snap?.pilots || {}).find(p => p?.cfg)?.status || {}; return !!cfg?.on && ['full', 'joining'].includes(s.phase) && (snap.tables || []).length > 0; };
     const labTurn = async () => {   // 전략 시험 한 차례: 점검 → 채점 → 채택·중단 → 다음 시험. 게임 컴퓨터가 받은 뒤에만 기록
       const L = LG.open(DATA), from = LG.kstDay(Math.min(now - 3 * 864e5, ...lab.runs.map(r => r.at))), rows = L.days().filter(d => d >= from).flatMap(d => L.day(d)), book = (() => { try { return fs.statSync(L.STATE).mtimeMs; } catch { return 0; } })(), judge = HOSTS.map(h => readJ(hostFile(h)).good?.data?.judge).find(Boolean);

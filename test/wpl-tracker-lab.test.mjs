@@ -13,10 +13,12 @@ test('진짜 차이가 없으면 거의 채택하지 않고, 크면 채택함', 
 });
 test('켜기 → 시험 → 채택 → 되돌리기', () => {
   const S = B.load(); assert.equal(B.turn(S, {}, [], now), null); assert.equal(B.abOf(S), null); S.on = true;
-  const cfg = { nash2: true, lv5Start: {} }, p = B.turn(S, cfg, [], now); assert.equal(p.ab.exps.length, 5); assert.equal(new Set(p.ab.exps.map(e => e.spot)).size, 5); cfg.ab = p.ab; assert.equal(B.turn(S, cfg, [], now), null);
+  const cfg = { nash2: true, lv5Start: {} }, p = B.turn(S, cfg, [], now); assert.equal(p.ab.exps.length, 4); assert.equal(new Set(p.ab.exps.map(e => e.spot)).size, 4); assert.ok(!p.ab.exps.some(e => e.spot === 'hu')); cfg.ab = p.ab; assert.equal(B.turn(S, cfg, [], now), null);
   const r = S.runs.find(x => x.spot === 'steal'), rows = Array.from({ length: 300 }, (_, i) => row(r, 'p' + i % 60, 'B', '폴드', '올인', 1 + i % 3)), q = B.turn(S, cfg, rows, now + 1); assert.equal(S.cur.steal, 's2'); assert.equal(q.ab.base.LOOSE_K, 1); assert.notEqual(q.ab.exps.find(e => e.spot === 'steal').set.LOOSE_D, 0.1);
   const u = B.undo(S, r.id, cfg, now + 2); assert.deepEqual(u.ab.base, {}); assert.equal(B.undo(S, r.id, cfg, now + 3), null); cfg.ab = u.ab; const w = B.turn(S, cfg, rows, now + 4); assert.equal(S.runs.find(x => x.spot === 'steal').opt, 's4'); assert.ok(w.ab);
-  const h = S.runs.find(x => x.spot === 'hu'), H = Array.from({ length: 300 }, (_, i) => ({ ...row(h, 'p' + i % 60, 'B', '폴드', '올인', 2 + i % 3), n: 2 })), k = B.turn(S, cfg, H, now + 5); assert.equal(k.nash2, false); cfg.nash2 = false; cfg.ab = k.ab; assert.equal(S.runs.find(x => x.spot === 'hu').opt, 'h1'); assert.equal(B.undo(S, h.id, cfg, now + 6).nash2, true);
+  S.log.push({ spot: 'sb', opt: 'p1', cur: 'p0', end: now, how: 'same' }); S.runs = S.runs.filter(x => x.spot !== 'sb'); cfg.ab = B.turn(S, cfg, [], now + 5).ab; const h = S.runs.find(x => x.spot === 'sb'); assert.equal(h.opt, 'p-');
+  const H = Array.from({ length: 300 }, (_, i) => ({ ms: now, n: 3, net: 2 + i % 3, o: [['p' + i % 60, 'BB', '폴드']], me: ['SB', '', '올인'], dec: { pos: 'SB', sh: [], action: '올인', ab: [h.id, 'B', '폴드', '올인'] } })), k = B.turn(S, cfg, H, now + 6);
+  assert.deepEqual(k.lv5Start.프로, { sb: 2, bb: 3 }); assert.deepEqual(k.lv5Start.초보, { sb: 3, bb: 4 }); cfg.lv5Start = k.lv5Start; cfg.ab = k.ab; assert.deepEqual(B.undo(S, h.id, cfg, now + 7).lv5Start, {});
   S.on = false; cfg.ab = B.abOf(S); assert.equal(cfg.ab, null);
 });
 test('점검에 걸리면 시험만 쉼', () => {
