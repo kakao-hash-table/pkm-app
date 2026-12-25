@@ -1309,7 +1309,8 @@ function keeper() {
     }
   };
   setInterval(() => fbFill(readJ(SNAP)).catch(() => {}), 15000);
-  setInterval(() => { try { const p = spawn(process.execPath, [SELF, 'ctl', 'auto-tick', ...process.argv.slice(2).filter(a => a.startsWith('--') && a !== '--stream')], { stdio: 'ignore' }); p.on('error', () => {}); os.setPriority(p.pid, 15); } catch {} }, 10 * 60000);
+  let tickAt = 0; setInterval(() => { const n = Date.now(); if (n - Math.max(tickAt, readJ(AUTO, {})?.at || 0) < 10 * 60000 - 5000) return; tickAt = n - 8 * 60000;   // 마지막으로 돈 때부터 10분 — 이음이가 새로 떠도 처음부터 다시 세지 않음. 못 돌았으면 2분 뒤 다시
+    try { const p = spawn(process.execPath, [SELF, 'ctl', 'auto-tick', ...process.argv.slice(2).filter(a => a.startsWith('--') && a !== '--stream')], { stdio: 'ignore' }); p.on('error', () => {}); os.setPriority(p.pid, 15); } catch {} }, 30000);
   // 판 장부: 10분마다 게임 컴퓨터에서 새로 생긴 것만 받아 더함(읽기만) · 채점표는 6시간마다
   let book = null; const bookRun = () => {
     if (book) return; const log = path.join(CACHE, 'ledger.log'), score = ageOf(path.join(DATA, '채점표.md')) > 6 * 36e5;
