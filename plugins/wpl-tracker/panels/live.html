@@ -437,7 +437,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     if (a >= 1e8) return `${s}${String(+(a / 1e8).toFixed(a >= 1e10 ? 0 : a >= 1e9 ? 1 : 2)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}억`;
     if (a >= 1e4) return `${s}${Math.round(a / 1e4).toLocaleString('ko-KR')}만`;
     return `${s}${Math.round(a).toLocaleString('ko-KR')}`; };
-  const signed = n => n == null ? '—' : n > 0 ? `+${won(n)}` : n < 0 ? won(n) : '0';
+  const signed = n => n == null ? '—' : won(n) === '0' || won(n) === '−0' ? '0' : n > 0 ? `+${won(n)}` : won(n);
   const bb = n => n == null ? '—' : `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(Math.round(n * 10) / 10).toLocaleString('ko-KR')}bb`;
   const tone = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
   // 등급별 빅 블라인드 금액 — bb 옆에 금액을 같이 보여 줄 때 씀. 등급을 모르면(예: '중수'로 합친 기록) bb 만 보임

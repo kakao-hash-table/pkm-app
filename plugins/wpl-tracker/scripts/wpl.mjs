@@ -503,7 +503,7 @@ if (mode === 'asset') {
     sub: a.away ? `접속 안 함 · ${mdhm(a.at)} 값 · 합에서 뺌` : a.gold == null ? `잔고 못 읽음 · 합에서 뺌` : a.err ? `연결 끊김 · ${hm(a.at)} 값` : `테이블 ${a.tables}개` }));
   const ses = s.tables.map(t => session(t.name)).filter(Boolean), sum = ses.reduce((a, r) => a + r.net, 0);
   const delta = start ? total - start.total : 0;
-  const op = readJ(OPP), day = Object.keys(op).sort().pop(), DAY = dayData(op, day, null);
+  const op = readJ(OPP), day = LG.kstDay(Date.now()), DAY = dayData(op, day, null);
   // 보유가 크게 바뀐 까닭 — 모든 테이블의 최근 올인 판(내 패 대 상대 패) 가운데 새것 두 판. 블라인드만 오간 판은 뺌
   const moved = s.tables.flatMap(t => (t.allins || []).map(a => [t, a])).sort(([, x], [, y]) => String(y.at).localeCompare(String(x.at))).slice(0, 2);
   const pz = prizeInfo(s);
@@ -731,7 +731,7 @@ function liveView(s) {
   if (s.error) return { at: s.at, error: s.error, detail: s.detail || null, hosts: HOSTS.map(h => ({ host: h.host, label: h.label })) };
   const r1 = x => Math.round(x * 10) / 10;
   const H = readC(HIST, []), key = acctKey(s), today = H.filter(p => p.total != null && dayOf(p.t) === dayOf(s.at) && (p.k || '') === key);
-  const op = readC(OPP), day = Object.keys(op).sort().pop(), DAY = dayData(op, day, null), O = DAY.opp || {};
+  const op = readC(OPP), day = LG.kstDay(Date.now()), DAY = dayData(op, day, null), O = DAY.opp || {};
   const here = {}; for (const t of s.tables || []) for (const o of t.opps || (t.opponents || []).map(name => ({ name }))) (here[o.name] ||= { o, tables: [] }).tables.push(String(t.name).replace(/^AoF\s+/, '').replace(/ · [^·]+$/, ''));
   const badgeOf = o => o ? (o.style === '균형형' ? '균형형' : typeBadge(o.type) || (o.exploit ? '익스' : null)) : null;
   const cand = Object.entries(O).filter(([n, o]) => o.net || here[n]), many = new Set(cand.slice().sort(([, a], [, b]) => b.hands - a.hands).slice(0, 10).map(([n]) => n));   // 많이 친 상대는 오간 돈이 작아도 남김('같이 친 판 많은 순')
