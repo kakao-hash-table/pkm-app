@@ -16,9 +16,8 @@ export const OPTS = {
 export const LIVE = { made: 3, days: 14 };
 export const optOf = (spot, id, S) => OPTS[spot]?.find(o => o[0] === id) || (m => m && [m.id, m.name, m.set, null, m.when])((S?.made || []).find(m => m.spot === spot && m.id === id));
 const pcs = v => Math.round(v * 100), band = ([a, b], u) => a <= 0 ? `${pcs(b)}% 아래` : b >= 1 ? `${pcs(a)}% 넘게` : `${pcs(a)}~${pcs(b)}%`;
-/** 지금 연 채널의 방 등급. 모르면 null */
-export const levelsOf = cfg => { const L = new Set(Object.entries(cfg?.perCh || {}).filter(([, n]) => n > 0).map(([c]) => (/초보|중수|프로/.exec(c) || [])[0]).filter(Boolean)); return L.size ? [...L] : null; };
-const reach = (w, cfg) => { const L = levelsOf(cfg); return !w?.lv || !L || w.lv.some(l => L.includes(l)); };   // 지금 안 치는 방의 전략은 시험해도 판이 안 쌓임
+/** 방 등급은 평균일 뿐이라 전략 조건으로 안 씀 — 같은 상황이면 어느 방이든 같게. 등급을 붙여 만든 옛 후보는 시험하지 않고 치움 */
+const reach = w => !w?.lv;
 /** 조건을 말로 */
 export function whenText(w, spot) {
   if (!w || !Object.keys(w).length) return '모든 상대에게'; const T = [], recv = spot === 'steal' || spot === 'bb';
@@ -28,7 +27,8 @@ export function whenText(w, spot) {
 /** 찾아낸 것을 후보에 더함 → 새로 더한 것들. 같은 것은 한 번만, 자리마다 기다리는 것은 LIVE.made 개까지 */
 export function take(S, found, now) {
   const key = m => JSON.stringify([m.spot, m.set, m.when || {}]), had = new Set(S.made.map(key)), out = [];
-  for (const f of found || []) { if (!OPTS[f.spot] || !f.set || had.has(key(f))) continue; const tested = id => S.log.some(l => l.opt === id) || S.runs.some(r => r.opt === id), wait = S.made.filter(m => m.spot === f.spot && !tested(m.id)); if (wait.length >= LIVE.made) continue;
+  S.made = S.made.filter(m => reach(m.when) || S.rules.some(r => r.id === m.id) || S.runs.some(r => r.opt === m.id));
+  for (const f of found || []) { if (!reach(f.when) || !OPTS[f.spot] || !f.set || had.has(key(f))) continue; const tested = id => S.log.some(l => l.opt === id) || S.runs.some(r => r.opt === id), wait = S.made.filter(m => m.spot === f.spot && reach(m.when) && !tested(m.id)); if (wait.length >= LIVE.made) continue;
     const m = { id: `m${++S.mseq}`, spot: f.spot, name: f.name, set: f.set, ...(f.when && Object.keys(f.when).length ? { when: f.when } : {}), at: now, est: f.est, ch: f.ch, who: f.who, per: f.per }; S.made.push(m); had.add(key(m)); out.push(m); }
   S.made = S.made.filter(m => now - m.at < 90 * 864e5 || S.rules.some(r => r.id === m.id) || S.runs.some(r => r.opt === m.id)).slice(-60); return out;
 }
@@ -65,7 +65,7 @@ export function verdict(s, run, now) {
 export function nextOpt(S, spot, cfg, now) {
   const c = curOf(S, spot);
   const moved = o => { if (!o[3]) return true; const p = o[3](cfg), was = step('sb', 0)(cfg); return JSON.stringify(p) !== JSON.stringify(was); };   // 이미 끝 단계면 더 옮길 수 없음
-  const rested = id => !S.log.some(l => l.spot === spot && l.opt === id && now - l.end < RULE.rest), m = S.made.filter(m => m.spot === spot && now - m.at < LIVE.days * 864e5 && rested(m.id) && reach(m.when, cfg) && !S.rules.some(r => r.id === m.id)).sort((a, b) => (b.per || 0) - (a.per || 0))[0]; if (m) return optOf(spot, m.id, S);
+  const rested = id => !S.log.some(l => l.spot === spot && l.opt === id && now - l.end < RULE.rest), m = S.made.filter(m => m.spot === spot && now - m.at < LIVE.days * 864e5 && rested(m.id) && reach(m.when) && !S.rules.some(r => r.id === m.id)).sort((a, b) => (b.per || 0) - (a.per || 0))[0]; if (m) return optOf(spot, m.id, S);
   return OPTS[spot].find(o => o[0] !== c && moved(o) && !S.log.some(l => l.spot === spot && l.opt === o[0] && l.cur === c && now - l.end < RULE.rest)) || null;
 }
 /** 채택한 값 — 처음 값이면 아무것도 안 보냄. 설정으로 옮긴 것(to)은 여기 없음 */
@@ -78,7 +78,7 @@ export function turn(S, cfg, rows, now) {
   const patch = {}; S.res = {};
   for (const r of [...S.runs]) {
     if (/sb|bb/.test(r.spot) && r.key !== JSON.stringify(cfg.lv5Start || {})) { end(S, r, 'moved', null, now); continue; }   // 사람이 기준을 바꾸면 처음부터
-    if (!reach(optOf(r.spot, r.opt, S)?.[4], cfg)) { end(S, r, 'moved', null, now); continue; }
+    if (!reach(optOf(r.spot, r.opt, S)?.[4])) { end(S, r, 'moved', null, now); continue; }
     const s = stat(points(rows, r)), v = verdict(s, r, now); S.res[r.id] = { n: s.n, who: s.who, m: +s.m.toFixed(3), se: Number.isFinite(s.se) ? +s.se.toFixed(3) : null };
     if (S.on && !v && r.opt[0] !== 'm' && s.n < RULE.stopN && nextOpt(S, r.spot, cfg, now)?.[0][0] === 'm') { end(S, r, 'moved', null, now); continue; }   // 지난 판에서 나아 보인 것을 먼저 시험
     if (!v || !S.on) continue; const o = optOf(r.spot, r.opt, S), l = end(S, r, v, S.res[r.id], now);

@@ -1340,7 +1340,7 @@ function keeper() {
     const run = findRun(); if (finding || !run) return; const lab = (readKeep(AUTO, {}) || {}).lab, C = readJ(FINDCFG, null), now = Date.now(); if (!lab?.on || !C || now - (C.last || 0) < 3 * 36e5) return;
     const L = LG.open(DATA), rows = L.days().slice(-2).flatMap(d => L.day(d)); if (!RV.due(C.last || 0, rows, now)) return;
     const save = x => writeKeep(FINDCFG, { ...readJ(FINDCFG, {}), ...x }), fd = fs.openSync(FINDLOG, 'w'); save({ last: now });
-    finding = spawn('/bin/bash', [run, FIND, JSON.stringify(LAB.baseOf(LAB.load(lab)))], { stdio: ['ignore', fd, fd], env: { ...process.env, LANES: '2', WPL_HOST: HOSTS[0].host, LVS: (LAB.levelsOf(cfgOf(readJ(SNAP))) || []).join(','), PATH: `${path.dirname(process.execPath)}:${process.env.PATH}` } }); fs.closeSync(fd);
+    finding = spawn('/bin/bash', [run, FIND, JSON.stringify(LAB.baseOf(LAB.load(lab)))], { stdio: ['ignore', fd, fd], env: { ...process.env, LANES: '2', WPL_HOST: HOSTS[0].host, PATH: `${path.dirname(process.execPath)}:${process.env.PATH}` } }); fs.closeSync(fd);
     try { os.setPriority(finding.pid, 15); } catch {} finding.on('error', e => { finding = null; save({ err: e.message }); }); finding.on('exit', c => { finding = null; save({ err: c === 0 ? null : readText(FINDLOG).trim().split('\n').pop().slice(0, 200) || `끝난 코드 ${c}` }); });
   };
   setTimeout(findTick, 90000); setInterval(findTick, 5 * 60000);
