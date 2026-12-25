@@ -1156,7 +1156,7 @@ async function oppHistView() {
   return { items: shown.flatMap(g => oppHistItems(g.d, g.tab, g.idp)), note };
 }
 
-/* 보유 대조 — 게임 컴퓨터가 '판 손익으로 이어 센 보유'와 '잔고 + 방 칩'이 3천만 넘게 20초 이상 어긋났다고 하면(goldChk) 보유대조.jsonl 에 한 줄, 알림 하나(아래 alertView) */
+/* 보유 대조 — 게임 컴퓨터가 '판 손익으로 이어 센 보유'와 '잔고 + 방 칩'이 3천만 넘게 20초 이상 어긋났다고 하면(goldChk) 보유대조.jsonl 에 한 줄만 남긴다. 알림은 너무 잦아 뺐음(2026-12-25 사용자 요청) */
 const GOLDLOG = path.join(DATA, '보유대조.jsonl');
 const goldPrize = (c, prizes) => { const d = c.raw - c.total; return (prizes || []).find(x => d > 0 && Math.abs(x.amount - d) <= d * 0.02 && Math.abs(Date.parse(x.at) - c.id) < 180000) || null; };   // 차이가 방금 받은 피기·잭팟과 같은 금액인지
 let goldSaid = null;
@@ -1187,8 +1187,6 @@ function alertView(now = Date.now()) {
         for (const w of p.status?.warn || []) if (w?.key && !(w.key === 'people' && p.status.warn.some(x => x.key === 'scan'))) bad[w.key] = [T[w.key] || '자동 운영을 확인해 주세요', String(w.text || ''), 0];
       }
     }
-    const g = c.good?.goldChk;   // 보유 대조: 자동 운영이 꺼져 있어도 알림. 생긴 지 10분까지 보임, 한 건에 한 번
-    if (g?.id && now - Date.parse(g.at) < GAP && now - seen < GAP) { const z = goldPrize(g, c.good.prizes); bad[`gold${g.id}`] = ['보유 금액이 서로 안 맞아요', `판 손익으로 센 보유 ${won(g.total)}, 잔고와 방 칩을 더한 값 ${won(g.raw)} — ${won(g.raw - g.total, true)} 차이가 ${g.sec}초 이어졌어요${z ? `. 방금 받은 ${z.kind}와 같은 금액이라 보상일 수 있어요` : ''}`, 0]; }
     for (const k of new Set([...Object.keys(bad), ...Object.keys(old).filter(x => x.startsWith(`${h.host}:`)).map(x => x.slice(h.host.length + 1))])) {
       const id = `${h.host}:${k}`, o = old[id] && now - old[id].last < GAP ? old[id] : null;
       if (!bad[k]) { if (o) st[id] = o; continue; }
