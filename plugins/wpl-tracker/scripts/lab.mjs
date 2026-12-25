@@ -18,6 +18,21 @@ export const optOf = (spot, id, S) => OPTS[spot]?.find(o => o[0] === id) || (m =
 const pcs = v => Math.round(v * 100), band = ([a, b], u) => a <= 0 ? `${pcs(b)}% 아래` : b >= 1 ? `${pcs(a)}% 넘게` : `${pcs(a)}~${pcs(b)}%`;
 /** 방 등급은 평균일 뿐이라 전략 조건으로 안 씀 — 같은 상황이면 어느 방이든 같게. 등급을 붙여 만든 옛 후보는 시험하지 않고 치움 */
 const reach = w => !w?.lv;
+/** 전략이 실제로 하는 일을 말로 — 화면의 설명. 찾아낸 전략(m…)은 바꾸는 값으로 설명을 만듦 */
+const LOOSE = (k, n, d) => `중수·프로 3·4명 방에서만 달라요. 그 자리에서 올인을 내시보다 ${k}${n}번 넘게 보여 준 상대에게만, 계산한 이득이 ${d}bb를 넘으면 범위표보다 넓게 받아요`;
+const DESC = {
+  s0: LOOSE('1.4배 넘게 하고 ', 30, 0.2), s2: LOOSE('자주 하고 ', 10, 0.1), s4: `${LOOSE('자주 하고 ', 10, 0.05)}. 상대가 좁혀 오면 손해일 수 있는 패도 받아요`, 's-': LOOSE('1.6배 넘게 하고 ', 30, 0.25),
+  p0: '빅이 콜을 자주 하면 좁게, 드물게 하면 넓게. 미리 정한 단계 표에서 골라 올인해요', p1: '단계 표로 고른 뒤, 빅의 콜 빈도로 만든 이득표를 보고 이득인 패는 더하고 손해인 패는 빼요', 'p-': '단계 표는 그대로 쓰되 처음부터 한 칸 넓게 올인해요',
+  b0: '단계 표로 고른 뒤, 이득표에서 0.1bb 넘게 이득인 패는 더 받고 그만큼 손해인 패는 접어요', 'b-': '이득표에서 0.05bb만 이득이어도 더 받아요', 'b+': '이득표에서 0.2bb 넘게 이득일 때만 더 받아요', 'c-': '단계 표는 그대로 쓰되 처음부터 한 칸 좁게 받아요',
+  f0: '범위표로는 접을 패라도 상대 기록으로 계산한 이득이 0.35bb를 넘으면 올인해요', 'f-': '계산한 이득이 0.25bb만 넘어도 올인해요. 지금보다 넓어요', 'f+': '계산한 이득이 0.5bb를 넘어야 올인해요. 지금보다 좁아요',
+};
+const PART = { L_match: '상대 기록으로 답을 바꾸지 않아요. 맞춤도 단계 표도 끄고 정해 둔 범위표 그대로 쳐요', L_steps: '단계 표를 끄고 쳐요', L_flex: '맞춤을 넓히고 줄이는 규칙을 끄고 쳐요', L_callcap: '중수·프로방에서 맞춤 콜을 막는 규칙을 끄고 쳐요' };
+export function descOf(o) {
+  if (!o) return ''; if (DESC[o[0]]) return DESC[o[0]]; const s = o[2] || {}, T = Object.keys(s).filter(k => PART[k] && s[k] === false).map(k => PART[k]);
+  if (s.START_SB) T.push(`스몰 올인을 처음부터 ${Math.abs(s.START_SB)}칸 ${s.START_SB < 0 ? '넓게' : '좁게'} 시작해요`); if (s.START_BB) T.push(`빅 콜을 처음부터 ${Math.abs(s.START_BB)}칸 ${s.START_BB < 0 ? '좁게' : '넓게'} 시작해요`);
+  if (s.FLEX1 != null) T.push(`계산한 이득이 ${s.FLEX1}bb를 넘으면 범위표 밖이라도 올인해요`); if (s.OPT_S) T.push('이득표를 보고 이득인 패는 더하고 손해인 패는 빼요'); if (s.OPT_B_M != null) T.push(`이득표에서 ${s.OPT_B_M}bb 넘게 이득이면 더 받아요`); if (s.LOOSE_D != null) T.push(`중수·프로 3·4명 방에서 계산한 이득이 ${s.LOOSE_D}bb를 넘으면 더 넓게 받아요`);
+  return T.join('. ');
+}
 /** 조건을 말로 */
 export function whenText(w, spot) {
   if (!w || !Object.keys(w).length) return '모든 상대에게'; const T = [], recv = spot === 'steal' || spot === 'bb';
@@ -48,6 +63,13 @@ export function points(rows, run) {
     if (d.action !== '올인' || h.me?.[2] !== '올인') continue;
     out.push({ ms: h.ms, who: rival(h, run.spot) || '?', v: a[1] === 'B' ? gain(h) : -gain(h) }); }
   return out.sort((a, b) => a.ms - b.ms);
+}
+/** 지금 시험마다 실제로 친 판 — n 시험에 들어간 판, a·b 지금/새 전략으로 친 판, diff 두 답이 달랐던 판, last 그중 최근 것 */
+export function tally(rows, runs, keep = 5) {
+  const T = Object.fromEntries(runs.map(r => [r.id, { n: 0, a: 0, b: 0, diff: 0, last: [] }])), sp = Object.fromEntries(runs.map(r => [r.id, r.spot]));
+  for (const h of rows) { const a = h.dec?.ab, t = a && T[a[0]]; if (!t) continue; t.n++; t[a[1] === 'B' ? 'b' : 'a']++; if (a[2] === a[3]) continue; t.diff++;
+    t.last.push({ ms: h.ms, table: String(h.t || '').replace(/^AoF\s+/, ''), cards: h.me?.[1] || '', pos: h.dec.pos, who: rival(h, sp[a[0]]) || '', a: a[2], b: a[3], arm: a[1], did: h.me?.[2] || '', net: h.net ?? null, luck: h.lu?.[1] ?? null }); }
+  for (const k in T) T[k].last = T[k].last.sort((x, y) => y.ms - x.ms).slice(0, keep); return T;
 }
 const mean = P => P.length ? P.reduce((s, p) => s + p.v, 0) / P.length : 0;
 export function stat(P) {
@@ -116,7 +138,7 @@ export function health({ now, rows, playing, judge, collected, S }) {
 /** 점검에 걸리면 시험만 쉼. 채택한 값은 그대로 둠 */
 export const holdOf = H => H.filter(x => x.stop && x.ok === false).map(x => x.name).join(', ');
 export const view = S => ({ on: S.on, hold: S.hold, health: S.health, rule: RULE,
-  spots: Object.keys(OPTS).map(k => { const r = S.runs.find(x => x.spot === k), nm = id => { const o = optOf(k, id, S); return o ? `${o[4] ? `${whenText(o[4], k)} — ` : ''}${o[1]}` : id; }, own = S.rules.filter(x => x.spot === k).map(x => nm(x.id)); return { spot: k, name: SPOTS[k], cur: [nm(curOf(S, k)), ...own].join(' / '), wait: S.made.filter(m => m.spot === k && !S.log.some(l => l.opt === m.id) && r?.opt !== m.id && !S.rules.some(x => x.id === m.id)).map(m => ({ name: nm(m.id), at: m.at, est: m.est, ch: m.ch })), run: r ? { id: r.id, to: nm(r.opt), at: r.at, ...(S.res[r.id] || { n: 0, who: 0 }) } : null }; }),
+  spots: Object.keys(OPTS).map(k => { const r = S.runs.find(x => x.spot === k), nm = id => { const o = optOf(k, id, S); return o ? `${o[4] ? `${whenText(o[4], k)} — ` : ''}${o[1]}` : id; }, own = S.rules.filter(x => x.spot === k).map(x => nm(x.id)); return { spot: k, name: SPOTS[k], use: [{ name: optOf(k, curOf(S, k), S)?.[1], desc: descOf(optOf(k, curOf(S, k), S)) }, ...S.rules.filter(x => x.spot === k).map(x => { const o = optOf(k, x.id, S); return { name: o?.[1] || x.id, when: whenText(x.when, k), desc: descOf(o || [x.id, '', x.set]) }; })], cur: [nm(curOf(S, k)), ...own].join(' / '), wait: S.made.filter(m => m.spot === k && reach(m.when) && !S.log.some(l => l.opt === m.id) && r?.opt !== m.id && !S.rules.some(x => x.id === m.id)).map(m => ({ name: nm(m.id), at: m.at, est: m.est, ch: m.ch })), run: r ? { id: r.id, to: nm(r.opt), name: optOf(k, r.opt, S)?.[1] || r.opt, when: whenText(optOf(k, r.opt, S)?.[4], k), desc: descOf(optOf(k, r.opt, S)), at: r.at, ...(S.res[r.id] || { n: 0, who: 0 }) } : null }; }),
   log: S.log.slice(-20).reverse().map(l => ({ ...l, name: SPOTS[l.spot], to: (o => o ? `${o[4] ? `${whenText(o[4], l.spot)} — ` : ''}${o[1]}` : l.opt)(optOf(l.spot, l.opt, S)) })) });
 /** 알림에 낼 소식 — 새로 만든 전략과 끝난 시험만, 새것부터 */
 export function news(S, now) {

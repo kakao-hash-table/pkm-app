@@ -21,6 +21,12 @@ test('켜기 → 시험 → 채택 → 되돌리기', () => {
   assert.deepEqual(k.lv5Start.프로, { sb: 2, bb: 3 }); assert.deepEqual(k.lv5Start.초보, { sb: 3, bb: 4 }); cfg.lv5Start = k.lv5Start; cfg.ab = k.ab; assert.deepEqual(B.undo(S, h.id, cfg, now + 7).lv5Start, {});
   S.on = false; cfg.ab = B.abOf(S); assert.equal(cfg.ab, null);
 });
+test('화면 자료: 고를 수 있는 전략마다 설명이 있고, 시험별 판을 맞게 셈', () => {
+  for (const L of Object.values(B.OPTS)) for (const o of L) assert.ok(B.descOf(o).length > 10, o[0]); assert.match(B.descOf(['m1', '', { L_match: false }]), /범위표 그대로/);
+  const S = B.load({ on: true }); B.turn(S, {}, [], now); const v = B.view(S).spots.find(x => x.spot === 'steal'); assert.ok(v.use[0].desc && v.run.desc && v.run.name);
+  const r = { id: 'steal-1', spot: 'steal' }, t = B.tally([row(r, '가', 'B', '폴드', '올인', 3, 1), row(r, '나', 'A', '올인', '올인', 3, 2), row(r, '다', 'A', '올인', '폴드', -1, 3), row({ id: 'x' }, '라', 'A', '올인', '폴드', 1, 4)], [r])['steal-1'];
+  assert.deepEqual([t.n, t.a, t.b, t.diff], [3, 2, 1, 2]); assert.deepEqual(t.last.map(h => h.who), ['다', '가']);
+});
 test('점검에 걸리면 시험만 쉼', () => {
   const S = B.load({ on: true, cur: { bb: 'b-' } }); B.turn(S, {}, [], now); const ok = Array.from({ length: 200 }, () => ({ ms: now, net: 0, n: 3, o: [], me: ['BB', '', '폴드'], dec: { pos: 'BB', action: '폴드', sh: [] } })), base = { now, playing: false, S };
   assert.equal(B.holdOf(B.health({ ...base, rows: ok })), ''); const bad = ok.map((h, i) => i % 10 ? h : { ...h, me: ['BB', '', '올인'] }); S.hold = B.holdOf(B.health({ ...base, rows: bad })); assert.equal(S.hold, '답대로 누르기'); assert.deepEqual(B.abOf(S), { on: false, base: { OPT_B_M: 0.05 }, exps: [] });
