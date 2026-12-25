@@ -93,7 +93,7 @@ table.g tr.pick td{font-weight:700}table.g tr.no td{color:var(--mute)}
 .field{padding:12px 0;border-bottom:1px solid var(--line)}
 .field>label,.field>.lab{display:block;font-weight:600;margin-bottom:6px}
 .hint{margin:6px 0 0;font-size:13px;color:var(--mute)}
-.ds{margin:8px 0 0}.ds>div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-top:1px solid var(--line)}.ds dt{color:var(--mute);flex:none}.ds dd{margin:0;text-align:right;min-width:0}.ds7 td:first-child,.ds7 th:first-child{text-align:left;padding-left:0}#p-map h2.gap{margin-top:32px}.ds small{display:block;font-size:13px;line-height:1.45}
+.ds{margin:8px 0 0}.ds>div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-top:1px solid var(--line)}.ds dt{color:var(--mute);flex:none}.ds dd{margin:0;text-align:right;min-width:0}.ds7 td:first-child,.ds7 th:first-child{text-align:left;padding-left:0}#p-map h2{margin-top:20px}.ds small{display:block;font-size:13px;line-height:1.45}
 .st{margin:4px 0 0;font-size:13px;min-height:1em;color:var(--mute)}.st.bad{color:var(--warn)}
 .time{display:flex;align-items:center;gap:8px}
 input[type=time]{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);min-height:44px}
@@ -423,17 +423,24 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   </section>
 
   <section id="p-map" class="mp" role="tabpanel" aria-labelledby="tab-map" hidden>
+    <div class="seg big" role="group" aria-label="관리 종류"><button type="button" data-gv="data" aria-pressed="true">자료</button><button type="button" data-gv="check" aria-pressed="false">점검<span id="hc-n"></span></button><button type="button" data-gv="map" aria-pressed="false">지도</button></div>
+    <div id="g-data">
     <h2>자료 상태</h2>
     <div id="ds-b"></div>
-    <h2 class="gap">스스로 점검</h2>
+    </div>
+    <div id="g-check" hidden>
+    <h2>스스로 점검</h2>
     <p class="hint">10분마다 살펴요. 판단이나 기록에 이상이 있으면 전략 시험을 쉬었다가, 풀리면 다시 시작해요</p>
     <div id="hc-b"></div>
-    <h2 class="gap">지도</h2>
+    </div>
+    <div id="g-map" hidden>
+    <h2>지도</h2>
     <p class="hint">자동 운영이 하는 일을 한곳에 모은 지도예요. 코드가 바뀌면 같이 바뀌어요. 여기서는 보기만 해요</p>
     <label class="find">찾기 <input type="search" id="mp-q" autocomplete="off" placeholder="하는 일, 설정, 파일 이름"></label>
     <div class="seg wrapseg" id="mp-k" role="group" aria-label="보는 방법"><button type="button" data-mk="goal" aria-pressed="true">하는 일</button><button type="button" data-mk="part" aria-pressed="false">부품</button><button type="button" data-mk="act" aria-pressed="false">동작</button><button type="button" data-mk="cfg" aria-pressed="false">설정·자료</button><button type="button" data-mk="log" aria-pressed="false">바뀐 기록</button></div>
     <p class="hint" id="mp-hint"></p>
     <div id="mp-b"></div>
+    </div>
   </section>
 </main>
 <dialog id="who" aria-labelledby="who-h"><div class="top"><h2 id="who-h"></h2><button type="button" class="b" id="who-x">닫기</button></div><div id="who-b"></div></dialog>
@@ -467,7 +474,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const SUIT = { s: '♠', h: '♥', d: '♦', c: '♣' };
   const cards = c => c ? c.split(' ').map(x => `<span class="${x[1] === 'h' || x[1] === 'd' ? 'r' : ''}">${esc(x[0] + (SUIT[x[1]] || x[1] || ''))}</span>`).join('') : '패 안 보임';
 
-  let D = null, lastGold = null, lastAt = 0, connErr = '', tab = 'now', nowView = 'tb', histView = 'rec', oppView = 'today', scope = 'me', ch = '전체';
+  let D = null, lastGold = null, lastAt = 0, connErr = '', tab = 'now', nowView = 'tb', histView = 'rec', mapView = 'data', oppView = 'today', scope = 'me', ch = '전체';
   const at = k => ({ rec: tab === 'hist' && histView === 'rec', ht: tab === 'hist' && histView === 'tab', ha: tab === 'hist' && histView === 'all', opp: tab === 'hist' && histView === 'opp' })[k];
   const inCh = n => ch === '전체' || String(n || '').startsWith(ch) || String(n) === '중수' && ch.startsWith('중수');
   const ST = { jp: {}, opphist: {} };   // 잭팟·피기(게임 컴퓨터의 수집 기록)와 상대 누적(판 장부) — 탭을 열 때 한 번 가져옴(10분 캐시)
@@ -497,8 +504,9 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   const segTo = (attr, v) => document.querySelectorAll(`[data-${attr}]`).forEach(b => b.setAttribute('aria-pressed', b.dataset[attr] === v));
   document.addEventListener('click', e => {
-    const b = e.target.closest('button[data-nv],button[data-hv],button[data-chs]'); if (!b) return; const d = b.dataset;
+    const b = e.target.closest('button[data-nv],button[data-hv],button[data-gv],button[data-chs]'); if (!b) return; const d = b.dataset;
     if (d.nv) { nowView = d.nv; segTo('nv', nowView); $('#v-tb').hidden = nowView !== 'tb'; $('#v-lob').hidden = nowView !== 'lob'; }
+    else if (d.gv) { mapView = d.gv; segTo('gv', mapView); for (const k of ['data', 'check', 'map']) $(`#g-${k}`).hidden = k !== mapView; }
     else if (d.hv) { histView = d.hv; segTo('hv', histView); for (const k of ['rec', 'tab', 'all', 'opp']) $(`#h-${k}`).hidden = k !== histView; }
     else { ch = d.chs; lobPick = ch === '전체' ? null : ch; lobGo = null; goAsk = null; }
     draw(); if (d.hv && !D) drawCum();
@@ -1390,8 +1398,10 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
         <p class="st${M?.bad ? ' bad' : ''}" role="status">${esc(M?.t || (AUTO.want.lab != null ? '저장 중…' : ''))}</p>`; }
     put('#au-lab', h);
   }
+  function drawMapTab() { if (tab !== 'map') return; ({ data: drawData, map: drawMap, check: () => {} })[mapView](); drawHealth(); }
   function drawHealth() {
-    if (tab !== 'map') return; loadAuto(); const H = AUTO.d?.lab?.health;
+    if (tab !== 'map') return; loadAuto(); const H = AUTO.d?.lab?.health, bad = (H || []).filter(x => x.ok === false).length;
+    put('#hc-n', bad ? ` <span class="tag warn">이상 ${bad}</span>` : '');
     put('#hc-b', !H ? `<p class="empty" role="status">${AUTO.err ? `점검 결과를 못 불러왔어요 — ${esc(AUTO.err)}` : '점검 결과를 불러오는 중…'}</p>` : !H.length ? '<p class="empty">아직 점검하지 않았어요. 10분 안에 시작해요</p>'
       : `<dl class="ds">${H.map(x => `<div><dt>${esc(x.name)}</dt><dd>${x.ok === false ? '<span class="tag warn">이상</span>' : x.ok ? '정상' : '<span class="mute">아직 몰라요</span>'}<small class="mute num">${esc(x.text)}</small></dd></div>`).join('')}</dl>`);
   }
@@ -1487,8 +1497,8 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     $('#phase').innerHTML = D.error ? `<div>게임 컴퓨터 값을 읽지 못했어요</div><p class="why">${esc(D.detail || D.error)}</p>`
       : ps.length ? ps.map(({ h, p }) => `<div>${multi ? esc(h.label) + ' · ' : ''}${esc(PHASE(p, p.cfg || {}))}</div>${p.status?.plan?.length ? `<p class="why num">${p.status.plan.map(x => `${esc(x.ch)} ${x.n}/${x.max}${!x.ok ? ' 보유 부족' : x.skip ? ` 자리 없어 ${Math.ceil(x.skip / 60)}분 건너뜀` : ''}`).join(' · ')}</p>` : ''}${(p.status?.warn || []).map(w => `<p class="why" role="alert"><span class="tag warn">확인 필요</span> ${esc(w.text)}</p>`).join('')}${p.status?.reason ? `<p class="why">${esc(p.status.reason)}</p>` : ''}${watchLine(p.status?.watch)}`).join('')
       : '<div>게임 컴퓨터에 자동 운영이 아직 없어요</div><p class="why">게임 컴퓨터의 aof 스크립트를 업데이트하면 켤 수 있어요</p>';
-    if (D.error) { if (at('opp') && oppView === 'life') drawOpp(); drawCum(); if (at('ht')) drawHt(); drawHa(); drawMap(); drawData(); drawHealth(); if (tab === 'tr') drawTr(); drawWho(); if (!$('#tables').children.length) for (const k of ['#ai-empty', '#tables-empty']) { $(k).hidden = false; $(k).textContent = '게임 컴퓨터에 연결되면 보여요'; } return; }   // 누적은 이 Mac 의 판 장부라 게임이 꺼져 있어도 보임
-    ({ now: drawNow, hist: () => ({ rec: drawRec, tab: drawHt, all: drawHa, opp: drawOpp })[histView](), tr: drawTr, set: drawSet, map: () => { drawMap(); drawData(); drawHealth(); } })[tab]();
+    if (D.error) { if (at('opp') && oppView === 'life') drawOpp(); drawCum(); if (at('ht')) drawHt(); drawHa(); drawMapTab(); if (tab === 'tr') drawTr(); drawWho(); if (!$('#tables').children.length) for (const k of ['#ai-empty', '#tables-empty']) { $(k).hidden = false; $(k).textContent = '게임 컴퓨터에 연결되면 보여요'; } return; }   // 누적은 이 Mac 의 판 장부라 게임이 꺼져 있어도 보임
+    ({ now: drawNow, hist: () => ({ rec: drawRec, tab: drawHt, all: drawHa, opp: drawOpp })[histView](), tr: drawTr, set: drawSet, map: () => { drawMapTab(); } })[tab]();
     drawWho();
     if (tk) termFill();
   }
