@@ -465,7 +465,11 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const ST = { jp: {}, opphist: {} };   // 잭팟·피기(게임 컴퓨터의 수집 기록)와 상대 누적(판 장부) — 탭을 열 때 한 번 가져옴(10분 캐시)
   const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, exitBi: 50, blacklist: [], blacklist1v1: [], nashList: [], perCh: {}, minMix: null, minMix1: null, minMixBy: {}, lv5Start: {}, nash2: true, huMin: 3, huJoin: true, aloneMax: 0, watch: {} };
   const hm = t => t === '24:00' ? '00:00' : t || '';
-  const pend = {}, busyT = {}, acting = {}, openOpp = new Set();
+  // pend: 아직 게임 컴퓨터에 들어간 것이 확인 안 된 항목 — 그동안은 새 값이 와도 화면 값을 덮지 않음. ver: 누를 때마다 늘어남. want: 저장된 때. 마지막으로 누른 것까지 확인돼야 풀림
+  const COVER = [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['score', ['minMix', 'minMix1', 'minMixBy']], ['lv5', ['lv5Start']], ['hu', ['nash2', 'huMin', 'huJoin']], ['alone', ['aloneMax']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']], ['nash', ['nashList']], ['watch', ['watch']], ['jackpot', ['jackpot']]];
+  const ver = {}, want = {}, chain = {}, pend = new Proxy({}, { set: (o, k, v) => { o[k] = v; ver[k] = (ver[k] || 0) + 1; delete want[k]; return true; } }), free = k => { delete pend[k]; delete want[k]; };
+  const savedAt = r => ({ at: Math.max(0, ...Object.values(r.out?.hosts || {}).map(h => h?.pilot?.at || 0)), till: Date.now() + 8000 });
+  const busyT = {}, acting = {}, openOpp = new Set();
 
   /* 탭 — 화살표로도 옮김 */
   const TABS = ['now', 'hist', 'tr', 'set', 'map'];
@@ -501,19 +505,29 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     if (m.pkm === 'hello') document.documentElement.dataset.theme = m.theme === 'dark' ? 'dark' : 'light';
     else if (m.pkm === 'reply' && waits[m.id]) { const f = waits[m.id]; delete waits[m.id]; f(m.ok && m.out && m.out.ok !== false ? { ok: true, out: m.out } : { ok: false, error: m.error || (m.out && m.out.error) || '실패했어요' }); }
     else if (m.pkm === 'status') { connErr = m.ok ? '' : m.error || ''; conn(); }
-    else if (m.pkm === 'live') { let o; try { o = JSON.parse(m.data); } catch { return; } D = o.live || null; lastAt = Date.now(); connErr = ''; draw(); conn(); }
+    else if (m.pkm === 'live') { let o; try { o = JSON.parse(m.data); } catch { return; } D = o.live || null; lastAt = Date.now(); connErr = ''; if (Date.now() - held < 2000) heldNew = true; else draw(); conn(); }
   });
+
+  // 버튼을 누르고 있는 동안 새 값이 와서 버튼이 새로 그려지면 눌림이 사라짐 → 손을 뗀 뒤에 그림
+  let held = 0, heldNew = false; const letGo = () => setTimeout(() => { held = 0; if (heldNew) { heldNew = false; draw(); } }, 80);
+  addEventListener('pointerdown', () => { held = Date.now(); }, true); for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, letGo, true);
+
+  // 내용이 그대로면 버튼을 새로 만들지 않음. 바뀌면 누르던 버튼에 초점을 돌려줌
+  const put = (q, h) => { const el = $(q); if (el._h === h) return; const a = document.activeElement, f = a && el.contains(a) ? { ...a.dataset } : null; el._h = h; el.innerHTML = h; if (f) { const B = [...el.querySelectorAll('button:not(:disabled)')], hit = x => Object.keys(f).filter(k => x.dataset[k] === f[k]).length; B.sort((x, y) => hit(y) - hit(x))[0]?.focus({ preventScroll: true }); } };
 
   const stat = (k, t, bad) => { const el = $(`#st-${k}`); if (!el) return; el.textContent = t; el.classList.toggle('bad', !!bad); };
   // over: 실제로 보낼 값이 화면 값과 다를 때(명단에서 한 사람만 넣고 빼기)
   function save(k, patch, over = patch) {
-    Object.assign(cfg, patch); pend[k] = Date.now(); stat(k, '저장 중…');
+    Object.assign(cfg, patch); stat(k, '저장 중…');
+    const ks = [...new Set([k, ...COVER.filter(([, f]) => f.some(x => x in patch)).map(x => x[0])])]; for (const x of ks) pend[x] = Date.now();
+    const v = ks.map(x => ver[x]), mine = () => ks.filter((x, i) => ver[x] === v[i]);   // 보낸 뒤에 또 누른 항목은 그 저장이 끝날 때 풀림
     if (k === 'on') drawOn();
-    send(['set', JSON.stringify(over)]).then(r => {
-      if (r.ok) { stat(k, '저장됨'); setTimeout(() => { if ($(`#st-${k}`)?.textContent === '저장됨') stat(k, ''); }, 2000); }
-      else { stat(k, `저장하지 못했어요 — ${r.error}. 다시 바꿔 보세요`, true); delete pend[k]; draw(); }
-      setTimeout(() => { delete pend[k]; }, 1500);
+    const go = Promise.all(ks.map(x => chain[x])).then(() => send(['set', JSON.stringify(over)])).then(r => {   // 같은 항목은 누른 순서대로 저장
+      const m = mine();
+      if (r.ok) { const w = savedAt(r); for (const x of m) want[x] = w; if (m.includes(k)) { stat(k, '저장됨'); setTimeout(() => { if ($(`#st-${k}`)?.textContent === '저장됨') stat(k, ''); }, 2000); } }
+      else { stat(k, `저장하지 못했어요 — ${r.error}. 다시 바꿔 보세요`, true); m.forEach(free); draw(); }
     });
+    for (const x of ks) chain[x] = go;
   }
   const later = (k, f, ms) => { clearTimeout(busyT[k]); busyT[k] = setTimeout(f, ms); };
 
@@ -544,7 +558,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     timeBusy = true; pend.time = Date.now(); stat('time', ''); drawTime();
     const r = await send(['set', JSON.stringify(patch)]);
     if (r.ok) { Object.assign(cfg, patch); timeEdit = false; stat('time', '저장됨'); setTimeout(() => { if ($('#st-time').textContent === '저장됨') stat('time', ''); }, 2500); } else stat('time', `저장하지 못했어요 — ${r.error}. 다시 저장해 보세요`, true);
-    setTimeout(() => { delete pend.time; }, 1500); timeEnd();
+    if (r.ok) want.time = savedAt(r); else free('time'); timeEnd();
   });
   const stepBI = (cur, d, max) => { const j = d > 0 ? BI.findIndex(x => x > cur) : BI.map(x => x < cur).lastIndexOf(true); const v = j < 0 ? null : BI[j]; return v != null && (max == null || v <= max) ? v : null; };
   document.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => {
@@ -1203,9 +1217,9 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     const bi = buyins(), pg = pilots().map(({ p }) => p.status?.gold).find(v => v > 0), gold = pg ?? Math.max(0, ...(D?.hosts || []).map(h => (h.gold || 0) + (h.chips || 0))), n = cfg.bi || 100, x = cfg.exitBi || 50;   // 자동 운영이 판단에 쓰는 보유(상태 gold)를 먼저
     const fixed = pilots().map(({ p }) => p.cfg?.channel).find(Boolean), P = cfg.perCh || {}, plan = pilots().map(({ p }) => p.status?.plan).find(Boolean) || [];
     const sat = c => (D?.tables || []).filter(t => String(t.short || '').split(' ')[0] === c).length;
-    $('#per').innerHTML = [...CH].reverse().map(c => { const b = bi[c], v = P[c] || 0, can = b && gold >= b * n, k = sat(c);
+    put('#per', [...CH].reverse().map(c => { const b = bi[c], v = P[c] || 0, can = b && gold >= b * n, k = sat(c);
       return `<li class="${can ? '' : 'no'}${v ? '' : ' zero'}"><div class="n"><b>${esc(c)}</b><small class="num">${b ? `입장 ${won(b * n)} · 퇴장 ${won(b * x)}` : '바이인 모름'}${can ? '' : ' · 보유 부족'}${k ? ` · 지금 ${k}방` : ''}</small></div>
-        <div class="step"><button type="button" data-ch="${esc(c)}" data-d="-1" aria-label="${esc(c)} 최대 방 줄이기"${v ? '' : ' disabled'}>−</button><output class="num" aria-label="${esc(c)} 최대 방">${v ? `${v}방` : '안 감'}</output><button type="button" data-ch="${esc(c)}" data-d="1" aria-label="${esc(c)} 최대 방 늘리기"${v >= 12 ? ' disabled' : ''}>+</button></div></li>`; }).join('');
+        <div class="step"><button type="button" data-ch="${esc(c)}" data-d="-1" aria-label="${esc(c)} 최대 방 줄이기"${v ? '' : ' disabled'}>−</button><output class="num" aria-label="${esc(c)} 최대 방">${v ? `${v}방` : '안 감'}</output><button type="button" data-ch="${esc(c)}" data-d="1" aria-label="${esc(c)} 최대 방 늘리기"${v >= 12 ? ' disabled' : ''}>+</button></div></li>`; }).join(''));
     const on = [...CH].reverse().filter(c => P[c] > 0), go = on.filter(c => bi[c] && gold >= bi[c] * n);
     $('#per-sum').textContent = fixed ? `지금은 ${fixed} 채널로 고정돼 있어 이 목록을 쓰지 않아요`
       : !on.length ? `채널을 하나도 고르지 않아 예전 방식(최대 ${cfg.maxTables}방, 보유로 고른 채널)으로 돌아요`
@@ -1215,9 +1229,9 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     // 관전 창
     const Wc = cfg.watch || {}, st0 = pilots().map(({ p }) => p.status?.watch).find(Boolean) || {}, cap = on.length ? Math.max(...on.map(c => P[c])) : cfg.maxTables || 0;
     const lim = Math.max(0, 12 - cap - 2), nowW = c => (st0.tables || []).filter(t => t.ch === c).length;
-    $('#watch').innerHTML = [...CH].reverse().map(c => { const b = bi[c], v = Wc[c] || 0, can = b && gold >= b * n && (!on.length || P[c] > 0), k = nowW(c);
+    put('#watch', [...CH].reverse().map(c => { const b = bi[c], v = Wc[c] || 0, can = b && gold >= b * n && (!on.length || P[c] > 0), k = nowW(c);
       return `<li class="${can ? 'no' : ''}${v ? '' : ' zero'}"><div class="n"><b>${esc(c)}</b><small class="num">${can ? '들어갈 수 있어 관전 대신 앉아요' : k ? `지금 ${k}창 관전` : b && gold >= b * n ? '앉지 않는 채널(0방) — 관전만' : '보유가 모자라 관전만'}</small></div>
-        <div class="step"><button type="button" data-wch="${esc(c)}" data-d="-1" aria-label="${esc(c)} 관전 창 줄이기"${v ? '' : ' disabled'}>−</button><output class="num" aria-label="${esc(c)} 관전 창">${v ? `${v}창` : '안 함'}</output><button type="button" data-wch="${esc(c)}" data-d="1" aria-label="${esc(c)} 관전 창 늘리기"${v >= 4 ? ' disabled' : ''}>+</button></div></li>`; }).join('');
+        <div class="step"><button type="button" data-wch="${esc(c)}" data-d="-1" aria-label="${esc(c)} 관전 창 줄이기"${v ? '' : ' disabled'}>−</button><output class="num" aria-label="${esc(c)} 관전 창">${v ? `${v}창` : '안 함'}</output><button type="button" data-wch="${esc(c)}" data-d="1" aria-label="${esc(c)} 관전 창 늘리기"${v >= 4 ? ' disabled' : ''}>+</button></div></li>`; }).join(''));
     const wantN = Object.entries(Wc).filter(([c, v]) => v > 0 && !(bi[c] && gold >= bi[c] * n && (!on.length || P[c] > 0))).reduce((a, [, v]) => a + v, 0);
     $('#watch-sum').textContent = !Object.keys(Wc).length ? '관전할 채널을 고르지 않았어요' : st0.notReady ? `아직 관전을 시작하지 않아요 — ${st0.notReady}`
       : !wantN ? '고른 채널은 지금 들어갈 수 있어 관전하지 않고 앉아요'
@@ -1340,25 +1354,25 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   document.addEventListener('toggle', e => { const n = e.target.dataset?.hands; if (n != null) e.target.open ? openHands.add(n) : openHands.delete(n); }, true);
 
   /* AI 자동 조정 — 항목마다 직접(추천만)·자동. 규칙과 범위는 scripts/auto.mjs */
-  const AUTO = { d: null, v: null, busy: false, err: '', act: '', msg: {}, all: false, html: {} };
+  const AUTO = { d: null, v: null, busy: false, err: '', act: new Set(), want: {}, q: null, msg: {}, all: false, html: {} };
   const AU_LIM = { rooms: '채널마다 1~4방, 한 시간에 한 채널을 1방만 늘려요. 0방으로 둔 채널은 열지 않아요', gate: '3·4명 0~+5, 1:1 −3~+2 안에서 하루에 한 번 1씩만 바꿔요', people: '하루 5명까지 넣고, AI가 넣은 사람만 빼요. 무조건 피하기에는 아무도 안 넣어요' };
-  async function loadAuto() { if (AUTO.busy || AUTO.d && AUTO.v === (D?.auto ?? '')) return; AUTO.busy = true; const v = D?.auto ?? '', r = await send(['auto']); AUTO.busy = false; AUTO.v = v; if (r.ok) { AUTO.d = r.out; AUTO.err = ''; } else AUTO.err = r.error; if (tab === 'set') { drawAuto(); drawPeople(); } drawWho(); }
+  async function loadAuto() { if (AUTO.busy || AUTO.act.size || AUTO.d && AUTO.v === (D?.auto ?? '')) return; AUTO.busy = true; const v = D?.auto ?? '', r = await send(['auto']); AUTO.busy = false; if (AUTO.act.size) return; AUTO.v = v; if (r.ok) { AUTO.d = r.out; AUTO.err = ''; } else AUTO.err = r.error; if (tab === 'set') { drawAuto(); drawPeople(); } drawWho(); }
   function drawAuto() {
     if (tab !== 'set') return; loadAuto(); const d = AUTO.d;
     for (const k of ['rooms', 'gate', 'people']) { const el = $(`#au-${k}`); let h;
       if (!d) h = `<p class="mute">${AUTO.err ? `자동 조정을 못 불러왔어요 — ${esc(AUTO.err)}` : 'AI 자동 조정 불러오는 중…'}</p>`;
-      else { const on = d.mode[k], R = d.recs.filter(r => r.kind === k), L = d.log.find(l => l.kind === k), n = k === 'people' && !AUTO.all ? 3 : 99, off = AUTO.act ? ' disabled' : '', tm = t => `${new Date(t).getMonth() + 1}/${new Date(t).getDate()} ${clock(t).slice(0, 5)}`;
-        h = `<div class="row"><b id="aul-${k}">AI 자동 조정</b><div class="seg" role="group" aria-labelledby="aul-${k}"><button type="button" data-aum="${k}" data-v="0" aria-pressed="${!on}"${off}>직접</button><button type="button" data-aum="${k}" data-v="1" aria-pressed="${on}"${off}>자동</button></div></div>
+      else { const on = AUTO.want[k] ?? d.mode[k], R = d.recs.filter(r => r.kind === k), L = d.log.find(l => l.kind === k), n = k === 'people' && !AUTO.all ? 3 : 99, off = id => AUTO.act.has(id) ? ' disabled' : '', tm = t => `${new Date(t).getMonth() + 1}/${new Date(t).getDate()} ${clock(t).slice(0, 5)}`;
+        h = `<div class="row"><b id="aul-${k}">AI 자동 조정</b><div class="seg" role="group" aria-labelledby="aul-${k}"><button type="button" data-aum="${k}" data-v="0" aria-pressed="${!on}">직접</button><button type="button" data-aum="${k}" data-v="1" aria-pressed="${on}">자동</button></div></div>
           <p>${on ? '근거가 생기면 묻지 않고 바꿔요' : '추천만 보여 주고 바꾸지는 않아요'}</p><p class="mute small">${AU_LIM[k]}</p>
-          ${R.length ? `<ul>${R.slice(0, n).map(r => `<li><div><b>${esc(r.what)}</b><small>${esc(r.why)}</small></div><button type="button" class="b" data-aud="${esc(r.id)}" data-k="${k}" aria-label="${esc(r.what)} 바꾸기"${off}>${AUTO.act === r.id ? '바꾸는 중…' : '바꾸기'}</button></li>`).join('')}</ul>${R.length > n ? `<button type="button" class="lnk" data-auall>추천 ${R.length - n}개 더 보기</button>` : ''}` : `<p class="mute">${d.at ? k === 'gate' && Math.max(0, ...(d.note?.gate || [])) < (d.note?.need || 0) ? '지금은 추천이 없어요. 기준 바로 위아래 방의 판이 더 쌓여야 판단할 수 있어요' : '지금은 추천이 없어요' : '아직 한 번도 계산하지 않았어요. 10분마다 계산해요'}</p>`}
-          ${L ? `<ul><li><div><small>마지막 변경 ${tm(L.at)} · ${L.by === 'auto' ? 'AI가' : '내가'}</small>${esc(L.what)}${L.undone ? ' <span class="mute">되돌림</span>' : ''}</div>${L.undone ? '' : `<button type="button" class="b" data-auu="${esc(L.id)}" data-k="${k}"${off}>되돌리기</button>`}</li></ul>` : ''}
+          ${R.length ? `<ul>${R.slice(0, n).map(r => `<li><div><b>${esc(r.what)}</b><small>${esc(r.why)}</small></div><button type="button" class="b" data-aud="${esc(r.id)}" data-k="${k}" aria-label="${esc(r.what)} 바꾸기"${off(r.id)}>${AUTO.act.has(r.id) ? '바꾸는 중…' : '바꾸기'}</button></li>`).join('')}</ul>${R.length > n ? `<button type="button" class="lnk" data-auall>추천 ${R.length - n}개 더 보기</button>` : ''}` : `<p class="mute">${d.at ? k === 'gate' && Math.max(0, ...(d.note?.gate || [])) < (d.note?.need || 0) ? '지금은 추천이 없어요. 기준 바로 위아래 방의 판이 더 쌓여야 판단할 수 있어요' : '지금은 추천이 없어요' : '아직 한 번도 계산하지 않았어요. 10분마다 계산해요'}</p>`}
+          ${L ? `<ul><li><div><small>마지막 변경 ${tm(L.at)} · ${L.by === 'auto' ? 'AI가' : '내가'}</small>${esc(L.what)}${L.undone ? ' <span class="mute">되돌림</span>' : ''}</div>${L.undone ? '' : `<button type="button" class="b" data-auu="${esc(L.id)}" data-k="${k}"${off(L.id)}>되돌리기</button>`}</li></ul>` : ''}
           <p class="st${AUTO.msg[k]?.bad ? ' bad' : ''}" role="status">${esc(AUTO.msg[k]?.t || '')}</p>`; }
       if (AUTO.html[k] !== h) { const a = document.activeElement, f = a && el.contains(a) && (a.dataset.aum ? `[data-aum][data-v="${a.dataset.v}"]` : 'button:not(:disabled)'); AUTO.html[k] = h; el.innerHTML = h; if (f) el.querySelector(f)?.focus({ preventScroll: true }); } }
   }
   $('#p-set').addEventListener('click', async e => {
-    const b = e.target.closest('[data-aum],[data-aud],[data-auu],[data-auall]'); if (!b || AUTO.act) return; const d = b.dataset; if (d.auall != null) { AUTO.all = true; drawAuto(); return; }
-    const k = d.aum || d.k; AUTO.act = d.aud || d.auu || k; AUTO.msg[k] = null; drawAuto();
-    const r = await send(d.aum ? ['auto-set', k, d.v] : [d.aud ? 'auto-do' : 'auto-undo', d.aud || d.auu]); AUTO.act = '';
+    const b = e.target.closest('[data-aum],[data-aud],[data-auu],[data-auall]'); if (!b) return; const d = b.dataset; if (d.auall != null) { AUTO.all = true; drawAuto(); return; }
+    const k = d.aum || d.k, id = d.aud || d.auu || `${k}|${d.v}|${Date.now()}`; if (AUTO.act.has(id)) return; AUTO.act.add(id); if (d.aum) AUTO.want[k] = d.v === '1'; AUTO.msg[k] = null; drawAuto();
+    const go = AUTO.q = (AUTO.q || Promise.resolve()).then(() => send(d.aum ? ['auto-set', k, d.v] : [d.aud ? 'auto-do' : 'auto-undo', d.aud || d.auu])), r = await go; AUTO.act.delete(id); if (d.aum && ![...AUTO.act].some(x => x.startsWith(`${k}|`))) delete AUTO.want[k];
     if (r.ok) { AUTO.d = r.out; AUTO.msg[k] = { t: d.aum ? '저장했어요' : d.aud ? '바꿨어요' : '되돌렸어요' }; } else AUTO.msg[k] = { t: `못 했어요 — ${r.error}`, bad: true }; drawAuto(); drawPeople();
   });
 
@@ -1367,7 +1381,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   let ppK = 'blacklist1v1', ppN = 12, ppUndo = null, ppHtml = '';
   const ppSave = (n, add, k = ppK) => { const cur = cfg[k] || [], patch = { [k]: add ? [...cur.filter(x => x !== n), n] : cur.filter(x => x !== n) }, edit = { [k]: { [add ? 'add' : 'del']: [n] } };
     if (add && k !== 'nashList') { const o = k === 'blacklist' ? 'blacklist1v1' : 'blacklist'; if ((cfg[o] || []).includes(n)) { patch[o] = cfg[o].filter(x => x !== n); edit[o] = { del: [n] }; } }   // 피하기는 한 사람당 한 종류
-    pend.nash = pend.bl = pend.bl1 = Date.now(); save('bl', patch, { edit }); setTimeout(() => { delete pend.nash; delete pend.bl1; }, 2500); drawPeople(); };
+    save('bl', patch, { edit }); drawPeople(); };
   function drawPeople() {
     if (tab !== 'set') return; const q = $('#pp-q').value.trim(), L = [...(cfg[ppK] || [])].reverse(), F = L.filter(n => n.toLowerCase().includes(q.toLowerCase())), own = AUTO.d?.own || {}, A = F.slice(0, ppN);
     const kh = Object.entries(PK).map(([k, [n]]) => `<button type="button" data-ppk="${k}" aria-pressed="${k === ppK}">${n} <span class="num">${(cfg[k] || []).length}</span></button>`).join(''); if ($('#pp-k').dataset.h !== kh) { const f = document.activeElement?.dataset?.ppk; $('#pp-k').dataset.h = kh; $('#pp-k').innerHTML = kh; if (f) $(`[data-ppk="${f}"]`)?.focus({ preventScroll: true }); }
@@ -1438,8 +1452,10 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   function draw() {
     if (!D) return;
     const ps = pilots(), first = ps[0]?.p?.cfg;
-    if (first) for (const [k, keys] of [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['score', ['minMix', 'minMix1', 'minMixBy']], ['lv5', ['lv5Start']], ['hu', ['nash2', 'huMin', 'huJoin']], ['alone', ['aloneMax']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']], ['nash', ['nashList']], ['watch', ['watch']], ['jackpot', ['jackpot']]])
+    if (first) for (const [k, keys] of COVER) {
+      if (pend[k] && want[k] && (want[k].at && first.at >= want[k].at || Date.now() > want[k].till)) free(k);
       if (!pend[k]) for (const key of keys) if (first[key] != null) cfg[key] = first[key];
+    }
     drawOn();
     const multi = (D.hosts || []).length > 1;
     $('#phase').innerHTML = D.error ? `<div>게임 컴퓨터 값을 읽지 못했어요</div><p class="why">${esc(D.detail || D.error)}</p>`
