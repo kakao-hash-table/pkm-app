@@ -296,15 +296,15 @@ function allins({ before = Infinity, ch = '', name = '' }) {
 const goldOf = s => Object.values(s?.pilots || {}).find(p => p?.cfg)?.status?.gold ?? null;
 const autoView = (S, snap = readJ(SNAP), cfg = cfgOf(snap)) => ({ ok: true, at: S.at, ladder: cfg ? { gold: goldOf(snap), rows: AU.ladder(cfg, S.bins?.st, goldOf(snap)) } : null, find: findState(), lab: LAB.view(LAB.load(S.lab)), mode: S.mode, recs: S.recs, note: S.note, own: S.own, ownA: S.ownA, log: S.log.slice(-40).reverse() });
 /* 새 전략 찾기 — 무거운 계산은 이 Mac 의 백테스트 폴더가 함. 점검.json 의 run(그 프로그램 경로)이 있을 때만 몇 시간마다 부름. 결과는 find.json */
-const FIND = path.join(CACHE, 'find.json'), FINDCFG = path.join(DATA, '점검.json'), FINDLOG = path.join(CACHE, 'find.log'), ERAC = path.join(CACHE, 'panel-era.json');
+const FIND = path.join(CACHE, 'find.json'), FINDCFG = path.join(DATA, '점검.json'), FINDLOG = path.join(CACHE, 'find.log'), FINDMAP = path.join(CACHE, 'find-map.json'), ERAC = path.join(CACHE, 'panel-era.json');
 const findRun = () => { const r = readJ(FINDCFG, null)?.run; try { return r && path.isAbsolute(r) && fs.statSync(r).isFile() ? r : null; } catch { return null; } };
 function findState() { const o = readJ(FIND, null), last = readJ(FINDCFG, null)?.last || 0; return { on: !!findRun(), last, err: readJ(FINDCFG, null)?.err || null, ...(o?.at ? { at: o.at, hands: o.hands, tried: o.tried, found: (o.found || []).length } : {}) }; }
 /** 전략별 히스토리와 요즘 결과 나눠 보기 — 장부가 바뀐 뒤 10분에 한 번만 다시 셈 */
 function strategyView() {
   const L = LG.open(DATA), lab = LAB.load((readKeep(AUTO, {}) || {}).lab), adds = LAB.adopted(lab), key = `2|${adds.length}|${lab.runs.map(r => r.id).join()}|${(() => { try { return fs.statSync(L.STATE).mtimeMs; } catch { return 0; } })()}`, c = readJ(ERAC, null);
-  if (c?.key === key) return { ok: true, ...c.v, lab: LAB.view(lab), find: findState() };
+  if (c?.key === key) return { ok: true, ...c.v, lab: LAB.view(lab), find: findState(), map: readJ(FINDMAP, null) };
   const now = Date.now(), all = [...L.rows()], v = { at: now, exp: LAB.tally(all, lab.runs), eras: ER.byEra(all, adds), review: RV.review(all.filter(h => now - h.ms < 14 * 864e5), now) };
-  fs.mkdirSync(CACHE, { recursive: true }); fs.writeFileSync(`${ERAC}.${process.pid}`, JSON.stringify({ key, v })); fs.renameSync(`${ERAC}.${process.pid}`, ERAC); return { ok: true, ...v, lab: LAB.view(lab), find: findState() };
+  fs.mkdirSync(CACHE, { recursive: true }); fs.writeFileSync(`${ERAC}.${process.pid}`, JSON.stringify({ key, v })); fs.renameSync(`${ERAC}.${process.pid}`, ERAC); return { ok: true, ...v, lab: LAB.view(lab), find: findState(), map: readJ(FINDMAP, null) };
 }
 function newsView(now = Date.now()) {
   const S = readKeep(AUTO, {}); if (!S) return { items: [] };
