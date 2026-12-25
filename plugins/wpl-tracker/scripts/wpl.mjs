@@ -291,7 +291,7 @@ function allins({ before = Infinity, ch = '', name = '' }) {
   return { list: out, more: false };
 }
 /* AI 자동 조정 — 규칙은 auto.mjs. 이음이가 10분마다 auto-tick 을 띄움. 모두 '직접'이면 추천만 적어 둠 */
-const autoView = S => ({ ok: true, at: S.at, lab: LAB.view(LAB.load(S.lab)), mode: S.mode, recs: S.recs, note: S.note, own: S.own, log: S.log.slice(-40).reverse() });
+const autoView = S => ({ ok: true, at: S.at, lab: LAB.view(LAB.load(S.lab)), mode: S.mode, recs: S.recs, note: S.note, own: S.own, ownA: S.ownA, log: S.log.slice(-40).reverse() });
 function autoSample(s, cfg, now) {
   const V = lobbyView(s), seen = readJ(LOBSEEN), ch = {}, st = Object.values(s.pilots || {}).find(p => p?.cfg)?.status || {};
   for (const [c, m] of Object.entries(cfg.perCh || {})) { if (!(m > 0)) continue;
@@ -775,7 +775,7 @@ function liveView(s) {
       opponents: (t.opponents || []).slice(0, 8),
       live: t.live || null,
       vs: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), lv: lvShort(o.lv5), ...howOf(o), plan: planOf(o, t, cfgOf(s), widths()), opens: opensOf(o, t.players, facedAll()), evs: t.ev?.vs?.[o.name] || null, res: SX?.opp?.[o.name] || null, life: (o.lf || o.life)?.ats != null ? { ats: (o.lf || o.life).ats, fta: (o.lf || o.life).fta } : null, lines: personDetail(o, null).lines.slice(0, 6) })),
-      ...(() => { const x = SX; return x ? { series: thin(x.series, 40), sessBb: r1(x.bb), sessHands: x.hands, sessLuck: x.luck != null ? r1(x.luck) : null, sessSkill: x.luck != null ? r1(x.bb - x.luck + (x.rake || 0)) : null, people: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), net: Math.round((x.vs || {})[o.name] || 0) })) } : {}; })() }; }),
+      ...(() => { const x = SX; return x ? { series: thin(x.series, 40), sessBb: r1(x.bb), sessHands: x.hands, sessLuck: x.luck != null ? r1(x.luck) : null, sessSkill: x.luck != null ? r1(x.bb - x.luck + (x.rake || 0)) : null, people: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), net: Math.round((x.vs || {})[o.name] || 0), ...(z => z?.allin != null ? { ai: Math.round(z.allin), aiN: z.hand || 0 } : {})(o.lf || o.life) })) } : {}; })() }; }),
   };
 }
 // 실시간 패널의 명령 — ctl set <JSON> · ctl leave|cancel <host> <base64 테이블>. 결과는 JSON 한 줄
@@ -833,18 +833,19 @@ async function ctl() {
       const L = LG.open(DATA), from = LG.kstDay(Math.min(now - 3 * 864e5, ...lab.runs.map(r => r.at))), rows = L.days().filter(d => d >= from).flatMap(d => L.day(d)), book = (() => { try { return fs.statSync(L.STATE).mtimeMs; } catch { return 0; } })(), judge = HOSTS.map(h => readJ(hostFile(h)).good?.data?.judge).find(Boolean);
       lab.health = LAB.health({ now, rows: rows.filter(h => now - h.ms < 3 * 864e5), playing: playing(), judge, collected: book, S: lab }); lab.hold = LAB.holdOf(lab.health); lab.at = now;
       const p = LAB.turn(lab, cfg, rows, now); if (p) { const k = await put({ ...p, by: 'pkm' }); if (!k.ok) return k; Object.assign(cfg, p); } st.lab = lab; return { ok: true }; };
+    if (cmd === 'auto-set' && a1 === 'all') { for (const k in AU.KINDS) st.mode[k] = a2 === '1'; if (lab.on !== (a2 === '1')) { if (!cfg) return { ok: false, error: '게임 컴퓨터의 지금 설정을 아직 못 읽었어요' }; lab.on = a2 === '1'; const k = await labTurn(); if (!k.ok) return { ok: false, error: k.error }; } return done(); }
     if (cmd === 'auto-set' && a1 === 'lab') { if (!cfg) return { ok: false, error: '게임 컴퓨터의 지금 설정을 아직 못 읽었어요' }; lab.on = a2 === '1'; const k = await labTurn(); return k.ok ? done() : { ok: false, error: k.error }; }
     if (cmd === 'auto-undo' && String(a1).startsWith('lab|')) { const p = cfg && LAB.undo(lab, String(a1).slice(4), cfg, now); if (!p) return { ok: false, error: '그 뒤에 값이 또 바뀌어 되돌릴 수 없어요' }; const k = await put({ ...p, by: 'pkm' }); if (!k.ok) return { ok: false, error: k.error }; Object.assign(cfg, p); st.lab = lab; return done(); }
     if (cmd === 'auto-set') { if (!(a1 in AU.KINDS)) return { ok: false, error: '모르는 항목이에요' }; st.mode[a1] = a2 === '1'; return done(); }
     if (!cfg) return { ok: false, error: '게임 컴퓨터의 지금 설정을 아직 못 읽었어요' };
     if (cmd === 'auto-do') { const r = st.recs.find(x => x.id === a1); if (!r) return { ok: false, error: '이미 바꿨거나 사라진 추천이에요' }; const k = await put(AU.patchOf(r)); if (!k.ok) return { ok: false, error: k.error }; AU.noteDone(st, r, 'me', now); return done(); }
     if (cmd === 'auto-undo') { const l = st.log.find(x => x.id === a1 && !x.undone), p = l && AU.undoOf(l, cfg); if (!p) return { ok: false, error: '그 뒤에 값이 또 바뀌어 되돌릴 수 없어요' }; const k = await put(p); if (!k.ok) return { ok: false, error: k.error };
-      l.undone = now; if (l.kind === 'people') { if (l.add) delete st.own[l.name]; else st.own[l.name] = { at: now, why: '되돌림' }; } return done(); }
+      l.undone = now; if (l.name) { const O = l.kind === 'avoid' ? st.ownA : st.own; if (l.add) delete O[l.name]; else O[l.name] = { at: now, why: '되돌림' }; } return done(); }
     if (cmd === 'auto-tick') {
       if (!(now - Date.parse(snap.at) < 180000)) return { ok: false, error: '게임 컴퓨터 값이 오래됐어요' };
       AU.sample(st, autoSample(snap, cfg, now));
-      const key = `2|${cfg.minMix}|${cfg.minMix1}|${JSON.stringify(cfg.minMixBy || {})}`; if (st.bins?.key !== key || now - st.bins.at > 36e5) { const L = LG.open(DATA); st.bins = { key, at: now, v: AU.gateBins(L.days().slice(-14).flatMap(d => L.day(d)), cfg) }; }
-      const facts = fbReports().flatMap(r => Object.entries(r.facts || {}).map(([name, f]) => ({ name, ...f }))), { recs, act } = AU.plan(st, cfg, { bins: st.bins.v, facts }, now);
+      const key = `3|${cfg.minMix}|${cfg.minMix1}|${JSON.stringify(cfg.minMixBy || {})}|${JSON.stringify(cfg.perCh || {})}|${cfg.huMin}`; if (st.bins?.key !== key || now - st.bins.at > 36e5) { const L = LG.open(DATA), R = L.days().slice(-14).flatMap(d => L.day(d)); st.bins = { key, at: now, v: AU.gateBins(R, cfg), st: AU.stats(R, cfg) }; }
+      const facts = fbReports().flatMap(r => Object.entries(r.facts || {}).map(([name, f]) => ({ name, ...f }))), { recs, act } = AU.plan(st, cfg, { bins: st.bins.v, facts, stats: st.bins.st }, now);
       st.recs = recs; st.at = now; st.note = { gate: ['g4', 'g2'].map(k => st.bins.v[k]).map(x => Math.min(x.above.n, x.below.n)), need: AU.LIM.bin, on: st.hist.at(-1).on };
       for (const r of act) { const k = await put(AU.patchOf(r)); if (k.ok) AU.noteDone(st, r, 'auto', now); else { st.note.err = k.error; break; } }
       const lt = await labTurn(); if (!lt.ok) st.note.lab = lt.error;
@@ -928,15 +929,16 @@ function trades(cmd, arg) {
 }
 /* 패널의 기록·상대 탭 — 수집된 핸드 기록에서 잭팟·피기 통계와 상대 누적 기록. 게임 컴퓨터에서 몇 초 걸려서 10분 동안 캐시하고,
    지금 접속한 계정(닉네임) 것만 줌. 컴퓨터가 여러 대면 붙어 있는 것 가운데 첫 계정 */
+const NOWALK = [Date.parse('2026-12-12T00:00+09:00'), Date.parse('2026-12-22T00:00+09:00')];   // 이 열흘은 상대 스몰이 접은 판(내가 블라인드만 먹은 판)이 장부에 빠져 있음 — 넣으면 스몰 올인이 100%로 보임 (2026-12-26 확인)
 async function oppFace(names) {
-  const F = path.join(CACHE, 'panel-oppface.json'), c = readJ(F), now = Date.now(), m = c.m && c.v === 2 ? c.m : {}, need = names.filter(n => !(now - m[n]?.at < 300000));
+  const F = path.join(CACHE, 'panel-oppface.json'), c = readJ(F), now = Date.now(), m = c.m && c.v === 3 ? c.m : {}, need = names.filter(n => !(now - m[n]?.at < 300000));
   if (need.length) {
     const X = Object.fromEntries(need.map(n => [n, { at: now, sb: [0, 0], call: [0, 0], hu: [0, 0, 0, 0], mu: [0, 0, 0, 0], hands: [] }])), avg = { sb: [0, 0], call: [0, 0] };
     for (const h of LG.open(DATA).rows()) {
       const o = h.o || h.o2 || [], pos = h.me?.[0], act = h.me?.[2], lk = h.lu && !Array.isArray(h.lu[0]) ? h.lu : null;
       if (h.n === 2 && o.length === 1 && Math.abs(h.net) <= 60) {
         const x = X[o[0][0]], both = [avg, ...(x ? [x] : [])];
-        if (pos === 'BB' && act) for (const z of both) { z.sb[1]++; if (act !== '블라인드') z.sb[0]++; }   // 내가 빅에서 접거나 콜했으면 상대가 스몰에서 올인한 것
+        if (pos === 'BB' && act && !(h.ms >= NOWALK[0] && h.ms < NOWALK[1])) for (const z of both) { z.sb[1]++; if (act !== '블라인드') z.sb[0]++; }   // 내가 빅에서 접거나 콜했으면 상대가 스몰에서 올인한 것
         if (pos === 'SB' && act === '올인') for (const z of both) { z.call[1]++; if (lk || o[0][2] === '올인') z.call[0]++; }
         if (x) { const v = h.net - (lk ? +lk[1] || 0 : 0); x.hu[0]++; x.hu[1] += h.net; x.hu[2] += v; x.hu[3] += v * v; }
       }
@@ -949,7 +951,7 @@ async function oppFace(names) {
     for (const n of need) { const x = X[n], sum = ([k, b, a, q]) => { if (!k) return null; const mean = a / k, sd = Math.sqrt(Math.max(0, q / k - mean * mean)); return { n: k, bb: +b.toFixed(1), per: +(mean * 100).toFixed(1), ci: +(196 * sd / Math.sqrt(k)).toFixed(1) }; };
       m[n] = { at: now, life: life[n] || null, sb: [pc(x.sb), x.sb[1]], call: [pc(x.call), x.call[1]], avg: [pc(avg.sb), pc(avg.call)], hu: sum(x.hu), mu: sum(x.mu), hands: x.hands.reverse() }; }
     for (const n of Object.keys(m)) if (now - m[n].at > 864e5) delete m[n];
-    try { fs.mkdirSync(CACHE, { recursive: true }); fs.writeFileSync(F + '.tmp', JSON.stringify({ v: 2, m })); fs.renameSync(F + '.tmp', F); } catch {}
+    try { fs.mkdirSync(CACHE, { recursive: true }); fs.writeFileSync(F + '.tmp', JSON.stringify({ v: 3, m })); fs.renameSync(F + '.tmp', F); } catch {}
   }
   return { who: Object.fromEntries(names.map(n => [n, m[n]])) };
 }

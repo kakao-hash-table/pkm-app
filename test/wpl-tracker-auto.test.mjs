@@ -2,9 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert'; import * as A from '../plugins/wpl-tracker/scripts/auto.mjs';
 test("추천·자동 적용·되돌리기 규칙", async () => {
-const now=1e12,cfg={perCh:{초보:3,피쉬:0,프로:4},minMix:2,minMix1:-2,blacklist:['x'],blacklist1v1:['손'],};const S=A.fresh();
-for(let i=6;i>=0;i--)A.sample(S,{at:now-i*6e5,on:true,ch:{초보:[3,4],프로:[4,9],피쉬:[0,9]}});
-let r=A.recRooms(S,cfg,now);assert.equal(r.length,1);assert.deepEqual(r[0].patch.perCh,{초보:4,피쉬:0,프로:4});
+const now=1e12,cfg={perCh:{초보:3,피쉬:0,프로:8},minMix:2,minMix1:-2,blacklist:['x'],blacklist1v1:['손'],};const S=A.fresh();
+for(let i=6;i>=0;i--)A.sample(S,{at:now-i*6e5,on:true,ch:{초보:[3,4],프로:[8,9],피쉬:[0,9]}});
+let r=A.recRooms(S,cfg,now);assert.equal(r.length,1);assert.deepEqual(r[0].patch.perCh,{초보:4,피쉬:0,프로:8});
 S.hist[3].ch.초보=[2,4];assert.equal(A.recRooms(S,cfg,now).length,0);S.hist[3].ch.초보=[3,4];
 const mk=(mix,n,net,c)=>Array.from({length:c},(_,i)=>({mix,n,net:net+(i%2?1:-1)}));
 let b=A.gateBins([...mk(2.5,3,-.3,2000),...mk(1.5,3,.3,2000)],cfg);assert.equal(A.recGate(S,cfg,b)[0].patch.minMix,3);
@@ -21,4 +21,20 @@ p=A.plan(S,c2,{facts:[{name:'가',ev:1,hands:300},F[3]]},now+1);assert.deepEqual
 S.log[1].undone=now;assert.equal(A.plan(S,cfg,{facts:F},now+1).recs.some(x=>x.kind==='people'),false);
 for(let i=0;i<9;i++)F.push({name:'많'+i,ev:-4,hands:300});assert.equal(A.plan(S,cfg,{facts:F},now+2).act.filter(x=>x.kind==='people').length,4);
 
+});
+test('채널 열고 닫기·무조건 피하기·BI', () => {
+const now=1e12,cfg={perCh:{초보:8,피쉬:0,프로:2},blacklist:[],bi:20,exitBi:10,huMin:15,aloneMax:1},S=A.fresh();S.mode=Object.fromEntries(Object.keys(A.KINDS).map(k=>[k,true]));
+const mk=(lv,net,c,o={})=>Array.from({length:c},(_,i)=>({a:'나',t:lv,lv,bb:1,n:3,net:net+(i%2?1:-1),lu:null,ms:i,vs:{적:net+(i%2?1:-1)},...o}));
+let st=A.stats([...mk('프로',-.2,4000),...mk('초보',.2,4000,{vs:{벗:.2}}),...mk('피쉬',.2,4000,{vs:{}})],cfg);
+assert.equal(st.who.적.n,4000);let r=A.recRooms(S,cfg,now,st);assert.deepEqual(r[0].patch.perCh,{초보:8,피쉬:0,프로:1});
+r=A.recRooms(S,{...cfg,perCh:{프로:1}},now,st);assert.equal(r.length,0);
+const c2={...cfg,perCh:{초보:8,피쉬:0,프로:0}};assert.equal(A.recRooms(S,c2,now,st).length,0);
+for(let i=6;i>=0;i--)A.sample(S,{at:now-i*6e5,on:true,ch:{초보:[5,0]}});assert.equal(A.recRooms(S,c2,now,st)[0].patch.perCh.피쉬,1);
+r=A.plan(S,c2,{stats:st},now);assert.deepEqual(r.act.map(x=>x.kind).sort(),['alone','avoid','rooms']);const v=r.act.find(x=>x.kind==='avoid');
+assert.deepEqual(A.patchOf(v).edit,{blacklist:{add:['적']}});A.noteDone(S,v,'auto',now);assert.ok(S.ownA.적);assert.equal(S.own.적,undefined);
+assert.deepEqual(A.undoOf(S.log.at(-1),{blacklist:['적']}).edit,{blacklist:{del:['적']}});
+assert.equal(A.recMore(S,{...c2,blacklist:['적','손']},st,now+31*864e5).filter(x=>!x.add&&x.name).map(x=>x.name).join(),'적');
+const b=A.recMore(S,c2,{bi:77},now)[0];assert.ok(b.kind==='alone'||b.kind==='bank');const k=A.recMore(S,c2,{bi:77},now).find(x=>x.kind==='bank');assert.deepEqual(k.patch,{bi:25,exitBi:12});
+assert.deepEqual(A.undoOf({kind:'bank',undo:k.undo},{bi:25,exitBi:12}),{bi:20,exitBi:10,by:'pkm'});assert.equal(A.undoOf({kind:'bank',undo:k.undo},{bi:30,exitBi:12}),null);
+assert.equal(A.recMore(S,{...c2,bi:75},{bi:77},now).some(x=>x.kind==='bank'),false);
 });

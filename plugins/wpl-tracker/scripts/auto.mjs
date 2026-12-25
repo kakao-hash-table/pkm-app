@@ -1,24 +1,62 @@
 // AI 자동 조정 — 채널별 최대 방 · 입장 기준 · 1:1 피하기 명단을 근거가 있을 때만 한 칸씩 바꿈. 여기는 계산만 하고, 읽기·쓰기·명령은 wpl.mjs 가 함
 //   직접(기본): 추천만 보여 줌 · 자동: 범위 안에서 바꾸고 이유를 남김. 되돌리면 같은 추천은 7일 쉼
-//   사람이 직접 넣은 이름은 빼지 않고(own 에 있는 것만 뺌), '무조건 피하기'에는 넣지 않음. 사람이 0방으로 둔 채널은 열지 않음
-export const KINDS = { rooms: '채널별 최대 방', gate: '입장 기준', people: '1:1 피하기' };
-export const LIM = { room: [1, 4], gate: [0, 5], gate1: [-3, 2], every: { rooms: 36e5, gate: 864e5 }, people: 5, quiet: 7 * 864e5, spare: 3, bin: 1500, hands: 100, bad: -2.5, ok: 0 };
-export const fresh = () => ({ v: 1, mode: { rooms: false, gate: false, people: false }, own: {}, log: [], hist: [], recs: [], at: 0, note: {} });
+//   사람이 직접 넣은 이름은 빼지 않음(own·ownA 에 있는 것만 뺌)
+//   2026-12-26: 화면에 있는 나머지 설정도 — 채널 열고 닫기·줄이기, 무조건 피하기, 둘뿐인 방, 혼자 기다리는 방, 입장·퇴장 BI. 켜기·끄기와 운영 시간은 사람 몫
+export const KINDS = { rooms: '채널별 최대 방', gate: '입장 기준', people: '1:1 피하기', avoid: '무조건 피하기', hu: '방에 둘뿐일 때', alone: '혼자 기다리는 방', bank: '입장·퇴장 BI' };
+export const LIM = { room: [1, 8], gate: [0, 5], gate1: [-3, 2], every: { rooms: 36e5, gate: 864e5, avoid: 864e5, hu: 864e5, alone: 36e5, bank: 864e5 }, people: 5, quiet: 7 * 864e5, spare: 3, bin: 1500, hands: 100, bad: -2.5, ok: 0, ch: 3000, who: 1000, whoZ: 3.3, keep: 30 * 864e5, hu: [5, 30], alone: [1, 3], bi: [20, 100], ruin: 0.05 };
+export const fresh = () => ({ v: 1, mode: Object.fromEntries(Object.keys(KINDS).map(k => [k, false])), own: {}, ownA: {}, log: [], hist: [], recs: [], at: 0, note: {} });
 export const load = o => { const f = fresh(); return o && o.v === 1 ? { ...f, ...o, mode: { ...f.mode, ...o.mode } } : f; };
 const sg = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v * 10) / 10)}`;
 
 /** 방 형편 표본 — [{ at, on, ch: { 채널: [앉은 방, 더 들어갈 수 있는 방] } }] 최근 2시간 */
 export const sample = (S, x) => { S.hist = [...S.hist.filter(h => x.at - h.at < 72e5), x]; };
 
-export function recRooms(S, cfg, now) {
-  const out = [], H = S.hist.filter(h => h.on && now - h.at <= 39e5), P = cfg.perCh || {};
+const hour = (S, now) => S.hist.filter(h => h.on && now - h.at <= 39e5), long = a => a.length >= 5 && a.at(-1).at - a[0].at >= 3e6;   // 50분 넘게 이어진 표본 5개부터
+/** 앉을 방이 모자란 채로 한 시간 — 연 채널마다 자리가 남았고 더 들어갈 방도 없었음 */
+const starved = (S, cfg, now) => { const a = hour(S, now), C = Object.entries(cfg.perCh || {}).filter(([, m]) => m > 0); return C.length > 0 && long(a) && a.every(h => C.every(([c, m]) => h.ch[c] && h.ch[c][0] < m && !h.ch[c][1])); };
+const perTx = x => `${x.n.toLocaleString('ko-KR')}판에서 100판당 ${sg(x.per)}bb(±${x.ci})`;
+
+export function recRooms(S, cfg, now, st) {
+  const out = [], H = hour(S, now), P = cfg.perCh || {}, open = Object.values(P).filter(v => v > 0).length;
+  const go = (ch, from, to, why) => out.push({ id: `rooms|${ch}|${to}`, kind: 'rooms', what: from && to ? `${ch} ${from}방 → ${to}방` : to ? `${ch} 열기 (${to}방)` : `${ch} 닫기`, why, patch: { perCh: { ...P, [ch]: to } }, undo: { ch, from, to } });
   for (const [ch, max] of Object.entries(P)) {
+    const x = st?.ch?.[ch]; if (max > 0 && x?.n >= LIM.ch && x.per + x.wide < 0 && (max > 1 || open > 1)) { go(ch, max, max - 1, `최근 14일 ${perTx(x)}로 잃었어요`); continue; }
     if (!(max > 0) || max >= LIM.room[1]) continue;
-    const a = H.filter(h => h.ch[ch]); if (a.length < 5 || a.at(-1).at - a[0].at < 3e6) continue;   // 50분 넘게 이어진 표본 5개부터
+    const a = H.filter(h => h.ch[ch]); if (!long(a)) continue;
     const least = Math.min(...a.map(h => h.ch[ch][1])); if (!a.every(h => h.ch[ch][0] >= max) || least < LIM.spare) continue;
-    out.push({ id: `rooms|${ch}|${max + 1}`, kind: 'rooms', what: `${ch} ${max}방 → ${max + 1}방`, why: `한 시간 내내 ${max}방이 다 찼고, 기준을 넘는 방이 ${least}개 넘게 더 있었어요`, patch: { perCh: { ...P, [ch]: max + 1 } }, undo: { ch, from: max, to: max + 1 } });
+    go(ch, max, max + 1, `한 시간 내내 ${max}방이 다 찼고, 기준을 넘는 방이 ${least}개 넘게 더 있었어요`);
   }
+  if (!out.length && starved(S, cfg, now)) { const c = Object.entries(st?.ch || {}).filter(([ch, x]) => !(P[ch] > 0) && x.n >= LIM.ch && x.per - x.wide > 0).sort((a, b) => b[1].worth - a[1].worth)[0];
+    if (c) go(c[0], 0, 1, `지금 채널은 한 시간 내내 앉을 방이 모자랐고, 여기는 최근 14일 ${perTx(c[1])}로 벌었어요`); }
   return out.slice(0, 1);
+}
+
+/** 장부 줄(최근 14일) → 채널별·1:1·사람별 성적과 필요한 BI. wide = 여러 번 보는 만큼 넓게 잡은 99% 폭 */
+export function stats(rows, cfg) {
+  const z = () => [0, 0, 0], put = (x, v) => { x[0]++; x[1] += v; x[2] += v * v; }, ch = {}, two = z(), late = z(), who = {}, real = z(), run = {}, hm = cfg.huMin || 0, bbOf = {};
+  const f = ([n, s, q]) => { if (!n) return { n: 0, per: 0, ci: 0, wide: 0 }; const m = s / n, se = Math.sqrt(Math.max(0, q / n - m * m) / n); return { n, per: +(m * 100).toFixed(1), ci: +(196 * se).toFixed(1), wide: +(258 * se).toFixed(1), z: se ? +(m / se).toFixed(2) : 0 }; };
+  for (const h of rows) { if (h.net == null || Math.abs(h.net) > 60 || !(h.n >= 2) || !h.lv) continue; const v = h.net - (h.lu?.[1] || 0), on = (cfg.perCh || {})[h.lv] > 0;
+    put(ch[h.lv] ||= z(), v); bbOf[h.lv] ||= h.bb || 0; if (on) put(real, h.net); if (on && h.n === 2) put(two, v);
+    const k = `${h.a}|${h.t}`, o = h.o?.[0]?.[0] || Object.keys(h.vs || {})[0]; if (h.n !== 2) delete run[k]; else { const r = run[k]; if (!r || r.o !== o || h.ms - r.l > 240000) run[k] = { s: h.ms, l: h.ms, o }; else r.l = h.ms; const m = (h.ms - run[k].s) / 60000; if (hm && m >= hm - 5 && m < hm) put(late, v); }
+    if (h.lu === undefined || Array.isArray(h.lu?.[0])) continue; for (const [n, x] of Object.entries(h.vs || {})) put(who[n] ||= z(), x - (h.lu?.[0] === n ? h.lu[1] || 0 : 0)); }
+  const C = Object.fromEntries(Object.entries(ch).map(([k, x]) => { const y = f(x); return [k, { ...y, worth: y.per * bbOf[k] }]; })), R = f(real), m = Math.max(0, ...Object.keys(C).filter(c => (cfg.perCh || {})[c] > 0).map(c => C[c].per)) / 100, sd2 = real[0] ? real[2] / real[0] - (real[1] / real[0]) ** 2 : 0;
+  return { ch: C, two: f(two), late: f(late), who: Object.fromEntries(Object.entries(who).filter(([, x]) => x[0] >= LIM.who).map(([n, x]) => [n, f(x)])), bi: R.n >= LIM.ch ? m > 0 ? Math.ceil(sd2 * Math.log(1 / LIM.ruin) / (2 * m) / 10) : 999 : null };   // 10 = 바이인 bb
+}
+export function recMore(S, cfg, st, now) {
+  const out = [], one = (kind, key, from, to, what, why) => out.push({ id: `${kind}|${key}|${to}`, kind, what, why, patch: { [key]: to }, undo: { key, from, to } }); if (!st) return out;
+  const all = new Set(cfg.blacklist || []), w = Object.entries(st.who || {}).filter(([n, x]) => !all.has(n) && x.per < 0 && x.z <= -LIM.whoZ).sort((a, b) => a[1].z - b[1].z)[0];
+  if (w) out.push({ id: `avoid|add|${w[0]}`, kind: 'avoid', name: w[0], add: true, what: `${w[0]} 넣기`, why: `여럿이 있는 방까지 합쳐 ${perTx(w[1])}로 잃었어요` });
+  for (const [n, o] of Object.entries(S.ownA || {})) if (all.has(n) && now - o.at >= LIM.keep) out.push({ id: `avoid|del|${n}`, kind: 'avoid', name: n, add: false, what: `${n} 빼기`, why: '한 달이 지나 다시 겨뤄 볼 때예요' });
+  const T = st.two, hj = cfg.huJoin !== false, hm = cfg.huMin || 0, L = st.late;
+  if (hj && T?.n >= LIM.ch && T.per + T.wide < 0) one('hu', 'huJoin', true, false, '한 명 있는 방에 새로 안 들어가기', `둘이 친 판이 최근 14일 ${perTx(T)}로 잃었어요`);
+  else if (!hj && T?.n >= LIM.ch && T.per - T.wide > 0) one('hu', 'huJoin', false, true, '한 명 있는 방에 들어가기', `둘이 친 판이 최근 14일 ${perTx(T)}로 벌었어요`);
+  else if (hm && L?.n >= LIM.bin) { const to = L.per + L.ci < 0 ? Math.max(LIM.hu[0], hm - 5) : L.per - L.ci > 0 ? Math.min(LIM.hu[1], hm + 5) : hm; if (to < hm && L.per < 0 || to > hm && L.per > 0) one('hu', 'huMin', hm, to, `둘뿐인 방에서 나가기 ${hm}분 → ${to}분`, `나가기 직전 5분이 ${perTx(L)}였어요`); }
+  const al = cfg.aloneMax || 0, a = hour(S, now), full = long(a) && a.every(h => Object.values(h.ch).some(([n], i) => n >= (cfg.perCh || {})[Object.keys(h.ch)[i]]));
+  if (starved(S, cfg, now) && al < LIM.alone[1]) one('alone', 'aloneMax', al, al + 1, `${al}방 → ${al + 1}방`, '한 시간 내내 앉을 방이 모자랐어요. 빈 방에서 기다리는 데는 돈이 안 들어요');
+  else if (full && al > LIM.alone[0]) one('alone', 'aloneMax', al, al - 1, `${al}방 → ${al - 1}방`, '한 시간 내내 방이 다 차서 기다리는 방이 덜 필요해요');
+  if (st.bi != null && cfg.bi > 0) { const goal = Math.min(LIM.bi[1], Math.max(LIM.bi[0], st.bi)), to = goal > cfg.bi + 4 ? cfg.bi + 5 : goal < cfg.bi - 4 ? cfg.bi - 5 : cfg.bi, ex = Math.floor(to / 2);
+    if (to !== cfg.bi) out.push({ id: `bank|bi|${to}`, kind: 'bank', what: `입장 ${cfg.bi} → ${to}BI · 퇴장 ${cfg.exitBi} → ${ex}BI`, why: st.bi >= 999 ? `지금 채널에서 버는 것이 확인되지 않아 여유를 늘려요` : `지금 버는 속도와 출렁임이면 다 잃을 확률을 5% 아래로 두는 데 ${st.bi}BI가 필요해요`, patch: { bi: to, exitBi: ex }, undo: { keys: { bi: [cfg.bi, to], exitBi: [cfg.exitBi, ex] } } }); }
+  return out;
 }
 
 /** bins: { g4: { 아래: {n,per,ci}, 위: … }, g2: … } — 지금 기준 바로 아래 한 칸과 바로 위 한 칸에서의 실제 성적(운 뺀 100판당) */
@@ -59,23 +97,25 @@ export function recPeople(S, cfg, facts) {
 }
 const quiet = (S, r, now) => S.log.some(l => l.rid === r.id && l.undone && now - l.undone < LIM.quiet);
 /** 이번 차례의 추천과, 그중 지금 자동으로 바꿀 것 */
-export function plan(S, cfg, { bins, facts = [] }, now) {
-  const recs = [...recRooms(S, cfg, now), ...recGate(S, cfg, bins), ...recPeople(S, cfg, facts)].filter(r => !quiet(S, r, now));
+export function plan(S, cfg, { bins, facts = [], stats: st }, now) {
+  const recs = [...recRooms(S, cfg, now, st), ...recGate(S, cfg, bins), ...recPeople(S, cfg, facts), ...recMore(S, cfg, st, now)].filter(r => !quiet(S, r, now));
   const lastOf = k => Math.max(0, ...S.log.filter(l => l.kind === k && l.by === 'auto').map(l => l.at)), day = S.log.filter(l => l.kind === 'people' && l.by === 'auto' && now - l.at < 864e5).length;
-  let left = LIM.people - day;
-  return { recs, act: recs.filter(r => S.mode[r.kind] && (r.kind === 'people' ? left-- > 0 : now - lastOf(r.kind) >= LIM.every[r.kind])) };
+  let left = LIM.people - day; const once = new Set();   // 한 차례에 종류마다 하나
+  return { recs, act: recs.filter(r => S.mode[r.kind] && (r.kind === 'people' ? left-- > 0 : !once.has(r.kind) && now - lastOf(r.kind) >= LIM.every[r.kind] && once.add(r.kind))) };
 }
 /** 추천 → 게임 컴퓨터에 보낼 설정 조각 */
-export const patchOf = r => r.kind === 'people' ? { edit: { blacklist1v1: { [r.add ? 'add' : 'del']: [r.name] } }, by: 'pkm' } : { ...r.patch, by: 'pkm' };
+const listOf = k => k === 'avoid' ? 'blacklist' : 'blacklist1v1', named = k => k === 'people' || k === 'avoid';
+export const patchOf = r => named(r.kind) ? { edit: { [listOf(r.kind)]: { [r.add ? 'add' : 'del']: [r.name] } }, by: 'pkm' } : { ...r.patch, by: 'pkm' };
 /** 되돌릴 조각 — 그 뒤 사람이 또 바꿨으면 null */
 export function undoOf(l, cfg) {
-  if (l.kind === 'people') return (cfg.blacklist1v1 || []).includes(l.name) === l.add ? { edit: { blacklist1v1: { [l.add ? 'del' : 'add']: [l.name] } }, by: 'pkm' } : null;
+  if (named(l.kind)) return (cfg[listOf(l.kind)] || []).includes(l.name) === l.add ? { edit: { [listOf(l.kind)]: { [l.add ? 'del' : 'add']: [l.name] } }, by: 'pkm' } : null;
   const u = l.undo; if (l.kind === 'rooms') return (cfg.perCh || {})[u.ch] === u.to ? { perCh: { ...cfg.perCh, [u.ch]: u.from }, by: 'pkm' } : null;
   if (u.by) { const m = { ...(cfg.minMixBy || {}) }; if (m[u.by] !== u.to) return null; if (u.from == null) delete m[u.by]; else m[u.by] = u.from; return { minMixBy: m, by: 'pkm' }; }
-  return cfg[u.key] === u.to ? { [u.key]: u.from, by: 'pkm' } : null;
+  if (u.keys) { const e = Object.entries(u.keys); return e.every(([k, [, to]]) => cfg[k] === to) ? { ...Object.fromEntries(e.map(([k, [from]]) => [k, from])), by: 'pkm' } : null; }
+  return (u.key === 'huJoin' ? cfg.huJoin !== false : cfg[u.key]) === u.to ? { [u.key]: u.from, by: 'pkm' } : null;
 }
 export function noteDone(S, r, by, now) {
   S.log = [...S.log, { id: `${now.toString(36)}${S.log.length}`, rid: r.id, at: now, kind: r.kind, what: r.what, why: r.why, by, ...(r.name ? { name: r.name, add: r.add } : { undo: r.undo }) }].slice(-200);
-  if (r.kind === 'people') { if (r.add) S.own[r.name] = { at: now, why: r.why }; else delete S.own[r.name]; }
+  if (named(r.kind)) { const O = r.kind === 'avoid' ? S.ownA ||= {} : S.own; if (r.add) O[r.name] = { at: now, why: r.why }; else delete O[r.name]; }
   S.recs = S.recs.filter(x => x.id !== r.id);
 }
