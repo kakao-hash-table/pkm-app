@@ -246,7 +246,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   </section>
 
   <section id="p-hist" role="tabpanel" aria-labelledby="tab-hist" hidden>
-    <div class="seg big" role="group" aria-label="기록 종류"><button type="button" data-hv="rec" aria-pressed="true">수익</button><button type="button" data-hv="tab" aria-pressed="false">테이블</button><button type="button" data-hv="all" aria-pressed="false">올인</button><button type="button" data-hv="opp" aria-pressed="false">상대</button></div>
+    <div class="seg big" role="group" aria-label="기록 종류"><button type="button" data-hv="rec" aria-pressed="true">수익</button><button type="button" data-hv="tab" aria-pressed="false">테이블</button><button type="button" data-hv="all" aria-pressed="false">올인</button><button type="button" data-hv="opp" aria-pressed="false">상대</button><button type="button" data-hv="str" aria-pressed="false">전략</button></div>
     <div id="h-rec">
     <h3 id="cum-h">지금까지 누적</h3>
     <div class="chart" id="cum"></div>
@@ -260,6 +260,13 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     <div id="levels"></div>
     <h3>자동 운영 기록</h3>
     <ol id="log" class="log"></ol>
+    </div>
+    <div id="h-str" hidden>
+      <h3>요즘 결과 나눠 보기</h3>
+      <div id="st-rv"></div>
+      <h3>지금까지 쓴 전략</h3>
+      <p class="mute small">숫자는 100판당 bb예요. 채널과 인원이 달라 실력을 바로 견줄 수 없어서, 같은 채널·인원의 전체 평균과 견준 차이도 보여요</p>
+      <div id="st-era"></div>
     </div>
     <div id="h-tab" hidden>
       <div class="bar"><span class="mute small">10판 넘게 친 방 · 누르면 나간 이유와 상대별 결과</span><label class="sort">채널 <select id="ht-ch"><option value="">전체</option><option>프로</option><option>중수2</option><option>중수1</option><option>초보</option><option>피쉬</option><option>미니</option></select></label></div>
@@ -516,7 +523,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     const b = e.target.closest('button[data-nv],button[data-hv],button[data-gv],button[data-chs]'); if (!b) return; const d = b.dataset;
     if (d.nv) { nowView = d.nv; segTo('nv', nowView); $('#v-tb').hidden = nowView !== 'tb'; $('#v-lob').hidden = nowView !== 'lob'; }
     else if (d.gv) { mapView = d.gv; segTo('gv', mapView); for (const k of ['data', 'check', 'map']) $(`#g-${k}`).hidden = k !== mapView; }
-    else if (d.hv) { histView = d.hv; segTo('hv', histView); for (const k of ['rec', 'tab', 'all', 'opp']) $(`#h-${k}`).hidden = k !== histView; }
+    else if (d.hv) { histView = d.hv; segTo('hv', histView); for (const k of ['rec', 'tab', 'all', 'opp', 'str']) $(`#h-${k}`).hidden = k !== histView; }
     else { ch = d.chs; lobPick = ch === '전체' ? null : ch; lobGo = null; goAsk = null; }
     draw(); if (d.hv && !D) drawCum();
   });
@@ -1336,6 +1343,22 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   /* 히스토리 · 테이블과 올인 */
   const HT = { d: null, v: null, busy: false, err: '', n: 30, html: '', open: new Set() }, HA = { list: [], more: false, busy: false, err: '', key: null, html: '', at: 0 };
   async function loadHt() { if (HT.busy) return; HT.busy = true; HT.v = D?.hist ?? ''; const r = await send(['history']); HT.busy = false; if (r.ok) { HT.d = r.out; HT.err = ''; } else HT.err = r.error; if (at('ht')) drawHt(); }
+  /* 전략 — 전략마다 결과·운·실력과, 요즘 결과를 네 조각으로 나눈 것. 계산은 eras.mjs · review.mjs */
+  const STR = { d: null, err: '', busy: false, at: 0, open: new Set(), html: {} };
+  async function loadStr() { if (STR.busy || STR.d && Date.now() - STR.at < 600000) return; STR.busy = true; const r = await send(['strategy']); STR.busy = false; STR.at = Date.now(); if (r.ok) { STR.d = r.out; STR.err = ''; } else STR.err = r.error; drawStr(); }
+  function drawStr() {
+    if (tab !== 'hist' || histView !== 'str') return; if (!STR.err) loadStr(); const d = STR.d, day = t => `${new Date(t).getMonth() + 1}/${new Date(t).getDate()}`, sk = x => x.skill == null ? '—' : `<span class="${x.ci != null && Math.abs(x.skill) > x.ci ? tone(x.skill) : ''}">${bb(x.skill)}</span>`, put = (id, h) => { if (STR.html[id] !== h) { STR.html[id] = h; $(id).innerHTML = h; } };
+    if (!d) { const h = `<p class="empty" role="status">${STR.err ? `전략 기록을 못 불러왔어요 — ${esc(STR.err)} <button type="button" class="lnk" data-stre>다시 불러오기</button>` : '불러오는 중…'}</p>`; put('#st-rv', h); return put('#st-era', ''); }
+    const R = d.review, F = d.find || {}, row = (n, k) => `<tr><th scope="row">${n}</th>${[R.day, R.week].map(x => `<td class="${tone(x[k])}">${bb(x[k])}</td>`).join('')}</tr>`, gap = c => `<li><div><b>${esc(c.name)}</b><small class="num">평소보다 100판당 <span class="${tone(c.gap)}">${bb(c.gap)}</span> (±${c.ci}) · ${c.n.toLocaleString('ko-KR')}판</small></div></li>`;
+    put('#st-rv', `<table class="vs num"><thead><tr><th scope="col"></th><th scope="col">하루</th><th scope="col">7일</th></tr></thead><tbody><tr><th scope="row">판</th><td>${R.day.n.toLocaleString('ko-KR')}</td><td>${R.week.n.toLocaleString('ko-KR')}</td></tr>${row('결과', 'net')}${row('운', 'luck')}${row('뺏은 블라인드', 'took')}${row('내준 블라인드', 'gave')}${row('올인 승부 실력', 'play')}${row('레이크', 'rake')}</tbody></table>
+      <p><b>하루</b> ${esc(R.day.why)}</p><p><b>7일</b> ${esc(R.week.why)}</p>
+      <div class="auto"><b>평소보다 뚜렷이 못 친 곳</b>${R.weak.length ? `<ul>${R.weak.slice(0, 5).map(gap).join('')}</ul>` : '<p class="mute">최근 14일에는 없어요</p>'}${R.strong.length ? `<p><b>평소보다 뚜렷이 잘 친 곳</b></p><ul>${R.strong.slice(0, 3).map(gap).join('')}</ul>` : ''}</div>
+      <p class="mute small">${!F.on ? '새 전략 찾기는 꺼져 있어요' : F.err ? `지난번 새 전략 찾기가 멈췄어요 — ${esc(F.err)}` : F.at ? `새 전략 찾기는 6시간마다 해요. 마지막 ${day(F.at)} ${clock(F.at).slice(0, 5)}, ${F.hands.toLocaleString('ko-KR')}판에 ${F.tried.toLocaleString('ko-KR')}가지를 대 보고 ${F.found}개를 찾았어요` : '새 전략 찾기는 6시간마다 해요. 아직 결과가 없어요'}</p>`);
+    put('#st-era', d.eras.map(e => { const x = e.all; return `<details class="d1" data-st="${esc(e.id)}"${STR.open.has(e.id) ? ' open' : ''}><summary><div><b>${esc(e.name)}</b>${e.now ? ' <span class="tag">지금</span>' : ''} <small class="num">${x ? `${day(e.from)}~${e.now ? '' : day(e.to)} · ${x.n.toLocaleString('ko-KR')}판` : '아직 친 판이 없어요'}</small>${x ? `<small class="num">${x.skill != null && x.known > x.n / 2 ? `실력 ${sk(x)} (±${x.ci}) · 운 ${bb(x.luck)}` : '운을 적지 않던 때라 실력은 몰라요'}</small>` : ''}</div>${x ? `<div class="num"><b class="${tone(x.net)}">${bb(x.net)}</b><small class="${tone(x.won)}">${signed(x.won)}</small></div>` : ''}</summary>
+      <div class="body"><p>${esc(e.what)}</p>${x && x.known > x.n / 2 ? `<p class="num"><span class="mute">같은 채널·인원 평균보다</span> <b class="${tone(x.gap)}">${bb(x.gap)}</b></p><p class="num"><span class="mute">뺏은 블라인드</span> ${bb(x.took)} · <span class="mute">내준 블라인드</span> ${bb(x.gave)} · <span class="mute">레이크</span> ${bb(-x.rake)}</p>` : ''}
+      ${e.ch.some(c => c.n >= 100) ? `<table class="vs num"><thead><tr><th scope="col">채널</th><th scope="col">판</th><th scope="col">결과</th><th scope="col">실력</th></tr></thead><tbody>${e.ch.filter(c => c.n >= 100).map(c => `<tr><th scope="row">${esc(c.name)}</th><td>${c.n.toLocaleString('ko-KR')}</td><td class="${tone(c.net)}">${bb(c.net)}</td><td>${c.known > c.n / 2 ? `${sk(c)}<small class="mute">±${c.ci}</small>` : '—'}</td></tr>`).join('')}</tbody></table>` : ''}</div></details>`; }).join(''));
+  }
+  $('#h-str').addEventListener('click', e => { if (e.target.closest('[data-stre]')) { STR.err = ''; drawStr(); } });
   function drawHt() {
     if (HT.v !== (D?.hist ?? '') || !HT.d && !HT.err) loadHt(); const d = HT.d, c = $('#ht-ch').value; let h, more = 0;
     if (!d) h = `<p class="empty" role="status">${HT.err ? `테이블 기록을 못 불러왔어요 — ${esc(HT.err)} <button type="button" class="lnk" data-htre>다시 불러오기</button>` : '불러오는 중…'}</p>`;
@@ -1348,7 +1371,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   }
   $('#ht-ch').addEventListener('change', () => { HT.n = 30; drawHt(); }); $('#ht-more').addEventListener('click', () => { HT.n += 30; drawHt(); });
   $('#ht-list').addEventListener('click', e => { if (e.target.closest('[data-htre]')) { HT.err = ''; drawHt(); } });
-  document.addEventListener('toggle', e => { const d = e.target.dataset; if (d?.ht) e.target.open ? HT.open.add(d.ht) : HT.open.delete(d.ht); if (d?.mp) e.target.open ? MP.open.add(d.mp) : MP.open.delete(d.mp); }, true);
+  document.addEventListener('toggle', e => { const d = e.target.dataset; if (d?.st) e.target.open ? STR.open.add(d.st) : STR.open.delete(d.st); if (d?.ht) e.target.open ? HT.open.add(d.ht) : HT.open.delete(d.ht); if (d?.mp) e.target.open ? MP.open.add(d.mp) : MP.open.delete(d.mp); }, true);
   async function loadHa(more) {
     if (HA.busy) return; const c = $('#ha-ch').value; HA.busy = true; HA.key = c; drawHa();
     const r = await send(['allins', JSON.stringify({ ch: c, ...(more ? { before: HA.list.at(-1)?.ms } : {}) })]); HA.busy = false; if ($('#ha-ch').value !== c) return void loadHa();
@@ -1380,7 +1403,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   /* AI 자동 조정 — 항목마다 직접(추천만)·자동. 규칙과 범위는 scripts/auto.mjs */
   const AUTO = { d: null, v: null, busy: false, err: '', act: new Set(), want: {}, q: null, msg: {}, all: false, html: {} };
-  const AU_LIM = { rooms: '채널마다 8방까지, 한 시간에 1방씩 늘려요. 14일 동안 뚜렷이 잃은 채널은 줄이거나 닫고, 앉을 방이 모자라면 뚜렷이 번 채널을 1방부터 열어요', gate: '3·4명 0~+5, 1:1 −3~+2 안에서 하루에 한 번 1씩만 바꿔요', people: '하루 5명까지 넣고, AI가 넣은 사람만 빼요', avoid: '1,000판 넘게 치고 뚜렷이 잃은 사람만 하루 1명 넣어요. AI가 넣은 사람은 한 달 뒤에 빼고 다시 봐요', hu: '한 명 있는 방에 들어갈지와 나가는 시간(5~30분)을 하루에 한 번 봐요. 내시로 칠지는 전략 시험이 사람별로 정해요', alone: '1~3방 안에서 한 시간에 1방씩 바꿔요', bank: '20~100BI 안에서 하루에 5씩, 다 잃을 확률이 5% 아래가 되는 쪽으로 바꿔요. 퇴장은 입장의 절반이에요. 보유가 퇴장 BI 아래로 내려가면 그 채널에서 나와요' }, AU_KEYS = ['rooms', 'gate', 'people', 'avoid', 'hu', 'alone', 'bank'];
+  const AU_LIM = { rooms: '채널마다 8방까지, 한 시간에 1방씩 늘려요. 14일 동안 뚜렷이 잃은 채널은 줄이거나 닫고, 보유가 늘면 위 채널을 2방부터 열어요', gate: '3·4명 0~+5, 1:1 −3~+2 안에서 하루에 한 번 1씩만 바꿔요', people: '하루 5명까지 넣고, AI가 넣은 사람만 빼요', avoid: '1,000판 넘게 치고 뚜렷이 잃은 사람만 하루 1명 넣어요. AI가 넣은 사람은 한 달 뒤에 빼고 다시 봐요', hu: '한 명 있는 방에 들어갈지와 나가는 시간(5~30분)을 하루에 한 번 봐요. 내시로 칠지는 전략 시험이 사람별로 정해요', alone: '1~3방 안에서 한 시간에 1방씩 바꿔요', bank: '20~100BI 안에서 하루에 5씩, 다 잃을 확률이 5% 아래가 되는 쪽으로 바꿔요. 퇴장은 입장의 절반이에요. 보유가 퇴장 BI 아래로 내려가면 그 채널에서 나와요' }, AU_KEYS = ['rooms', 'gate', 'people', 'avoid', 'hu', 'alone', 'bank'];
   async function loadAuto() { if (AUTO.busy || AUTO.act.size || AUTO.d && AUTO.v === (D?.auto ?? '')) return; AUTO.busy = true; const v = D?.auto ?? '', r = await send(['auto']); AUTO.busy = false; if (AUTO.act.size) return; AUTO.v = v; if (r.ok) { AUTO.d = r.out; AUTO.err = ''; } else AUTO.err = r.error; if (tab === 'set') { drawAuto(); drawPeople(); } drawHealth(); drawWho(); }
   function drawAuto() {
     if (tab !== 'set') return; loadAuto(); const d = AUTO.d; drawLab(d); drawAll(d);
@@ -1389,6 +1412,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       else { const on = AUTO.want[k] ?? d.mode[k], R = d.recs.filter(r => r.kind === k), L = d.log.find(l => l.kind === k), n = k === 'people' && !AUTO.all ? 3 : 99, off = id => AUTO.act.has(id) ? ' disabled' : '', tm = t => `${new Date(t).getMonth() + 1}/${new Date(t).getDate()} ${clock(t).slice(0, 5)}`;
         h = `<div class="row"><b id="aul-${k}">AI 자동 조정</b><div class="seg" role="group" aria-labelledby="aul-${k}"><button type="button" data-aum="${k}" data-v="0" aria-pressed="${!on}">직접</button><button type="button" data-aum="${k}" data-v="1" aria-pressed="${on}">자동</button></div></div>
           <p>${on ? '근거가 생기면 묻지 않고 바꿔요' : '추천만 보여 주고 바꾸지는 않아요'}</p><p class="mute small">${AU_LIM[k]}</p>
+          ${k === 'rooms' && d.ladder ? `<p><b>보유가 늘면 위 채널로</b> <span class="mute num">지금 ${won(d.ladder.gold)}</span></p><ul>${d.ladder.rows.map(r => `<li><div><b>${r.ch}</b><small class="num">${r.open ? `열려 있어요 · ${won(r.sit)}부터 앉고 ${won(r.down)} 아래면 나와요` : r.lost ? '최근 14일 뚜렷이 잃어서 열지 않아요' : `${won(r.at)}(${r.need}BI)부터 열어요`}</small></div></li>`).join('')}</ul>` : ''}
           ${R.length ? `<ul>${R.slice(0, n).map(r => `<li><div><b>${esc(r.what)}</b><small>${esc(r.why)}</small></div><button type="button" class="b" data-aud="${esc(r.id)}" data-k="${k}" aria-label="${esc(r.what)} 바꾸기"${off(r.id)}>${AUTO.act.has(r.id) ? '바꾸는 중…' : '바꾸기'}</button></li>`).join('')}</ul>${R.length > n ? `<button type="button" class="lnk" data-auall>추천 ${R.length - n}개 더 보기</button>` : ''}` : `<p class="mute">${d.at ? k === 'gate' && Math.max(0, ...(d.note?.gate || [])) < (d.note?.need || 0) ? '지금은 추천이 없어요. 기준 바로 위아래 방의 판이 더 쌓여야 판단할 수 있어요' : '지금은 추천이 없어요' : '아직 한 번도 계산하지 않았어요. 10분마다 계산해요'}</p>`}
           ${L ? `<ul><li><div><small>마지막 변경 ${tm(L.at)} · ${L.by === 'auto' ? 'AI가' : '내가'}</small>${esc(L.what)}${L.undone ? ' <span class="mute">되돌림</span>' : ''}</div>${L.undone ? '' : `<button type="button" class="b" data-auu="${esc(L.id)}" data-k="${k}"${off(L.id)}>되돌리기</button>`}</li></ul>` : ''}
           <p class="st${AUTO.msg[k]?.bad ? ' bad' : ''}" role="status">${esc(AUTO.msg[k]?.t || '')}</p>`; }
@@ -1409,7 +1433,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       h = `<div class="row"><b id="aul-lab">시험하고 고르기</b><div class="seg" role="group" aria-labelledby="aul-lab"><button type="button" data-aum="lab" data-v="0" aria-pressed="${!on}">끄기</button><button type="button" data-aum="lab" data-v="1" aria-pressed="${on}">자동</button></div></div>
         <p>${!on ? '지금은 시험하지 않아요. 골라 둔 전략은 그대로 써요' : L.hold ? `<span class="tag warn">쉬는 중</span> ${esc(L.hold)}에 이상이 있어 지금 전략으로만 쳐요` : '자리마다 하나씩 시험해요. 기준을 넘으면 묻지 않고 바꿔요'}</p>
         <p class="mute small">답이 갈린 판이 ${R.n}판, 상대가 ${R.who}명 넘게 쌓이고 우연으로 보기 어려울 때만 바꿔요. ${R.days}일이 지나도 모르면 다음 시험으로 넘어가요</p>
-        <ul>${L.spots.map(x => { const r = x.run, live = on && r; return `<li><div><b>${esc(x.name)}</b><small>지금 ${esc(x.cur)}</small>${live ? `<small>시험 ${esc(r.to)}</small><progress max="${R.n}" value="${Math.min(R.n, r.n)}" aria-label="${esc(x.name)} 시험에 모인 판"></progress><small class="num">${r.n}/${R.n}판${r.n >= 20 && r.se != null ? ` · 판마다 ${bb2(r.m)} (오차 ±${(1.96 * r.se).toFixed(2)})` : ''}</small>` : on ? '<small class="mute">시험할 것을 다 해 봤어요. 한 달 뒤에 다시 해요</small>' : ''}</div></li>`; }).join('')}</ul>
+        <ul>${L.spots.map(x => { const r = x.run, live = on && r; return `<li><div><b>${esc(x.name)}</b><small>지금 ${esc(x.cur)}</small>${x.wait?.length ? `<small class="mute">다음 차례 ${esc(x.wait[0].name)}${x.wait.length > 1 ? ` 외 ${x.wait.length - 1}개` : ''}</small>` : ''}${live ? `<small>시험 ${esc(r.to)}</small><progress max="${R.n}" value="${Math.min(R.n, r.n)}" aria-label="${esc(x.name)} 시험에 모인 판"></progress><small class="num">${r.n}/${R.n}판${r.n >= 20 && r.se != null ? ` · 판마다 ${bb2(r.m)} (오차 ±${(1.96 * r.se).toFixed(2)})` : ''}</small>` : on ? '<small class="mute">시험할 것을 다 해 봤어요. 한 달 뒤에 다시 해요</small>' : ''}</div></li>`; }).join('')}</ul>
         ${L.log.length ? `<p class="small mute" style="margin-top:10px">끝난 시험</p><ul>${L.log.slice(0, 5).map(l => `<li><div><small class="num">${md(l.end)} · ${esc(l.name)} · ${l.n ?? 0}판${l.m != null && l.n ? ` ${bb2(l.m)}` : ''}</small>${esc(l.to)} — ${HOW[l.how] || ''}${l.undone ? ' <span class="mute">되돌림</span>' : ''}</div>${l.how === 'win' && !l.undone ? `<button type="button" class="b" data-auu="lab|${esc(l.id)}" data-k="lab" aria-label="${esc(l.to)} 되돌리기"${AUTO.act.has('lab|' + l.id) ? ' disabled' : ''}>되돌리기</button>` : ''}</li>`).join('')}</ul>` : ''}
         <p class="st${M?.bad ? ' bad' : ''}" role="status">${esc(M?.t || (AUTO.want.lab != null ? '저장 중…' : ''))}</p>`; }
     put('#au-lab', h);
@@ -1514,7 +1538,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       : ps.length ? ps.map(({ h, p }) => `<div>${multi ? esc(h.label) + ' · ' : ''}${esc(PHASE(p, p.cfg || {}))}</div>${p.status?.plan?.length ? `<p class="why num">${p.status.plan.map(x => `${esc(x.ch)} ${x.n}/${x.max}${!x.ok ? ' 보유 부족' : x.skip ? ` 자리 없어 ${Math.ceil(x.skip / 60)}분 건너뜀` : ''}`).join(' · ')}</p>` : ''}${(p.status?.warn || []).map(w => `<p class="why" role="alert"><span class="tag warn">확인 필요</span> ${esc(w.text)}</p>`).join('')}${p.status?.reason ? `<p class="why">${esc(p.status.reason)}</p>` : ''}${watchLine(p.status?.watch)}`).join('')
       : '<div>게임 컴퓨터에 자동 운영이 아직 없어요</div><p class="why">게임 컴퓨터의 aof 스크립트를 업데이트하면 켤 수 있어요</p>';
     if (D.error) { if (at('opp') && oppView === 'life') drawOpp(); drawCum(); if (at('ht')) drawHt(); drawHa(); drawMapTab(); if (tab === 'tr') drawTr(); drawWho(); if (!$('#tables').children.length) for (const k of ['#ai-empty', '#tables-empty']) { $(k).hidden = false; $(k).textContent = '게임 컴퓨터에 연결되면 보여요'; } return; }   // 누적은 이 Mac 의 판 장부라 게임이 꺼져 있어도 보임
-    ({ now: drawNow, hist: () => ({ rec: drawRec, tab: drawHt, all: drawHa, opp: drawOpp })[histView](), tr: drawTr, set: drawSet, map: () => { drawMapTab(); } })[tab]();
+    ({ now: drawNow, hist: () => ({ rec: drawRec, tab: drawHt, all: drawHa, opp: drawOpp, str: drawStr })[histView](), tr: drawTr, set: drawSet, map: () => { drawMapTab(); } })[tab]();
     drawWho();
     if (tk) termFill();
   }

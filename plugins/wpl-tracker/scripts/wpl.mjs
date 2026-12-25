@@ -17,6 +17,8 @@ import os from 'node:os';
 import * as LG from './ledger.mjs';
 import * as AU from './auto.mjs';
 import * as LAB from './lab.mjs';
+import * as ER from './eras.mjs';
+import * as RV from './review.mjs';
 
 const args = Object.fromEntries(process.argv.slice(3).map(a => { const m = /^--([\w-]+)=(.*)$/s.exec(a); return m ? [m[1], m[2]] : [a, true]; }));
 const mode = process.argv[2], STREAM = !!args['--stream'];
@@ -291,7 +293,24 @@ function allins({ before = Infinity, ch = '', name = '' }) {
   return { list: out, more: false };
 }
 /* AI 자동 조정 — 규칙은 auto.mjs. 이음이가 10분마다 auto-tick 을 띄움. 모두 '직접'이면 추천만 적어 둠 */
-const autoView = S => ({ ok: true, at: S.at, lab: LAB.view(LAB.load(S.lab)), mode: S.mode, recs: S.recs, note: S.note, own: S.own, ownA: S.ownA, log: S.log.slice(-40).reverse() });
+const goldOf = s => Object.values(s?.pilots || {}).find(p => p?.cfg)?.status?.gold ?? null;
+const autoView = (S, snap = readJ(SNAP), cfg = cfgOf(snap)) => ({ ok: true, at: S.at, ladder: cfg ? { gold: goldOf(snap), rows: AU.ladder(cfg, S.bins?.st, goldOf(snap)) } : null, find: findState(), lab: LAB.view(LAB.load(S.lab)), mode: S.mode, recs: S.recs, note: S.note, own: S.own, ownA: S.ownA, log: S.log.slice(-40).reverse() });
+/* 새 전략 찾기 — 무거운 계산은 이 Mac 의 백테스트 폴더가 함. 점검.json 의 run(그 프로그램 경로)이 있을 때만 몇 시간마다 부름. 결과는 find.json */
+const FIND = path.join(CACHE, 'find.json'), FINDCFG = path.join(DATA, '점검.json'), FINDLOG = path.join(CACHE, 'find.log'), ERAC = path.join(CACHE, 'panel-era.json');
+const findRun = () => { const r = readJ(FINDCFG, null)?.run; try { return r && path.isAbsolute(r) && fs.statSync(r).isFile() ? r : null; } catch { return null; } };
+function findState() { const o = readJ(FIND, null), last = readJ(FINDCFG, null)?.last || 0; return { on: !!findRun(), last, err: readJ(FINDCFG, null)?.err || null, ...(o?.at ? { at: o.at, hands: o.hands, tried: o.tried, found: (o.found || []).length } : {}) }; }
+/** 전략별 히스토리와 요즘 결과 나눠 보기 — 장부가 바뀐 뒤 10분에 한 번만 다시 셈 */
+function strategyView() {
+  const L = LG.open(DATA), lab = LAB.load((readKeep(AUTO, {}) || {}).lab), adds = LAB.adopted(lab), key = `1|${adds.length}|${(() => { try { return fs.statSync(L.STATE).mtimeMs; } catch { return 0; } })()}`, c = readJ(ERAC, null);
+  if (c?.key === key) return { ok: true, ...c.v, find: findState() };
+  const now = Date.now(), all = [...L.rows()], v = { at: now, eras: ER.byEra(all, adds), review: RV.review(all.filter(h => now - h.ms < 14 * 864e5), now) };
+  fs.mkdirSync(CACHE, { recursive: true }); fs.writeFileSync(`${ERAC}.${process.pid}`, JSON.stringify({ key, v })); fs.renameSync(`${ERAC}.${process.pid}`, ERAC); return { ok: true, ...v, find: findState() };
+}
+function newsView(now = Date.now()) {
+  const S = readKeep(AUTO, {}); if (!S) return { items: [] };
+  const up = (S.log || []).filter(l => l.kind === 'rooms' && l.by === 'auto' && l.undo?.from === 0 && l.undo.to > 0 && now - l.at < 14 * 864e5).map(l => ({ id: `up-${l.id}`, at: new Date(l.at).toISOString(), title: `새 채널을 열었어요 — ${l.what}`, meta: [l.why], tags: ['채널'] }));
+  return { items: [...LAB.news(LAB.load(S.lab), now), ...up].sort((a, b) => b.at.localeCompare(a.at)) };
+}
 function autoSample(s, cfg, now) {
   const V = lobbyView(s), seen = readJ(LOBSEEN), ch = {}, st = Object.values(s.pilots || {}).find(p => p?.cfg)?.status || {};
   for (const [c, m] of Object.entries(cfg.perCh || {})) { if (!(m > 0)) continue;
@@ -822,6 +841,7 @@ async function ctl() {
   if (cmd === 'history') return histView();
   if (cmd === 'allins') { let q = {}; try { q = JSON.parse(String(a1 || '{}')); } catch {} return { ok: true, ...allins({ before: +q.before || Infinity, ch: String(q.ch || ''), name: String(q.name || '') }) }; }
   if (cmd === 'data') return dataView();
+  if (cmd === 'strategy') return strategyView();
   if (cmd === 'map') { const m = readJ(MAPF, null); return m ? { ok: true, map: m } : { ok: false, error: '지도 파일이 아직 없어요' }; }
   if (cmd?.startsWith('auto')) {
     const now = Date.now(), snap = readJ(SNAP), cfg = cfgOf(snap), S = readKeep(AUTO, {}); if (!S) return { ok: false, error: '자동 조정 기록을 읽지 못했어요. 바꾼 것은 없어요' };
@@ -832,6 +852,7 @@ async function ctl() {
     const labTurn = async () => {   // 전략 시험 한 차례: 점검 → 채점 → 채택·중단 → 다음 시험. 게임 컴퓨터가 받은 뒤에만 기록
       const L = LG.open(DATA), from = LG.kstDay(Math.min(now - 3 * 864e5, ...lab.runs.map(r => r.at))), rows = L.days().filter(d => d >= from).flatMap(d => L.day(d)), book = (() => { try { return fs.statSync(L.STATE).mtimeMs; } catch { return 0; } })(), judge = HOSTS.map(h => readJ(hostFile(h)).good?.data?.judge).find(Boolean);
       lab.health = LAB.health({ now, rows: rows.filter(h => now - h.ms < 3 * 864e5), playing: playing(), judge, collected: book, S: lab }); lab.hold = LAB.holdOf(lab.health); lab.at = now;
+      const F = readJ(FIND, null); if (lab.on && F?.at > lab.foundAt) { LAB.take(lab, F.found, now); lab.foundAt = F.at; }
       const p = LAB.turn(lab, cfg, rows, now); if (p) { const k = await put({ ...p, by: 'pkm' }); if (!k.ok) return k; Object.assign(cfg, p); } st.lab = lab; return { ok: true }; };
     if (cmd === 'auto-set' && a1 === 'all') { for (const k in AU.KINDS) st.mode[k] = a2 === '1'; if (lab.on !== (a2 === '1')) { if (!cfg) return { ok: false, error: '게임 컴퓨터의 지금 설정을 아직 못 읽었어요' }; lab.on = a2 === '1'; const k = await labTurn(); if (!k.ok) return { ok: false, error: k.error }; } return done(); }
     if (cmd === 'auto-set' && a1 === 'lab') { if (!cfg) return { ok: false, error: '게임 컴퓨터의 지금 설정을 아직 못 읽었어요' }; lab.on = a2 === '1'; const k = await labTurn(); return k.ok ? done() : { ok: false, error: k.error }; }
@@ -845,7 +866,7 @@ async function ctl() {
       if (!(now - Date.parse(snap.at) < 180000)) return { ok: false, error: '게임 컴퓨터 값이 오래됐어요' };
       AU.sample(st, autoSample(snap, cfg, now));
       const key = `3|${cfg.minMix}|${cfg.minMix1}|${JSON.stringify(cfg.minMixBy || {})}|${JSON.stringify(cfg.perCh || {})}|${cfg.huMin}`; if (st.bins?.key !== key || now - st.bins.at > 36e5) { const L = LG.open(DATA), R = L.days().slice(-14).flatMap(d => L.day(d)); st.bins = { key, at: now, v: AU.gateBins(R, cfg), st: AU.stats(R, cfg) }; }
-      const facts = fbReports().flatMap(r => Object.entries(r.facts || {}).map(([name, f]) => ({ name, ...f }))), { recs, act } = AU.plan(st, cfg, { bins: st.bins.v, facts, stats: st.bins.st }, now);
+      const facts = fbReports().flatMap(r => Object.entries(r.facts || {}).map(([name, f]) => ({ name, ...f }))), { recs, act } = AU.plan(st, cfg, { bins: st.bins.v, facts, stats: st.bins.st, gold: goldOf(snap) }, now);
       st.recs = recs; st.at = now; st.note = { gate: ['g4', 'g2'].map(k => st.bins.v[k]).map(x => Math.min(x.above.n, x.below.n)), need: AU.LIM.bin, on: st.hist.at(-1).on };
       for (const r of act) { const k = await put(AU.patchOf(r)); if (k.ok) AU.noteDone(st, r, 'auto', now); else { st.note.err = k.error; break; } }
       const lt = await labTurn(); if (!lt.ok) st.note.lab = lt.error;
@@ -1223,7 +1244,8 @@ function alertView(now = Date.now()) {
   return { items };
 }
 
-if (mode === 'opphist') oppHistView().then(print);
+if (mode === 'news') print(newsView());
+else if (mode === 'opphist') oppHistView().then(print);
 else if (mode === 'alert') print(alertView());
 else if (mode === 'jp') jpView().then(print);
 else if (['leave', 'seatmax', 'seatch', 'macro', 'seat'].includes(mode)) action().then(print);
@@ -1313,6 +1335,15 @@ function keeper() {
   setInterval(() => fbFill(readJ(SNAP)).catch(() => {}), 15000);
   let tickAt = 0; setInterval(() => { const n = Date.now(); if (n - Math.max(tickAt, readJ(AUTO, {})?.at || 0) < 10 * 60000 - 5000) return; tickAt = n - 8 * 60000;   // 마지막으로 돈 때부터 10분 — 이음이가 새로 떠도 처음부터 다시 세지 않음. 못 돌았으면 2분 뒤 다시
     try { const p = spawn(process.execPath, [SELF, 'ctl', 'auto-tick', ...process.argv.slice(2).filter(a => a.startsWith('--') && a !== '--stream')], { stdio: 'ignore' }); p.on('error', () => {}); os.setPriority(p.pid, 15); } catch {} }, 30000);
+  // 새 전략 찾기: 6시간마다(크게 잃는 중이면 3시간 만에) 한 번. 전략 시험이 켜져 있을 때만
+  let finding = null; const findTick = () => {
+    const run = findRun(); if (finding || !run) return; const lab = (readKeep(AUTO, {}) || {}).lab, C = readJ(FINDCFG, null), now = Date.now(); if (!lab?.on || !C || now - (C.last || 0) < 3 * 36e5) return;
+    const L = LG.open(DATA), rows = L.days().slice(-2).flatMap(d => L.day(d)); if (!RV.due(C.last || 0, rows, now)) return;
+    const save = x => writeKeep(FINDCFG, { ...readJ(FINDCFG, {}), ...x }), fd = fs.openSync(FINDLOG, 'w'); save({ last: now });
+    finding = spawn('/bin/bash', [run, FIND, JSON.stringify(LAB.baseOf(LAB.load(lab)))], { stdio: ['ignore', fd, fd], env: { ...process.env, LANES: '2', WPL_HOST: HOSTS[0].host, LVS: (LAB.levelsOf(cfgOf(readJ(SNAP))) || []).join(','), PATH: `${path.dirname(process.execPath)}:${process.env.PATH}` } }); fs.closeSync(fd);
+    try { os.setPriority(finding.pid, 15); } catch {} finding.on('error', e => { finding = null; save({ err: e.message }); }); finding.on('exit', c => { finding = null; save({ err: c === 0 ? null : readText(FINDLOG).trim().split('\n').pop().slice(0, 200) || `끝난 코드 ${c}` }); });
+  };
+  setTimeout(findTick, 90000); setInterval(findTick, 5 * 60000);
   // 판 장부: 10분마다 게임 컴퓨터에서 새로 생긴 것만 받아 더함(읽기만) · 채점표는 6시간마다
   let book = null; const bookRun = () => {
     if (book) return; const log = path.join(CACHE, 'ledger.log'), score = ageOf(path.join(DATA, '채점표.md')) > 6 * 36e5;

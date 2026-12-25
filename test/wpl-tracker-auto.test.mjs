@@ -38,3 +38,15 @@ const b=A.recMore(S,c2,{bi:77},now)[0];assert.ok(b.kind==='alone'||b.kind==='ban
 assert.deepEqual(A.undoOf({kind:'bank',undo:k.undo},{bi:25,exitBi:12}),{bi:20,exitBi:10,by:'pkm'});assert.equal(A.undoOf({kind:'bank',undo:k.undo},{bi:30,exitBi:12}),null);
 assert.equal(A.recMore(S,{...c2,bi:75},{bi:77},now).some(x=>x.kind==='bank'),false);
 });
+test('채널 사다리: 보유가 기준을 넘으면 바로 위 채널만 열고, 모자라거나 뚜렷이 잃은 채널이면 안 엶', async () => {
+  const A = await import('../plugins/wpl-tracker/scripts/auto.mjs'), S = A.fresh(), cfg = { perCh: { 초보: 8, 중수1: 0, 중수2: 0, 프로: 0 }, bi: 25, exitBi: 12 }, st = { bi: 40, ch: {} };
+  assert.equal(A.recRooms(S, cfg, 1e12, st, 19e8).length, 0); assert.equal(A.recRooms(S, cfg, 1e12, st, null).length, 0);
+  const r = A.recRooms(S, cfg, 1e12, st, 500e8)[0]; assert.equal(r.undo.ch, '중수1'); assert.deepEqual(r.patch.perCh, { ...cfg.perCh, 중수1: 2 });
+  assert.equal(A.recRooms(S, cfg, 1e12, { ...st, ch: { 중수1: { n: 5000, per: -9, wide: 3 } } }, 500e8).length, 0);
+  assert.equal(A.recRooms(S, { ...cfg, perCh: r.patch.perCh }, 1e12, st, 45e8)[0].undo.ch, '중수2'); assert.equal(A.undoOf({ kind: 'rooms', undo: r.undo }, { perCh: r.patch.perCh }).perCh.중수1, 0);
+});
+test('결과 나누기: 네 조각의 합이 실제 결과와 같음', async () => {
+  const V = await import('../plugins/wpl-tracker/scripts/review.mjs'), E = await import('../plugins/wpl-tracker/scripts/eras.mjs'), b = { lv: '초보', n: 2, bb: 1e6, ms: Date.parse('2026-12-20T00:00:00+09:00') };
+  const R = [{ ...b, net: 9.5, lu: ['가', 4, 0.6], rake: 0.3 }, { ...b, net: 1, lu: null, st: 's' }, { ...b, net: -0.5, lu: null, st: 't' }, { ...b, net: -10, lu: ['가', -6, 0.6] }], p = V.parts(R);
+  assert.ok(Math.abs(p.luck + p.blind + p.play + p.rake - p.net) < 0.31); assert.equal(p.net, 0); assert.equal(p.luck, -2); assert.equal(E.byEra(R).find(e => e.all).id, 'snipe'); assert.equal(V.due(0, [], 6 * 36e5), true); assert.equal(V.due(0, [], 4 * 36e5), false);
+});

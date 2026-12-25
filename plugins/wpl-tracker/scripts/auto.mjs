@@ -3,7 +3,12 @@
 //   사람이 직접 넣은 이름은 빼지 않음(own·ownA 에 있는 것만 뺌)
 //   2026-12-26: 화면에 있는 나머지 설정도 — 채널 열고 닫기·줄이기, 무조건 피하기, 둘뿐인 방, 혼자 기다리는 방, 입장·퇴장 BI. 켜기·끄기와 운영 시간은 사람 몫
 export const KINDS = { rooms: '채널별 최대 방', gate: '입장 기준', people: '1:1 피하기', avoid: '무조건 피하기', hu: '방에 둘뿐일 때', alone: '혼자 기다리는 방', bank: '입장·퇴장 BI' };
-export const LIM = { room: [1, 8], gate: [0, 5], gate1: [-3, 2], every: { rooms: 36e5, gate: 864e5, avoid: 864e5, hu: 864e5, alone: 36e5, bank: 864e5 }, people: 5, quiet: 7 * 864e5, spare: 3, bin: 1500, hands: 100, bad: -2.5, ok: 0, ch: 3000, who: 1000, whoZ: 3.3, keep: 30 * 864e5, hu: [5, 30], alone: [1, 3], bi: [20, 100], ruin: 0.05 };
+export const LIM = { room: [1, 8], gate: [0, 5], gate1: [-3, 2], every: { rooms: 36e5, gate: 864e5, avoid: 864e5, hu: 864e5, alone: 36e5, bank: 864e5 }, people: 5, quiet: 7 * 864e5, spare: 3, bin: 1500, hands: 100, bad: -2.5, ok: 0, ch: 3000, who: 1000, whoZ: 3.3, keep: 30 * 864e5, hu: [5, 30], alone: [1, 3], bi: [20, 100], ruin: 0.05, rung: 2 };
+/** 보유가 늘면 올라갈 채널 차례와 바이인(칩) */
+export const LADDER = [['초보', 1e7], ['중수1', 5e7], ['중수2', 1e8], ['프로', 2e8]];
+const won = v => v >= 1e8 ? `${(v / 1e8).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}억` : `${Math.round(v / 1e4).toLocaleString('ko-KR')}만`;
+/** 채널마다 여는 보유액 — 바이인 × (지금 입장 BI 와 필요한 BI 중 큰 것) */
+export const ladder = (cfg, st, gold) => { const need = Math.max(cfg.bi || 0, st?.bi == null ? 0 : Math.min(LIM.bi[1], Math.max(LIM.bi[0], st.bi))); return LADDER.map(([ch, buy], i) => { const x = st?.ch?.[ch]; return { ch, need, open: (cfg.perCh || {})[ch] > 0, at: buy * need, sit: buy * (cfg.bi || 0), down: buy * (cfg.exitBi || 0), ready: gold != null && gold >= buy * need, lost: x?.n >= LIM.ch && x.per + x.wide < 0, first: i === 0 }; }); };
 export const fresh = () => ({ v: 1, mode: Object.fromEntries(Object.keys(KINDS).map(k => [k, false])), own: {}, ownA: {}, log: [], hist: [], recs: [], at: 0, note: {} });
 export const load = o => { const f = fresh(); return o && o.v === 1 ? { ...f, ...o, mode: { ...f.mode, ...o.mode } } : f; };
 const sg = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v * 10) / 10)}`;
@@ -16,7 +21,7 @@ const hour = (S, now) => S.hist.filter(h => h.on && now - h.at <= 39e5), long = 
 const starved = (S, cfg, now) => { const a = hour(S, now), C = Object.entries(cfg.perCh || {}).filter(([, m]) => m > 0); return C.length > 0 && long(a) && a.every(h => C.every(([c, m]) => h.ch[c] && h.ch[c][0] < m && !h.ch[c][1])); };
 const perTx = x => `${x.n.toLocaleString('ko-KR')}판에서 100판당 ${sg(x.per)}bb(±${x.ci})`;
 
-export function recRooms(S, cfg, now, st) {
+export function recRooms(S, cfg, now, st, gold) {
   const out = [], H = hour(S, now), P = cfg.perCh || {}, open = Object.values(P).filter(v => v > 0).length;
   const go = (ch, from, to, why) => out.push({ id: `rooms|${ch}|${to}`, kind: 'rooms', what: from && to ? `${ch} ${from}방 → ${to}방` : to ? `${ch} 열기 (${to}방)` : `${ch} 닫기`, why, patch: { perCh: { ...P, [ch]: to } }, undo: { ch, from, to } });
   for (const [ch, max] of Object.entries(P)) {
@@ -26,6 +31,8 @@ export function recRooms(S, cfg, now, st) {
     const least = Math.min(...a.map(h => h.ch[ch][1])); if (!a.every(h => h.ch[ch][0] >= max) || least < LIM.spare) continue;
     go(ch, max, max + 1, `한 시간 내내 ${max}방이 다 찼고, 기준을 넘는 방이 ${least}개 넘게 더 있었어요`);
   }
+  const rungs = ladder(cfg, st, gold), top = rungs.findLastIndex(r => r.open), up = top >= 0 ? rungs[top + 1] : null;
+  if (up?.ready && !up.lost && !out.some(r => r.undo.to < r.undo.from)) out.unshift({ id: `rooms|${up.ch}|${LIM.rung}`, kind: 'rooms', what: `${up.ch} 열기 (${LIM.rung}방)`, why: `보유가 ${won(gold)}로 늘어 ${up.ch} 여는 기준 ${won(up.at)}(${up.need}BI)을 넘었어요`, patch: { perCh: { ...P, [up.ch]: LIM.rung } }, undo: { ch: up.ch, from: P[up.ch] || 0, to: LIM.rung } });
   if (!out.length && starved(S, cfg, now)) { const c = Object.entries(st?.ch || {}).filter(([ch, x]) => !(P[ch] > 0) && x.n >= LIM.ch && x.per - x.wide > 0).sort((a, b) => b[1].worth - a[1].worth)[0];
     if (c) go(c[0], 0, 1, `지금 채널은 한 시간 내내 앉을 방이 모자랐고, 여기는 최근 14일 ${perTx(c[1])}로 벌었어요`); }
   return out.slice(0, 1);
@@ -97,8 +104,8 @@ export function recPeople(S, cfg, facts) {
 }
 const quiet = (S, r, now) => S.log.some(l => l.rid === r.id && l.undone && now - l.undone < LIM.quiet);
 /** 이번 차례의 추천과, 그중 지금 자동으로 바꿀 것 */
-export function plan(S, cfg, { bins, facts = [], stats: st }, now) {
-  const recs = [...recRooms(S, cfg, now, st), ...recGate(S, cfg, bins), ...recPeople(S, cfg, facts), ...recMore(S, cfg, st, now)].filter(r => !quiet(S, r, now));
+export function plan(S, cfg, { bins, facts = [], stats: st, gold }, now) {
+  const recs = [...recRooms(S, cfg, now, st, gold), ...recGate(S, cfg, bins), ...recPeople(S, cfg, facts), ...recMore(S, cfg, st, now)].filter(r => !quiet(S, r, now));
   const lastOf = k => Math.max(0, ...S.log.filter(l => l.kind === k && l.by === 'auto').map(l => l.at)), day = S.log.filter(l => l.kind === 'people' && l.by === 'auto' && now - l.at < 864e5).length;
   let left = LIM.people - day; const once = new Set();   // 한 차례에 종류마다 하나
   return { recs, act: recs.filter(r => S.mode[r.kind] && (r.kind === 'people' ? left-- > 0 : !once.has(r.kind) && now - lastOf(r.kind) >= LIM.every[r.kind] && once.add(r.kind))) };

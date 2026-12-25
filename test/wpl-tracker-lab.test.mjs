@@ -26,3 +26,11 @@ test('점검에 걸리면 시험만 쉼', () => {
   assert.equal(B.holdOf(B.health({ ...base, rows: ok })), ''); const bad = ok.map((h, i) => i % 10 ? h : { ...h, me: ['BB', '', '올인'] }); S.hold = B.holdOf(B.health({ ...base, rows: bad })); assert.equal(S.hold, '답대로 누르기'); assert.deepEqual(B.abOf(S), { on: false, base: { OPT_B_M: 0.05 }, exps: [] });
   assert.equal(B.holdOf(B.health({ ...base, rows: ok.map(h => ({ ...h, dec: { ...h.dec, sk: 1 } })) })), '빠진 규칙');
 });
+test('찾아낸 전략: 후보에 한 번만 더하고, 먼저 시험하고, 채택하면 그 조건에서만 쓰고, 되돌리면 빠짐', () => {
+  const S = B.load({ on: true }), cfg = { lv5Start: {} }; cfg.ab = B.turn(S, cfg, [], now).ab;
+  const f = { spot: 'steal', name: '맞춤 없이', set: { L_match: false }, when: { lv: ['초보'], f: [0, 0.3] }, est: 0.4, ch: 200, who: 40, per: 1 };
+  assert.equal(B.take(S, [f, f], now).length, 1); assert.equal(B.take(S, [f], now).length, 0); assert.equal(B.news(S, now).length, 1);
+  cfg.ab = B.turn(S, cfg, [], now + 1).ab; const r = S.runs.find(x => x.spot === 'steal'); assert.equal(r.opt, 'm1'); assert.deepEqual(cfg.ab.exps.find(e => e.spot === 'steal').when, f.when); assert.equal(S.log.length, 0);
+  const rows = Array.from({ length: 300 }, (_, i) => row(r, 'p' + i % 60, 'B', '폴드', '올인', 1 + i % 3)), q = B.turn(S, cfg, rows, now + 2); assert.deepEqual(q.ab.rules, [{ spot: 'steal', when: f.when, set: f.set }]); assert.notEqual(S.runs.find(x => x.spot === 'steal').opt, 'm1'); assert.equal(B.adopted(S).length, 1); assert.equal(B.news(S, now + 2).length, 2);
+  cfg.ab = q.ab; const u = B.undo(S, r.id, cfg, now + 3); assert.equal(u.ab.rules, undefined); assert.equal(B.undo(S, r.id, cfg, now + 4), null);
+});
