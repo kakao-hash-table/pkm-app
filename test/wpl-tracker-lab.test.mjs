@@ -46,3 +46,16 @@ test('한 번에 나온 소식은 하나로 묶고, 따로 나온 것은 따로'
   assert.equal(B.take(S, [{ ...f(5), when: { lv: ['초보'] } }], now).length, 0);
   B.take(S, [f(3)], now + 1000); const b = B.news(S, now + 1000); assert.equal(b.length, 2); assert.equal(b[1].id, a[0].id);
 });
+
+test('지난 판 근거가 뚜렷하면 실제 30판으로 채택하고, 실제가 나쁘거나 근거가 약하면 안 함', () => {
+  const g = { est: 0.13, first: 0.12, second: 0.15, z: 6 }, s = (m, n = 30) => ({ n, who: 20, m, se: 0.8, a: m, b: m }), r = { at: now };
+  assert.equal(B.verdict(s(0), r, now, g), 'win'); assert.equal(B.verdict(s(0, 29), r, now, g), null); assert.equal(B.verdict(s(-2), r, now, g), null); assert.equal(B.verdict(s(0), r, now, { ...g, z: 3 }), null); assert.equal(B.verdict(s(0), r, now, { ...g, second: 0.02, first: 0.02 }), null); assert.equal(B.verdict(s(0), r, now), null);
+  assert.equal(B.verdict(s(0, 4), r, now, g, 600), 'rare'); assert.equal(B.verdict(s(0, 12), r, now, g, 600), null);
+});
+test('다시 채점: 채택한 전략이 새 판에서 나쁘면 빠지고, 이미 나빴던 고정 후보는 건너뜀', () => {
+  const S = B.load({ on: true }), f = { spot: 'steal', name: '가', set: { L_match: false }, when: { n: [3] }, est: 0.3, ch: 300, who: 80, first: 0.3, second: 0.3, z: 8 }, cfg = { lv5Start: {} };
+  B.take(S, [f], now); cfg.ab = B.turn(S, cfg, [], now).ab; const r = S.runs.find(x => x.spot === 'steal'), rows = Array.from({ length: 40 }, (_, i) => row(r, 'p' + i % 20, 'B', '폴드', '올인', i % 2 ? 4 : -4)); cfg.ab = B.turn(S, cfg, rows, now + 1).ab; assert.equal(S.rules.length, 1);
+  B.take(S, [], now + 2, [{ id: 'm1', est: 0.2, ch: 300, who: 80, first: 0.2, second: 0.2, z: 5 }]); assert.equal(S.rules.length, 1);
+  B.take(S, [], now + 3, [{ id: 'm1', est: -0.1, ch: 300, who: 80, first: 0.1, second: -0.3, z: -2 }]); assert.equal(S.rules.length, 0); assert.equal(S.log.at(-1).how, 'stale'); assert.equal(B.undo(S, r.id, cfg, now + 4), null); assert.equal(B.news(S, now + 4)[0].tags[0], '뺌'); assert.equal(B.adopted(S).length, 1);
+  const Q = B.load({ on: true, best: { open: [[{ FLEX1: 0.25 }, 3, -0.9], [{ FLEX1: 0.5 }, 0, 0]] } }); B.turn(Q, cfg, [], now); assert.ok(!Q.runs.some(x => x.spot === 'open'));
+});

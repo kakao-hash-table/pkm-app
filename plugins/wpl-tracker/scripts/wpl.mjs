@@ -848,11 +848,11 @@ async function ctl() {
     const st = AU.load(S), done = x => { writeKeep(AUTO, st); delete CJ[AUTO]; return { ...autoView(st), ...x }; };
     const put = async patch => { const b = b64(JSON.stringify(patch)), rs = await Promise.all(HOSTS.map(h => one(h, ['set', b], `scripts\\pilot-ctl.mjs set ${b}`))); return sum(Object.fromEntries(HOSTS.map((h, i) => [h.label, rs[i]]))); };
     if (cmd === 'auto') return autoView(st);
-    const lab = LAB.load(st.lab), playing = () => { const s = Object.values(snap?.pilots || {}).find(p => p?.cfg)?.status || {}; return !!cfg?.on && ['full', 'joining'].includes(s.phase) && (snap.tables || []).length > 0; };
+    const lab = LAB.load(st.lab), playing = () => { const s = Object.values(snap?.pilots || {}).find(p => p?.cfg)?.status || {}; return !!cfg?.on && (s.seated > 0 || (snap.tables || []).length > 0); };
     const labTurn = async () => {   // 전략 시험 한 차례: 점검 → 채점 → 채택·중단 → 다음 시험. 게임 컴퓨터가 받은 뒤에만 기록
       const L = LG.open(DATA), from = LG.kstDay(Math.min(now - 3 * 864e5, ...lab.runs.map(r => r.at))), rows = L.days().filter(d => d >= from).flatMap(d => L.day(d)), book = (() => { try { return fs.statSync(L.STATE).mtimeMs; } catch { return 0; } })(), judge = HOSTS.map(h => readJ(hostFile(h)).good?.data?.judge).find(Boolean);
       lab.health = LAB.health({ now, rows: rows.filter(h => now - h.ms < 3 * 864e5), playing: playing(), judge, collected: book, S: lab }); lab.hold = LAB.holdOf(lab.health); lab.at = now;
-      const F = readJ(FIND, null); if (lab.on && F?.at > lab.foundAt) { LAB.take(lab, F.found, now); lab.foundAt = F.at; }
+      const F = readJ(FIND, null); if (lab.on && F?.at > lab.foundAt) { LAB.take(lab, F.found, now, F.check); lab.best = Object.fromEntries((F.seen || []).filter(s => s.best?.[0]?.set).map(s => [s.spot, s.best.map(b => [b.set, b.ch, b.z])])); lab.foundAt = F.at; }
       const p = LAB.turn(lab, cfg, rows, now); if (p) { const k = await put({ ...p, by: 'pkm' }); if (!k.ok) return k; Object.assign(cfg, p); } st.lab = lab; return { ok: true }; };
     if (cmd === 'auto-set' && a1 === 'all') { for (const k in AU.KINDS) st.mode[k] = a2 === '1'; if (lab.on !== (a2 === '1')) { if (!cfg) return { ok: false, error: '게임 컴퓨터의 지금 설정을 아직 못 읽었어요' }; lab.on = a2 === '1'; const k = await labTurn(); if (!k.ok) return { ok: false, error: k.error }; } return done(); }
     if (cmd === 'auto-set' && a1 === 'lab') { if (!cfg) return { ok: false, error: '게임 컴퓨터의 지금 설정을 아직 못 읽었어요' }; lab.on = a2 === '1'; const k = await labTurn(); return k.ok ? done() : { ok: false, error: k.error }; }
@@ -1340,7 +1340,7 @@ function keeper() {
     const run = findRun(); if (finding || !run) return; const lab = (readKeep(AUTO, {}) || {}).lab, C = readJ(FINDCFG, null), now = Date.now(); if (!lab?.on || !C || now - (C.last || 0) < 3 * 36e5) return;
     const L = LG.open(DATA), rows = L.days().slice(-2).flatMap(d => L.day(d)); if (!RV.due(C.last || 0, rows, now)) return;
     const save = x => writeKeep(FINDCFG, { ...readJ(FINDCFG, {}), ...x }), fd = fs.openSync(FINDLOG, 'w'); save({ last: now });
-    finding = spawn('/bin/bash', [run, FIND, JSON.stringify(LAB.baseOf(LAB.load(lab)))], { stdio: ['ignore', fd, fd], env: { ...process.env, LANES: '2', WPL_HOST: HOSTS[0].host, PATH: `${path.dirname(process.execPath)}:${process.env.PATH}` } }); fs.closeSync(fd);
+    finding = spawn('/bin/bash', [run, FIND, JSON.stringify(LAB.baseOf(LAB.load(lab))), JSON.stringify((lab.made || []).map(({ id, spot, set, when }) => ({ id, spot, set, when })))], { stdio: ['ignore', fd, fd], env: { ...process.env, LANES: '2', WPL_HOST: HOSTS[0].host, PATH: `${path.dirname(process.execPath)}:${process.env.PATH}` } }); fs.closeSync(fd);
     try { os.setPriority(finding.pid, 15); } catch {} finding.on('error', e => { finding = null; save({ err: e.message }); }); finding.on('exit', c => { finding = null; save({ err: c === 0 ? null : readText(FINDLOG).trim().split('\n').pop().slice(0, 200) || `끝난 코드 ${c}` }); });
   };
   setTimeout(findTick, 90000); setInterval(findTick, 5 * 60000);
