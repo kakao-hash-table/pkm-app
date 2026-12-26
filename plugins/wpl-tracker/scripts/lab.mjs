@@ -10,7 +10,7 @@ export function belief(m, s) {
   if (!(m?.z >= PAST.z) || !(Math.min(m.first, m.second) > 0)) return null; const v0 = (m.est / m.z) ** 2 + PAST.tau ** 2, w0 = 1 / v0, w = Number.isFinite(s.se) && s.se > 0 ? 1 / s.se ** 2 : 0;
   return { m: (Math.min(m.first, m.second) * w0 + s.m * w) / (w0 + w), sd: Math.sqrt(1 / (w0 + w)) };
 }
-export const SPOTS = { steal: '버튼·컷오프 올인 받기', sb: '스몰에서 먼저 올인', bb: '스몰 올인에 빅에서 콜', open: '버튼·컷오프에서 먼저 올인' };
+export const SPOTS = { steal: '버튼·컷오프 올인 받기', sb: '스몰에서 먼저 올인', bb: '스몰 올인에 빅에서 콜', open: '버튼·컷오프에서 먼저 올인', hu: '둘만 남은 방' };
 const steal = (LOOSE_K, LOOSE_D, LOOSE_N, LOOSE_SAFE) => ({ LOOSE_K, LOOSE_D, LOOSE_N, LOOSE_SAFE }), step = (pos, mv) => cfg => ({ lv5Start: Object.fromEntries(Object.entries({ 초보: 4, 중수: 3, 프로: 3 }).map(([l, d]) => { const v = cfg.lv5Start?.[l] || {}, x = { sb: v.sb ?? d, bb: v.bb ?? d }; x[pos] = Math.min(5, Math.max(2, x[pos] + mv)); return [l, x]; })) });
 /** 자리마다 견줄 전략. 첫 줄이 처음 값. to: 채택하면 바꿀 설정(없으면 set 을 그대로 기본에 더함) — 이런 것은 채택해도 지금 값 기준으로 다시 시험할 수 있음
  *  지난 판 백테스트(2026-12-26)에서 이미 나빴던 것은 뺌: 둘뿐인 방 상대 맞춤, 스몰 시작 단계 좁게, 빅 시작 단계 넓게 */
@@ -19,6 +19,7 @@ export const OPTS = {
   sb: [['p0', '단계 표대로', { OPT_S: false }], ['p1', '이득표를 함께 쓰기', { OPT_S: true }], ['p-', '시작 단계 한 칸 넓게', { START_SB: -1 }, step('sb', -1)]],
   bb: [['b0', '이득 0.1bb부터 받기', { OPT_B_M: 0.1 }], ['b-', '이득 0.05bb부터 받기', { OPT_B_M: 0.05 }], ['b+', '이득 0.2bb부터 받기', { OPT_B_M: 0.2 }], ['c-', '시작 단계 한 칸 좁게', { START_BB: -1 }, step('bb', -1)]],
   open: [['f0', '이득 0.35bb부터 넓히기', { FLEX1: 0.35 }], ['f-', '이득 0.25bb부터 넓히기', { FLEX1: 0.25 }], ['f+', '이득 0.5bb부터 넓히기', { FLEX1: 0.5 }]],
+  hu: [['h0', '내시 표대로', {}]],   // 새 전략은 지난 판에서 찾아 온 것만
 };
 /** 지난 판에서 찾아 만든 전략(S.made) — 고정 목록보다 먼저 시험함. 조건(when)이 있으면 그 상황에서만 */
 export const LIVE = { made: 3, days: 14 };
@@ -30,6 +31,7 @@ const reach = w => !w?.lv;
 const LOOSE = (k, n, d) => `중수·프로 3·4명 방에서만 달라요. 그 자리에서 올인을 내시보다 ${k}${n}번 넘게 보여 준 상대에게만, 계산한 이득이 ${d}bb를 넘으면 범위표보다 넓게 받아요`;
 const DESC = {
   s0: LOOSE('1.4배 넘게 하고 ', 30, 0.2), s2: LOOSE('자주 하고 ', 10, 0.1), s4: `${LOOSE('자주 하고 ', 10, 0.05)}. 상대가 좁혀 오면 손해일 수 있는 패도 받아요`, 's-': LOOSE('1.6배 넘게 하고 ', 30, 0.25),
+  h0: '둘만 남으면 상대가 누구든 내시 표대로 쳐요',
   p0: '빅이 콜을 자주 하면 좁게, 드물게 하면 넓게. 미리 정한 단계 표에서 골라 올인해요', p1: '단계 표로 고른 뒤, 빅의 콜 빈도로 만든 이득표를 보고 이득인 패는 더하고 손해인 패는 빼요', 'p-': '단계 표는 그대로 쓰되 처음부터 한 칸 넓게 올인해요',
   b0: '단계 표로 고른 뒤, 이득표에서 0.1bb 넘게 이득인 패는 더 받고 그만큼 손해인 패는 접어요', 'b-': '이득표에서 0.05bb만 이득이어도 더 받아요', 'b+': '이득표에서 0.2bb 넘게 이득일 때만 더 받아요', 'c-': '단계 표는 그대로 쓰되 처음부터 한 칸 좁게 받아요',
   f0: '범위표로는 접을 패라도 상대 기록으로 계산한 이득이 0.35bb를 넘으면 올인해요', 'f-': '계산한 이득이 0.25bb만 넘어도 올인해요. 지금보다 넓어요', 'f+': '계산한 이득이 0.5bb를 넘어야 올인해요. 지금보다 좁아요',
@@ -39,12 +41,13 @@ export function descOf(o) {
   if (!o) return ''; if (DESC[o[0]]) return DESC[o[0]]; const s = o[2] || {}, T = Object.keys(s).filter(k => PART[k] && s[k] === false).map(k => PART[k]);
   if (s.START_SB) T.push(`스몰 올인을 처음부터 ${Math.abs(s.START_SB)}칸 ${s.START_SB < 0 ? '넓게' : '좁게'} 시작해요`); if (s.START_BB) T.push(`빅 콜을 처음부터 ${Math.abs(s.START_BB)}칸 ${s.START_BB < 0 ? '좁게' : '넓게'} 시작해요`);
   if (s.FLEX1 != null) T.push(`계산한 이득이 ${s.FLEX1}bb를 넘으면 범위표 밖이라도 올인해요`); if (s.OPT_S) T.push(`이득표를 보고 ${s.OPT_S_M ? `${s.OPT_S_M}bb 넘게 ` : ''}이득인 패는 더하고 손해인 패는 빼요`); if (s.OPT_B_M != null) T.push(`이득표에서 ${s.OPT_B_M}bb 넘게 이득이면 더 받아요`); if (s.LOOSE_D != null) T.push(`중수·프로 3·4명 방에서 계산한 이득이 ${s.LOOSE_D}bb를 넘으면 더 넓게 받아요`);
+  if (s.HU_BB_M != null) T.push(`둘만 남은 방에서 내가 빅일 때, 상대의 스몰 올인을 받으면 ${s.HU_BB_M}bb 넘게 손해로 계산되는 패는 접어요. 나머지는 내시 표대로 쳐요`);
   if (s.HANDS_OPEN) { const h = k => s.HANDS_OPEN.filter(x => x[0] === k).map(x => x.slice(1)).join('·'), a = h('+'), b = h('-'); T.push(`버튼·컷오프에서 먼저 올인할 때 ${[a && `${a}는 늘 올인하고`, b && `${b}는 늘 접고`].filter(Boolean).join(' ')} 나머지 패는 지금처럼 쳐요`); }
   return T.join('. ');
 }
 /** 조건을 말로 */
 export function whenText(w, spot) {
-  if (!w || !Object.keys(w).length) return '모든 상대에게'; const T = [], recv = spot === 'steal' || spot === 'bb';
+  if (!w || !Object.keys(w).length) return '모든 상대에게'; const T = [], recv = spot === 'steal' || spot === 'bb' || spot === 'hu';
   if (w.lv) T.push(`${w.lv.join('·')}방`); if (w.n) T.push(`${w.n.join('·')}명 방`); if (w.f) T.push(recv ? `올인을 ${band(w.f)} 하는 상대` : `콜을 ${band(w.f)} 하는 상대`); if (w.fx !== undefined) T.push(`기록이 ${w.fx + 1}번 아래인 상대`); if (w.fn !== undefined) T.push(`기록이 ${w.fn}번 넘는 상대`); if (w.room) T.push(`방 사람들 올인이 평균 ${band(w.room)}일 때`);
   return T.join(' · ');
 }
@@ -60,7 +63,7 @@ export function take(S, found, now, check) {
   for (const r of [...S.rules]) { const m = S.made.find(x => x.id === r.id); if (!m || !worse(m)) continue; S.rules = S.rules.filter(x => x !== r); const l = S.log.findLast(x => x.rule === r.id); if (l) l.retired = now; S.log = [...S.log, { id: `${l?.id || r.id}-x`, spot: r.spot, opt: r.id, at: l?.end || now, end: now, how: 'stale', n: m.ch, m: m.est }].slice(-100); }
   for (const r of [...S.runs]) { const m = S.made.find(x => x.id === r.opt); if (m && worse(m)) end(S, r, 'stale', { n: m.ch, m: m.est }, now); }
   S.made = S.made.filter(m => !worse(m) || S.log.some(l => l.opt === m.id));
-  for (const f0 of found || []) { const f = { ...f0, when: f0.when && Object.keys(f0.when).length ? f0.when : { n: [3, 4] } }; if (!reach(f.when) || !OPTS[f.spot] || !f.set || had.has(key(f)) || dropped(S, f.spot, f.set, now)) continue; const tested = id => S.log.some(l => l.opt === id) || S.runs.some(r => r.opt === id), wait = S.made.filter(m => m.spot === f.spot && reach(m.when) && !tested(m.id)); if (wait.length >= LIVE.made) continue;
+  for (const f0 of found || []) { const f = { ...f0, when: f0.when && Object.keys(f0.when).length ? f0.when : { n: f0.spot === 'hu' ? [2] : [3, 4] } }; if (!reach(f.when) || !OPTS[f.spot] || !f.set || had.has(key(f)) || dropped(S, f.spot, f.set, now)) continue; const tested = id => S.log.some(l => l.opt === id) || S.runs.some(r => r.opt === id), wait = S.made.filter(m => m.spot === f.spot && reach(m.when) && !tested(m.id)); if (wait.length >= LIVE.made) continue;
     const m = { id: `m${++S.mseq}`, spot: f.spot, name: f.name, set: f.set, when: f.when, at: now, est: f.est, ch: f.ch, who: f.who, per: f.per, first: f.first, second: f.second, z: f.z }; S.made.push(m); had.add(key(m)); out.push(m); }
   S.made = S.made.filter(m => now - m.at < 90 * 864e5 || S.rules.some(r => r.id === m.id) || S.runs.some(r => r.opt === m.id)).slice(-60); return out;
 }
@@ -71,7 +74,7 @@ export const curOf = (S, spot) => S.cur[spot] || OPTS[spot][0][0];
 export function armOf(id, name) { let h = 2166136261; for (const c of `${id}|${name}`) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return h & 1 ? 'B' : 'A'; }
 
 /** 판에서 그 시험의 상대 닉네임 */
-export function rival(h, spot) { const at = p => h.o?.find(x => x[1] === p)?.[0]; return spot === 'steal' ? at(h.dec?.sh?.[0]) : spot === 'bb' ? at('SB') : at('BB'); }
+export function rival(h, spot) { const at = p => h.o?.find(x => x[1] === p)?.[0]; return spot === 'hu' ? h.o?.[0]?.[0] : spot === 'steal' ? at(h.dec?.sh?.[0]) : spot === 'bb' ? at('SB') : at('BB'); }
 const FOLD = { SB: -0.5, BB: -1 }, gain = h => h.net - (h.lu?.[1] || 0) - (FOLD[h.dec.pos] || 0);
 /** 한 시험의 채점용 판 [{ ms, who, v }] — v 는 새 전략이 지금 전략보다 번 만큼(bb) */
 export function points(rows, run) {

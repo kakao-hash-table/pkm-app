@@ -71,3 +71,10 @@ test('그만둔 전략은 조건을 바꿔 다시 찾아도 안 쓰고, 확 나�
   cfg.ab = B.turn(S, cfg, [], now + 2).ab; assert.notDeepEqual(cfg.ab.exps.find(e => e.spot === 'steal')?.set, set); assert.equal(B.take(S, [f({ n: [3] })], now + 3).length, 0); assert.equal(B.take(S, [f({ n: [3] }, { FLEX1: 0.3 })], now + 3).length, 1); assert.equal(S.log.at(-1).how, 'user'); assert.match(B.news(S, now + 3).find(x => x.id.startsWith('end')).title, /그만뒀어요/);
   const s = (m, n) => ({ n, who: 15, m, se: 0.5, a: m, b: m }); assert.equal(B.verdict(s(-2, 25), { at: now }, now), 'lose'); assert.equal(B.verdict(s(-2, 20), { at: now }, now), null); assert.equal(B.verdict(s(-1.2, 30), { at: now }, now), null);
 });
+test('둘만 남은 방: 찾아온 전략만 시험하고, 접었으면 덜 잃었을 판으로 채점', () => {
+  const S = B.load({ on: true }), cfg = { lv5Start: {} }; cfg.ab = B.turn(S, cfg, [], now).ab; assert.ok(!cfg.ab.exps.some(e => e.spot === 'hu'));
+  const m = B.take(S, [{ spot: 'hu', name: '덜 받기', set: { HU_BB_M: 0.1 }, when: {}, est: 0.27, ch: 100, who: 33, first: 0.28, second: 0.25, z: 4.5 }], now)[0]; assert.deepEqual(m.when, { n: [2] });
+  cfg.ab = B.turn(S, cfg, [], now + 1).ab; const e = cfg.ab.exps.find(e => e.spot === 'hu'); assert.deepEqual([e.set, e.when], [{ HU_BB_M: 0.1 }, { n: [2] }]); assert.ok(cfg.ab.exps.length <= 5);
+  const h = { ms: now, net: -10, lu: ['가', -3, 0.4], me: ['BB', 'Kh 5d', '올인'], o: [['가', 'SB', '올인', '', 0]], dec: { pos: 'BB', action: '올인', sh: ['SB'], ab: [e.id, 'A', '올인', '폴드'] } };
+  assert.equal(B.rival(h, 'hu'), '가'); assert.deepEqual(B.points([h], S.runs.find(r => r.spot === 'hu')).map(p => [p.who, p.v]), [['가', 6]]); assert.match(B.descOf(B.optOf('hu', m.id, S)), /접어요/); assert.equal(B.whenText({ f: [0, 0.5] }, 'hu'), '올인을 50% 아래 하는 상대');
+});
