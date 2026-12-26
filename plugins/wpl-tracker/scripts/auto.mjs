@@ -66,18 +66,20 @@ export function recMore(S, cfg, st, now) {
   return out;
 }
 
+// 올리기는 10번 중 9번 맞을 만큼만 확실해도(90%), 내리기는 95% 확실할 때 — 0부터 실험하고 안 벌리면 빨리 올리기 (2026-12-26 사용자 요청)
+const losing = b => b?.n >= LIM.bin && b.per + b.ci * 1.28 / 1.96 < 0;
 /** bins: { g4: { 아래: {n,per,ci}, 위: … }, g2: … } — 지금 기준 바로 아래 한 칸과 바로 위 한 칸에서의 실제 성적(운 뺀 100판당) */
 export function recGate(S, cfg, bins) {
   const out = [];
   for (const [k, key, name, lim] of [['g4', 'minMix', '3·4명 방', LIM.gate], ['g2', 'minMix1', '1:1 방', LIM.gate1]]) {
     const v = cfg[key], b = bins?.[k]; if (v == null || !b) continue;
     const up = b.above, dn = b.below, go = (to, why) => out.push({ id: `gate|${key}|${to}`, kind: 'gate', what: `${name} ${sg(v)} → ${sg(to)}`, why, patch: { [key]: to }, undo: { key, from: v, to } });
-    if (up?.n >= LIM.bin && up.per + up.ci < 0 && v + 1 <= lim[1]) go(v + 1, `종합 ${sg(v)}~${sg(v + 1)}인 방에서 ${up.n.toLocaleString('ko-KR')}판을 쳤는데 100판당 ${sg(up.per)}bb(±${up.ci})로 잃었어요`);
+    if (losing(up) && v + 1 <= lim[1]) go(v + 1, `종합 ${sg(v)}~${sg(v + 1)}인 방에서 ${up.n.toLocaleString('ko-KR')}판을 쳤는데 100판당 ${sg(up.per)}bb(±${up.ci})로 잃었어요`);
     else if (dn?.n >= LIM.bin && dn.per - dn.ci > 0 && v - 1 >= lim[0]) go(v - 1, `종합 ${sg(v - 1)}~${sg(v)}인 방에서도 ${dn.n.toLocaleString('ko-KR')}판 동안 100판당 ${sg(dn.per)}bb(±${dn.ci})로 벌었어요`);
   }
   for (const [k, b] of Object.entries(bins?.by || {})) {   // 채널 하나만 따로: 그 채널에서만 충분히 나쁘거나 좋을 때
     const two = k.endsWith(':2'), lim = two ? LIM.gate1 : LIM.gate, v = (cfg.minMixBy || {})[k] ?? cfg[two ? 'minMix1' : 'minMix']; if (v == null) continue;
-    const to = b.above.n >= LIM.bin && b.above.per + b.above.ci < 0 && v + 1 <= lim[1] ? v + 1 : b.below.n >= LIM.bin && b.below.per - b.below.ci > 0 && v - 1 >= lim[0] ? v - 1 : null; if (to == null) continue;
+    const to = losing(b.above) && v + 1 <= lim[1] ? v + 1 : b.below.n >= LIM.bin && b.below.per - b.below.ci > 0 && v - 1 >= lim[0] ? v - 1 : null; if (to == null) continue;
     const x = to > v ? b.above : b.below, by = { ...(cfg.minMixBy || {}), [k]: to };
     out.push({ id: `gate|${k}|${to}`, kind: 'gate', what: `${k.replace(':2', '')} ${two ? '1:1 방' : '3·4명 방'} ${sg(v)} → ${sg(to)}`, why: `이 채널에서 기준 바로 ${to > v ? '위' : '아래'} 방을 ${x.n.toLocaleString('ko-KR')}판 쳤는데 100판당 ${sg(x.per)}bb(±${x.ci})였어요`, patch: { minMixBy: by }, undo: { by: k, from: (cfg.minMixBy || {})[k] ?? null, to } });
   }
