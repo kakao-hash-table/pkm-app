@@ -100,3 +100,9 @@ test('시험을 뒤로 미루면 더 큰 것이 먼저 돌고, 미룬 것은 다
   B.take(S, [f({ CALC_ALL: 0.05 }, 0.2, 400)], now); assert.equal(B.later(S, r.id, cfg, now), true); B.turn(S, cfg, [], now);
   const q = S.runs.find(x => x.spot === 'open'); assert.notEqual(q.opt, r.opt); assert.equal(S.log.length, 0); B.stop(S, q.id, now + 1); B.turn(S, cfg, [], now + 1); assert.equal(S.runs.find(x => x.spot === 'open').opt, r.opt);
 });
+test('두 명 이상 올인한 자리도 따로 시험하고, 먼저 올인한 사람으로 편을 나눔', () => {
+  const S = B.load({ on: true }), cfg = { nash2: true, lv5Start: {} }, m = B.take(S, [{ spot: 'multi', name: '이득표로 받기', set: { MULTI_FIT: 0.2 }, when: { n: [3, 4] }, est: 0.4, ch: 500, who: 80, first: 0.45, second: 0.35, z: 9 }], now); assert.equal(m.length, 1);
+  cfg.ab = B.turn(S, cfg, [], now).ab; const r = S.runs.find(x => x.spot === 'multi'), h = { o: [['나', 'SB', '올인'], ['가', 'CO', '올인']], dec: { sh: ['CO', 'SB'] } }; assert.equal(cfg.ab.exps.length, 5); assert.equal(B.rival(h, 'multi'), '가'); assert.match(B.descOf(B.optOf('multi', m[0].id, S)), /이득표.*0.2bb.*10%/);
+  const rows = Array.from({ length: 40 }, (_, i) => ({ ms: now + i, me: ['BB', 'K9s', '올인'], net: 1 + i % 3, lu: [0, 0], o: [['p' + i % 15, 'CO', '올인'], ['q', 'SB', '올인']], dec: { pos: 'BB', sh: ['CO', 'SB'], action: '올인', ab: [r.id, 'B', '폴드', '올인'] } }));
+  const q = B.turn(S, cfg, rows, now + 9); assert.deepEqual(q.ab.rules, [{ spot: 'multi', when: { n: [3, 4] }, set: { MULTI_FIT: 0.2 } }]); assert.equal(B.view(S).spots.find(x => x.spot === 'multi').use.length, 2);
+});
