@@ -38,6 +38,7 @@ export function descOf(o) {
   if (!o) return ''; if (DESC[o[0]]) return DESC[o[0]]; const s = o[2] || {}, T = Object.keys(s).filter(k => PART[k] && s[k] === false).map(k => PART[k]);
   if (s.START_SB) T.push(`스몰 올인을 처음부터 ${Math.abs(s.START_SB)}칸 ${s.START_SB < 0 ? '넓게' : '좁게'} 시작해요`); if (s.START_BB) T.push(`빅 콜을 처음부터 ${Math.abs(s.START_BB)}칸 ${s.START_BB < 0 ? '좁게' : '넓게'} 시작해요`);
   if (s.FLEX1 != null) T.push(`계산한 이득이 ${s.FLEX1}bb를 넘으면 범위표 밖이라도 올인해요`); if (s.OPT_S) T.push(`이득표를 보고 ${s.OPT_S_M ? `${s.OPT_S_M}bb 넘게 ` : ''}이득인 패는 더하고 손해인 패는 빼요`); if (s.OPT_B_M != null) T.push(`이득표에서 ${s.OPT_B_M}bb 넘게 이득이면 더 받아요`); if (s.LOOSE_D != null) T.push(`중수·프로 3·4명 방에서 계산한 이득이 ${s.LOOSE_D}bb를 넘으면 더 넓게 받아요`);
+  if (s.HANDS_OPEN) { const h = k => s.HANDS_OPEN.filter(x => x[0] === k).map(x => x.slice(1)).join('·'), a = h('+'), b = h('-'); T.push(`버튼·컷오프에서 먼저 올인할 때 ${[a && `${a}는 늘 올인하고`, b && `${b}는 늘 접고`].filter(Boolean).join(' ')} 나머지 패는 지금처럼 쳐요`); }
   return T.join('. ');
 }
 /** 조건을 말로 */
@@ -46,7 +47,8 @@ export function whenText(w, spot) {
   if (w.lv) T.push(`${w.lv.join('·')}방`); if (w.n) T.push(`${w.n.join('·')}명 방`); if (w.f) T.push(recv ? `올인을 ${band(w.f)} 하는 상대` : `콜을 ${band(w.f)} 하는 상대`); if (w.fx !== undefined) T.push(`기록이 ${w.fx + 1}번 아래인 상대`); if (w.fn !== undefined) T.push(`기록이 ${w.fn}번 넘는 상대`); if (w.room) T.push(`방 사람들 올인이 평균 ${band(w.room)}일 때`);
   return T.join(' · ');
 }
-/** 찾아낸 것을 후보에 더함 → 새로 더한 것들. 같은 것은 한 번만, 자리마다 기다리는 것은 LIVE.made 개까지 */
+/** 조건 없이 찾은 것은 3·4명 방(= 둘뿐인 방을 뺀 전부)으로 적음 — 조건이 없으면 채택할 때 다른 자리에도 번짐
+ *  찾아낸 것을 후보에 더함 → 새로 더한 것들. 같은 것은 한 번만, 자리마다 기다리는 것은 LIVE.made 개까지 */
 export function take(S, found, now, check) {
   const key = m => JSON.stringify([m.spot, m.set, m.when || {}]), had = new Set(S.made.map(key)), out = [];
   S.made = S.made.filter(m => reach(m.when) || S.rules.some(r => r.id === m.id) || S.runs.some(r => r.opt === m.id));
@@ -55,8 +57,8 @@ export function take(S, found, now, check) {
   for (const r of [...S.rules]) { const m = S.made.find(x => x.id === r.id); if (!m || !worse(m)) continue; S.rules = S.rules.filter(x => x !== r); const l = S.log.findLast(x => x.rule === r.id); if (l) l.retired = now; S.log = [...S.log, { id: `${l?.id || r.id}-x`, spot: r.spot, opt: r.id, at: l?.end || now, end: now, how: 'stale', n: m.ch, m: m.est }].slice(-100); }
   for (const r of [...S.runs]) { const m = S.made.find(x => x.id === r.opt); if (m && worse(m)) end(S, r, 'stale', { n: m.ch, m: m.est }, now); }
   S.made = S.made.filter(m => !worse(m) || S.log.some(l => l.opt === m.id));
-  for (const f of found || []) { if (!reach(f.when) || !OPTS[f.spot] || !f.set || had.has(key(f))) continue; const tested = id => S.log.some(l => l.opt === id) || S.runs.some(r => r.opt === id), wait = S.made.filter(m => m.spot === f.spot && reach(m.when) && !tested(m.id)); if (wait.length >= LIVE.made) continue;
-    const m = { id: `m${++S.mseq}`, spot: f.spot, name: f.name, set: f.set, ...(f.when && Object.keys(f.when).length ? { when: f.when } : {}), at: now, est: f.est, ch: f.ch, who: f.who, per: f.per, first: f.first, second: f.second, z: f.z }; S.made.push(m); had.add(key(m)); out.push(m); }
+  for (const f0 of found || []) { const f = { ...f0, when: f0.when && Object.keys(f0.when).length ? f0.when : { n: [3, 4] } }; if (!reach(f.when) || !OPTS[f.spot] || !f.set || had.has(key(f))) continue; const tested = id => S.log.some(l => l.opt === id) || S.runs.some(r => r.opt === id), wait = S.made.filter(m => m.spot === f.spot && reach(m.when) && !tested(m.id)); if (wait.length >= LIVE.made) continue;
+    const m = { id: `m${++S.mseq}`, spot: f.spot, name: f.name, set: f.set, when: f.when, at: now, est: f.est, ch: f.ch, who: f.who, per: f.per, first: f.first, second: f.second, z: f.z }; S.made.push(m); had.add(key(m)); out.push(m); }
   S.made = S.made.filter(m => now - m.at < 90 * 864e5 || S.rules.some(r => r.id === m.id) || S.runs.some(r => r.opt === m.id)).slice(-60); return out;
 }
 export const fresh = () => ({ on: false, cur: {}, runs: [], log: [], seq: 0, mseq: 0, made: [], rules: [], foundAt: 0, hold: '', health: [], res: {} });

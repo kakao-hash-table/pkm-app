@@ -59,3 +59,9 @@ test('다시 채점: 채택한 전략이 새 판에서 나쁘면 빠지고, 이�
   B.take(S, [], now + 3, [{ id: 'm1', est: -0.1, ch: 300, who: 80, first: 0.1, second: -0.3, z: -2 }]); assert.equal(S.rules.length, 0); assert.equal(S.log.at(-1).how, 'stale'); assert.equal(B.undo(S, r.id, cfg, now + 4), null); assert.equal(B.news(S, now + 4)[0].tags[0], '뺌'); assert.equal(B.adopted(S).length, 1);
   const Q = B.load({ on: true, best: { open: [[{ FLEX1: 0.25 }, 3, -0.9], [{ FLEX1: 0.5 }, 0, 0]] } }); B.turn(Q, cfg, [], now); assert.ok(!Q.runs.some(x => x.spot === 'open'));
 });
+test('패 바꾸기: 조건 없이 찾아도 채택하면 그 자리 규칙으로만 들어가고, 넣고 뺀 패를 말로 보여 줌', () => {
+  const S = B.load({ on: true }), set = { HANDS_OPEN: ['+JTs', '+A2s', '-JTo'] }, f = { spot: 'open', name: '패 바꾸기', set, when: {}, est: 0.3, ch: 300, who: 80, first: 0.3, second: 0.3, z: 8 }, cfg = { lv5Start: {} };
+  B.take(S, [f], now); assert.equal(B.take(S, [f], now).length, 0); cfg.ab = B.turn(S, cfg, [], now).ab; const r = S.runs.find(x => x.spot === 'open'); assert.equal(r.opt, 'm1');
+  const d = B.descOf(B.optOf('open', 'm1', S)); assert.match(d, /JTs·A2s는 늘 올인하고 JTo는 늘 접고/);
+  const rows = Array.from({ length: 40 }, (_, i) => { const h = row(r, 'p' + i % 20, 'B', '폴드', '올인', i % 2 ? 4 : -3); return { ...h, o: [[h.o[0][0], 'BB', '폴드']], me: ['BTN', 'Jh Th', '올인'], dec: { ...h.dec, pos: 'BTN', sh: [] } }; }); const q = B.turn(S, cfg, rows, now + 1); assert.deepEqual(q.ab.rules, [{ spot: 'open', when: { n: [3, 4] }, set }]); assert.deepEqual(q.ab.base, {});
+});
