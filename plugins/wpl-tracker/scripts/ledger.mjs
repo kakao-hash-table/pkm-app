@@ -230,7 +230,8 @@ end.more=ids.length>A.max;ids=ids.slice(0,A.max);for(const i of ids){let r=null;
 let room=A.bytes;const tail=(f,from,cb)=>{let size;try{size=fs.statSync(f).size}catch{return from}if(size<from)from=0;const n=Math.min(size-from,room);if(n<=0){if(size>from)end.more=true;return from}const b=Buffer.alloc(n),fd=fs.openSync(f,'r');fs.readSync(fd,b,0,n,from);fs.closeSync(fd);const e=b.lastIndexOf(10);if(e<0)return from;room-=n;if(from+e+1<size&&size-from>n)end.more=true;for(const l of b.subarray(0,e).toString('utf8').split('\\n')){if(!l.trim())continue;let j;try{j=JSON.parse(l.replace(/^\\uFEFF/,''))}catch{continue}cb(j)}return from+e+1};
 let days=[];try{days=fs.readdirSync(LOGS).map(f=>(/^판단-(\\d{4}-\\d\\d-\\d\\d)\\.jsonl$/.exec(f)||[])[1]).filter(d=>d&&d>=(A.since||'')).sort()}catch{}
 for(const d of days)end.dec[d]=tail(path.join(LOGS,'판단-'+d+'.jsonl'),A.dec[d]||0,r=>{if(!r.table||!r.t)return;const x=r.exploit||{};out.push(['d',{id:r.hand||null,ms:Date.parse(d+'T'+r.t+'+09:00'),day:d,me:r.me||'',t:r.table,n:r.n,pos:r.pos,cards:r.cards,action:r.action,src:r.source,sh:r.shovers,ch:x.changed??null,d:x.d??null,...(/"vsme"/.test(JSON.stringify(x))?{vsme:1}:{}),...(/잭팟/.test(r.reason||'')?{jp:1}:{}),...(r.ab?{ab:r.ab}:{}),...(r.skipped?{sk:1}:{})}])});
-end.live=tail(path.join(LOGS,'live-hands.jsonl'),A.live||0,r=>{if(r.id)out.push(['l',{id:r.id,n:r.n,pl:r.pl,sp:r.sp,sd:r.sd}])});
+end.live=tail(path.join(LOGS,'live-hands.jsonl'),A.live||0,r=>{if(r.id)out.push(['l',{id:r.id,lv:r.lv,n:r.n,pl:r.pl,sp:r.sp,sd:r.sd}])});
+end.act=tail('act-times.jsonl',A.act||0,r=>{if(r.n)out.push(['t',{at:r.at,n:r.n,a:r.a,ms:r.ms}])});
 process.stdout.write('@@'+zlib.gzipSync(JSON.stringify({out,end})).toString('base64')+'@@');`;
 function pull(host, dir, a) {
   return new Promise(res => {
@@ -243,20 +244,20 @@ function pull(host, dir, a) {
   });
 }
 const BACK = 3000;   // 늦게 저장된 판이 있을 수 있어 마지막 번호보다 조금 앞부터 다시 봄
-export async function update(L, hosts, dir, { log = () => {}, max = 6000, bytes = 24e6, rounds = 60 } = {}) {
+export async function update(L, hosts, dir, { log = () => {}, max = 6000, bytes = 24e6, rounds = 60, extra = null } = {}) {
   const S = L.state(), res = []; S.hosts ||= {}; S.min ||= {};
   for (const host of hosts) {
     const H = S.hosts[host] ||= { last: 0, seen: [], dec: {}, live: 0 }; let n = { o: 0, d: 0, l: 0 }, error = null;
     for (let i = 0; i < rounds; i++) {
       const caught = H.caught, from = Math.max(0, H.last - (caught ? BACK : 0)), seen = H.seen.filter(x => x > from);
       const since = caught ? kstDay(Date.now() - 2 * DAY) : '';
-      const g = await pull(host, dir, { from, known: seen, max, bytes, dec: H.dec, live: H.live, since }); if (g.error) { error = g.error; break; }
+      const g = await pull(host, dir, { from, known: seen, max, bytes, dec: H.dec, live: H.live, act: H.act || 0, since }); if (g.error) { error = g.error; break; }
       const low = (day, id) => { if (id && (!S.min[day] || id < S.min[day])) S.min[day] = id; };
-      const O = [], D = [], LV = [];
-      for (const [k, v] of g.out) if (k === 'o') { const day = kstDay(v.ms); O.push([day, v]); low(day, v.id); } else if (k === 'd') { const day = kstDay(v.ms); D.push([day, v]); low(day, v.id); } else LV.push(v);
+      const O = [], D = [], LV = [], TM = [];
+      for (const [k, v] of g.out) if (k === 'o') { const day = kstDay(v.ms); O.push([day, v]); low(day, v.id); } else if (k === 'd') { const day = kstDay(v.ms); D.push([day, v]); low(day, v.id); } else if (k === 't') TM.push(v); else LV.push(v);
       const mins = Object.entries(S.min).sort(([a], [b]) => a.localeCompare(b)); for (const v of LV) v.day = mins.filter(([, m]) => m <= v.id).pop()?.[0] || mins[0]?.[0];
       L.append('o', O); L.append('d', D); L.append('l', LV.filter(v => v.day).map(({ day, ...v }) => [day, v]));
-      H.last = Math.max(H.last, g.end.last || 0); H.seen = [...seen, ...O.map(([, v]) => v.id)].filter(x => x > H.last - BACK); Object.assign(H.dec, g.end.dec); H.live = g.end.live || H.live;
+      H.last = Math.max(H.last, g.end.last || 0); H.seen = [...seen, ...O.map(([, v]) => v.id)].filter(x => x > H.last - BACK); Object.assign(H.dec, g.end.dec); H.live = g.end.live || H.live; H.act = g.end.act || H.act; extra?.(LV, TM);
       n = { o: n.o + O.length, d: n.d + D.length, l: n.l + LV.length }; H.caught = !g.end.more; H.at = Date.now(); L.save(S);
       if (!g.end.more) break; log(`${host} 받는 중 — 원본 ${n.o} · 판단 ${n.d} · 실시간 ${n.l}`);
     }
@@ -274,9 +275,13 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(file
   try { fs.writeFileSync(LOCK, String(process.pid), { flag: 'wx' }); } catch {   // 한 번에 하나만
     let live = false; try { process.kill(+fs.readFileSync(LOCK, 'utf8'), 0); live = Date.now() - fs.statSync(LOCK).mtimeMs < 30 * 60000; } catch {} if (live) process.exit(0); fs.writeFileSync(LOCK, String(process.pid));
   }
+  const fresh = [], acts = [];
   try {
-    if (hosts.length) for (const r of await update(L, hosts, args.dir, { log: say })) say(`${r.host} 원본 ${r.o} · 판단 ${r.d} · 실시간 ${r.l}${r.error ? ` · 오류: ${r.error}` : ''}`);
+    if (hosts.length) for (const r of await update(L, hosts, args.dir, { log: say, extra: (l, t) => { for (const v of l) fresh.push(v); for (const v of t) acts.push(v); } })) say(`${r.host} 원본 ${r.o} · 판단 ${r.d} · 실시간 ${r.l}${r.error ? ` · 오류: ${r.error}` : ''}`);
     for (const [day, n, lost, closed] of build(L)) say(`${day} 장부 ${n}판${lost ? ` · 못 이은 판단 ${lost}` : ''}${closed ? ' · 닫음' : ''}`);
+    try { const K = await import('./kinds.mjs'), KF = path.join(DATA, 'kinds-seen.json'), TF = path.join(DATA, '.cache', 'act-times.jsonl'); let A = {}; try { A = JSON.parse(fs.readFileSync(KF, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+      K.addTimes(TF, acts); if (fresh.length) { const at = K.clockOf(L.days().slice(-3).flatMap(d => L.day(d)).map(h => [+h.id, h.ms])); K.addHands(A, fresh.filter(v => v.lv).map(v => ({ ...v, ms: at(v.id) }))); writeAs(KF, JSON.stringify(K.trim(A))); }
+      writeAs(path.join(DATA, '.cache', 'kinds.json'), JSON.stringify(K.kinds(A, K.readTimes(TF)))); } catch (e) { say(`봇·사람 추정 못 함: ${e.message}`); }
     if (args.refill) for (const [day, n] of refill(L)) say(`${day} 빠진 운 ${n}판 채움`);
     if (args.score) { const { score } = await import('./score.mjs'); fs.writeFileSync(path.join(DATA, '채점표.md'), score(scored(L.rows()))); say('채점표 갱신'); }
   } finally { fs.rmSync(LOCK, { force: true }); }

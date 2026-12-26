@@ -286,6 +286,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <label class="sort" id="sort-wrap" hidden>정렬 <select id="opp-sort"><option value="big">크게 오간 순</option><option value="win">내가 딴 순</option><option value="lose">내가 잃은 순</option><option value="hands">같이 친 판 많은 순</option><option value="last">최근에 친 순</option></select></label><div id="scope-opp"></div></div>
     <p id="opp-note" class="hint"></p><p id="opp-msg" class="hint" role="status"></p>
     <label id="opp-find" class="find" hidden>이름 찾기 <input type="search" id="opp-q" autocomplete="off" placeholder="오늘 친 상대 이름"></label>
+    <label id="opp-kinds" class="sort" hidden>봇·사람 <select id="opp-kind"><option value="">모두</option><option value="bot">봇 추정만</option><option value="human">사람 추정만</option><option value="none">아직 모름</option></select></label>
     <div id="opps"></div>
     <button type="button" class="b more" id="opp-more" hidden></button>
     </div>
@@ -697,7 +698,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   // 오늘 친 상대 전부 — '오늘'을 보는 동안 10초마다
   const TD = { list: [], at: 0, busy: false, err: '', n: 40 };
   async function needToday() { TD.busy = true; const r = await send(['opptoday']); TD.busy = false; TD.at = Date.now(); if (r.ok) { TD.list = r.out.list || []; TD.err = ''; } else TD.err = r.error || '답이 없어요'; draw(); }
-  $('#opp-q').addEventListener('input', () => { TD.n = 40; draw(); }); $('#opp-more').addEventListener('click', () => { TD.n += 50; draw(); });
+  $('#opp-q').addEventListener('input', () => { TD.n = 40; draw(); }); $('#opp-kind').addEventListener('change', () => { TD.n = 40; draw(); }); $('#opp-more').addEventListener('click', () => { TD.n += 50; draw(); });
   // 프로필 손익(오늘·누적) — 화면에 보이는 사람 것만 불러와 1분 동안 씀
   const PL = { m: {}, busy: false, from: null, err: '' };
   async function needPL(names) {
@@ -780,15 +781,21 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   /* 상대 창 — 어느 화면에서든 이름을 누르면 뜸. 나와의 결과, 올인·콜 빈도, 내가 쓰는 폭, 최근 핸드, 명단 넣기 */
   const WHO = { name: '', msg: '', html: '', from: null }, who = $('#who');
   const nameBtn = n => `<button type="button" class="nm" data-who="${esc(n)}" aria-haspopup="dialog">${esc(n)}</button>`;
+  /* 봇·사람 추정 — 근거는 이름을 누른 창에. 정답이 없어 늘 '추정'이라고 적음 */
+  const KD = { m: {}, v: null, busy: false, wait: 0 }, KN = { fixed: '고정봇 추정', moving: '변하는 봇 추정', bot: '봇 추정', human: '사람 추정' };
+  async function loadKinds() { const v = D?.kinds ?? ''; if (!v || KD.busy || KD.v === v || Date.now() < KD.wait) return; KD.busy = true; const r = await send(['kinds']); KD.busy = false; if (r.ok) { KD.v = v; KD.m = r.out.m || {}; draw(); } else KD.wait = Date.now() + 30000; }
+  const kindOf = n => KN[KD.m[n]?.[0]] || '', kindTag = n => (k => k ? `<span class="tag">${k}</span>` : '')(kindOf(n));
+  const kindHtml = n => { const x = KD.m[n], k = kindOf(n); return `<h3>봇일까 사람일까</h3><p><b>${k || '아직 몰라요'}</b></p>${(x ? x.slice(1) : ['같이 친 판이 더 쌓이면 행동 시간과 나타난 시간대로 추정해요']).map(w => `<p class="mute">${esc(w)}</p>`).join('')}`; };
   const lobMan = n => { for (const t of [...(D?.lobby?.tables || []), ...Object.values(LS.m).flatMap(x => x?.seen?.rows || [])]) { const p = (t.people || []).find(p => p.name === n); if (p) return p; } return null; };
   function whoHtml(n) {
     const T = (D?.tables || []).flatMap(t => (t.vs || []).filter(o => o.name === n).map(o => ({ t, o }))), d = (D?.opps || []).find(o => o.name === n), l = lobMan(n), au = AUTO.d?.own?.[n], rest = T.flatMap(({ o }) => (o.moves || []).filter(x => !/^1:1 /.test(x.act)));
     const badge = T[0]?.o.badge || l?.badge || d?.badge;
-    return `<div>${blTag(n)}${badge ? `<span class="tag">${esc(badge)}</span>` : ''}${T.map(({ t }) => `<span class="tag">${esc(t.short)}에 같이 앉음</span>`).join('')}</div>
+    return `<div>${blTag(n)}${kindTag(n)}${badge ? `<span class="tag">${esc(badge)}</span>` : ''}${T.map(({ t }) => `<span class="tag">${esc(t.short)}에 같이 앉음</span>`).join('')}</div>
       <h3>나와의 결과</h3>${plHtml(n)}${d?.hands ? `<p class="num">오늘 ${d.hands}판 · 운 ${bb(d.luck ?? 0)} · 실력 <b class="${tone(d.skill)}">${bb(d.skill ?? 0)}</b></p>` : ''}
       ${T.map(({ t, o }) => `<h3>${esc(t.short)}에서 <span class="mute small num">기록 ${(o.hands || 0).toLocaleString('ko-KR')}판</span></h3>${evsHtml(o, t)}${planHtml(o)}${evsPos(o)}${opensPos(o)}<p class="mute small">왼쪽은 상대가 한 비율, 오른쪽은 그래서 내가 치는 폭이에요. ▲▼는 내시와 비교한 거예요</p>`).join('')}
       ${rest.map(x => `<p>${esc(x.why)} → <b>${esc(x.act)}</b></p>`).join('')}${(T[0]?.o.lines || d?.lines || []).map(x => `<p class="mute">${esc(x)}</p>`).join('')}
       <h3>올인과 콜</h3>${faceHtml(n)}${l?.ps != null ? `<p>방 점수에 주는 영향 <b class="num ${tone(l.ps)}">${l.ps >= 0 ? '+' : ''}${l.ps.toFixed(1)}</b></p>` : ''}${l?.real ? `<p><span class="tag warn" style="margin-left:0">기록과 다름</span> 영구기록대로면 올인에 ${l.real.exp}% 콜할 사람인데 내 앞에서는 ${l.real.call}%만 콜했어요 (${l.real.n.toLocaleString('ko-KR')}번)</p>` : ''}
+      ${kindHtml(n)}
       <h3>이 사람을 어떻게 할까요</h3><div class="acts">${blBtn(n)}</div>${au ? `<p class="mute">1:1 피하기에 AI가 넣었어요 — ${esc(au.why)}</p>` : ''}<p class="st" role="status">${esc(WHO.msg)}</p>`;
   }
   function drawWho() {
@@ -946,7 +953,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
         const up = `<span class="sup">${c ? cardsH(c) : playing && x.play && !x.folded ? '<span class="bk" aria-hidden="true"></span>' : ''}${stt ? `<span class="tag${x.allin && !x.folded ? ' hot' : ''}">${stt}</span>` : ''}</span>`;
         const pos = hasIdx && Lv.dealer === x.idx ? 'D' : hasIdx && Lv.sb === x.idx ? 'SB' : '', posH = pos ? `<span class="pos" title="${pos === 'D' ? '딜러 버튼' : '스몰 블라인드'}">${pos}</span>` : '';
         if (x.me) return `<div class="seat o0${cls}" aria-label="내 자리${stt ? ' ' + stt : ''}${c ? ' ' + cardsT(c) : ''}">${up}<span class="who self">${posH}<b>나</b><span class="m num">칩 ${won(t.chips)}</span></span></div>`;
-        const q = by[x.name] || {}, meta = [q.badge, (cfg.nashList || []).includes(x.name) ? '내시 고정' : lvOf[x.name], q.net ? signed(q.net) : ''].filter(Boolean);
+        const q = by[x.name] || {}, meta = [kindOf(x.name), q.badge, (cfg.nashList || []).includes(x.name) ? '내시 고정' : lvOf[x.name], q.net ? signed(q.net) : ''].filter(Boolean);
         return `<div class="seat o${o}${cls}">${up}<button type="button" class="who" data-prof="${esc(x.name)}" data-t="${esc(t.short)}" aria-label="${esc(x.name)}${stt ? ' ' + stt : ''}${c ? ' ' + cardsT(c) : ''} 프로필 보기">${posH}<b>${esc(x.name)}</b>${q.ai != null ? `<span class="ai num">올인 ${q.ai}%${q.aiN < 100 ? ` <small>${q.aiN}판</small>` : ''}</span>` : ''}${meta.length ? `<span class="m num">${meta.map(esc).join(' · ')}</span>` : ''}</button></div>`; };
       const used = new Set(S.map(off)), empty = hasIdx ? [1, 2, 3].filter(o => !used.has(o)).map(o => `<div class="seat o${o}"><span class="sup"></span><span class="who none">빈자리</span></div>`).join('') : '';
       const st = n < 2 ? '상대를 기다리는 중' : !playing ? '다음 판 기다리는 중' : Lv.showdown ? '쇼다운' : `${live}명 진행 중`;
@@ -955,7 +962,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       const state = L ? (L.reserved ? '나가기 예약됨' : L.ready ? '닫는 중' : '예약 거는 중') : '';
       const P = t.people || t.opponents?.map(name => ({ name })) || [], k = `${t.host}|${t.raw}`;
       const lvOf = Object.fromEntries((t.vs || []).map(v => [v.name, v.lv]));
-      const ppl = P.map(o => `<button type="button" class="who" data-prof="${esc(o.name)}" data-t="${esc(t.short)}" aria-label="${esc(o.name)}${(z => z && ` ${z}`)(seatState(t.live, o.name))} 프로필 보기"><b>${esc(o.name)}</b>${(z => z ? ` <span class="tag">${z}</span>` : '')(seatState(t.live, o.name))}${o.badge ? ` <span class="mute">${esc(o.badge)}</span>` : ''}${(cfg.nashList || []).includes(o.name) ? ' <span class="mute">내시 고정</span>' : lvOf[o.name] ? ` <span class="num">${esc(lvOf[o.name])}</span>` : ''}${o.net ? ` <span class="num ${tone(o.net)}">${signed(o.net)}</span>` : ''}</button>`).join('');
+      const ppl = P.map(o => `<button type="button" class="who" data-prof="${esc(o.name)}" data-t="${esc(t.short)}" aria-label="${esc(o.name)}${(z => z && ` ${z}`)(seatState(t.live, o.name))} 프로필 보기"><b>${esc(o.name)}</b>${(z => z ? ` <span class="tag">${z}</span>` : '')(seatState(t.live, o.name))}${kindOf(o.name) ? ` <span class="mute">${kindOf(o.name)}</span>` : ''}${o.badge ? ` <span class="mute">${esc(o.badge)}</span>` : ''}${(cfg.nashList || []).includes(o.name) ? ' <span class="mute">내시 고정</span>' : lvOf[o.name] ? ` <span class="num">${esc(lvOf[o.name])}</span>` : ''}${o.net ? ` <span class="num ${tone(o.net)}">${signed(o.net)}</span>` : ''}</button>`).join('');
       const msg = live?.text || L?.why || '';
       const last = lastLine(t, t.live), viz = tableViz(t, P, lvOf);
       const meS = t.live?.seats?.find(x => x.me), aiOn = !!(meS && meS.play && !meS.folded && meS.allin);
@@ -1248,23 +1255,23 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       : '<p class="empty">아직 기준보다 낮아져 나간 테이블이 없어요</p>';
   }
   function drawOpp() {
-    $('#sort-wrap').hidden = oppView === 'cand' || oppView === 'evl'; $('#opp-find').hidden = oppView !== 'today'; $('#opp-more').hidden = true;
+    $('#sort-wrap').hidden = oppView === 'cand' || oppView === 'evl'; $('#opp-find').hidden = $('#opp-kinds').hidden = oppView !== 'today'; $('#opp-more').hidden = true;
     if (oppView === 'evl') return drawEvl();
     if (oppView === 'cand') return drawCand();
     if (oppView === 'life') return drawLife();
     $('#scope-opp').innerHTML = '';
     if (Date.now() - TD.at > 10000 && !TD.busy) needToday();
     const live = new Map((D.opps || []).map(o => [o.name, o])), M = new Map(TD.list.map(o => [o.name, o])); for (const [n, o] of live) { const x = M.get(n); M.set(n, x ? { ...x, ...(o.hands >= x.hands ? o : {}), at: o.at, badge: o.badge, lines: o.lines } : o); }
-    const q = $('#opp-q').value.trim().toLowerCase(), All = sorted([...M.values()], o => o.net, o => o.hands).filter(o => !q || o.name.toLowerCase().includes(q)), O = All.slice(0, TD.n);
+    const kf = $('#opp-kind').value, kin = n => { const k = KD.m[n]?.[0]; return !kf || (kf === 'none' ? !k : kf === 'human' ? k === 'human' : !!k && k !== 'human'); }, q = $('#opp-q').value.trim().toLowerCase(), All = sorted([...M.values()], o => o.net, o => o.hands).filter(o => kin(o.name) && (!q || o.name.toLowerCase().includes(q))), O = All.slice(0, TD.n);
     $('#opp-more').hidden = All.length <= O.length; $('#opp-more').textContent = `${Math.min(50, All.length - O.length)}명 더 보기 (전체 ${All.length}명)`;
     const hm = t => t ? new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
     const ow = (n, o) => { const u = o.bb && o.net ? o.net / o.bb : 0, k = Object.values(BBW).find(b => Math.abs(u - b) < b * 0.05); return k && n != null ? `${bb(n)} <span class="mute amt">${signed(n * k)}</span>` : bb(n); };
     $('#opp-note').textContent = O.length ? `오늘 같이 친 ${M.size}명 · 금액은 그 사람과의 내 손익 · 눌러서 자세히${TD.err ? ` · 전체 목록을 못 불러왔어요 (${TD.err})` : ''}` : '';
     $('#opps').innerHTML = O.length ? O.map(o => `<details class="opp" data-name="${esc(o.name)}"${openOpp.has(o.name) ? ' open' : ''}><summary>
-        <div class="n"><b>${esc(o.name)}</b>${o.at ? '<span class="tag">동석</span>' : ''}${o.badge ? `<span class="tag">${esc(o.badge)}</span>` : ''}<small class="num">${o.hands}판${o.at ? ` · ${esc(o.at.join(', '))}` : o.last ? ` · 마지막 ${hm(o.last)}` : ''}</small><span class="how">결과 ${bb(o.bb)} <i>· 운 ${ow(o.luck ?? 0, o)} ·</i> 실력 <b class="${tone(o.skill)}">${ow(o.skill ?? 0, o)}</b></span></div>
+        <div class="n"><b>${esc(o.name)}</b>${o.at ? '<span class="tag">동석</span>' : ''}${kindTag(o.name)}${o.badge ? `<span class="tag">${esc(o.badge)}</span>` : ''}<small class="num">${o.hands}판${o.at ? ` · ${esc(o.at.join(', '))}` : o.last ? ` · 마지막 ${hm(o.last)}` : ''}</small><span class="how">결과 ${bb(o.bb)} <i>· 운 ${ow(o.luck ?? 0, o)} ·</i> 실력 <b class="${tone(o.skill)}">${ow(o.skill ?? 0, o)}</b></span></div>
         <b class="v num ${tone(o.net)}">${signed(o.net)}</b></summary>
         <div class="body"><p class="num">결과 ${ow(o.bb, o)} · 운 ${ow(o.luck ?? 0, o)} · 실력 <b class="${tone(o.skill)}">${ow(o.skill ?? 0, o)}</b></p>${(o.lines || []).map(l => `<p class="mute">${esc(l)}</p>`).join('')}${o.at ? '' : '<p class="mute">지금 같은 테이블에 없어요</p>'}<div class="acts">${blBtn(o.name)}</div></div></details>`).join('')
-      : `<p class="empty">${q ? `오늘 친 상대 중에 ‘${esc(q)}’가 들어간 이름이 없어요` : '오늘 맞붙은 상대가 아직 없어요'}</p>`;
+      : `<p class="empty">${kf ? '고른 조건에 맞는 상대가 오늘은 없어요' : q ? `오늘 친 상대 중에 ‘${esc(q)}’가 들어간 이름이 없어요` : '오늘 맞붙은 상대가 아직 없어요'}</p>`;
   }
 
   function drawSet() {
@@ -1583,7 +1590,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       if (pend[k] && want[k] && (want[k].at && first.at >= want[k].at || Date.now() > want[k].till)) free(k);
       if (!pend[k]) for (const key of keys) if (first[key] != null) cfg[key] = first[key];
     }
-    drawOn();
+    drawOn(); loadKinds();
     const multi = (D.hosts || []).length > 1;
     $('#phase').innerHTML = D.error ? `<div>게임 컴퓨터 값을 읽지 못했어요</div><p class="why">${esc(D.detail || D.error)}</p>`
       : ps.length ? ps.map(({ h, p }) => `<div>${multi ? esc(h.label) + ' · ' : ''}${esc(PHASE(p, p.cfg || {}))}</div>${p.cfg?.on ? restLine(p.status?.rest, p.cfg) : ''}${p.status?.plan?.length && !(p.cfg?.on && p.status.rest && p.status.rest.phase !== 'run') ? `<p class="why num">${p.status.plan.map(x => `${esc(x.ch)} ${x.n}/${x.max}${!x.ok ? ' 보유 부족' : x.skip ? ` 자리 없어 ${Math.ceil(x.skip / 60)}분 건너뜀` : ''}`).join(' · ')}</p>` : ''}${(p.status?.warn || []).map(w => `<p class="why" role="alert"><span class="tag warn">확인 필요</span> ${esc(w.text)}</p>`).join('')}${p.status?.reason ? `<p class="why">${esc(p.status.reason)}</p>` : ''}${watchLine(p.status?.watch)}`).join('')
