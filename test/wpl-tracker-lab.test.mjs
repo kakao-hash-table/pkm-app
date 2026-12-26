@@ -94,3 +94,9 @@ test('규칙 대신 계산이 정하는 시험은 설명이 나오고 목록도 
   const S = B.load({ on: true, adapt: ['가'] }), m = B.take(S, [{ spot: 'steal', name: '계산이 정하기', set: { CALC_ALL: 0.1 }, when: { n: [3, 4] }, est: 0.2, ch: 200, who: 60, first: 0.2, second: 0.2, z: 5 }], now);
   assert.match(B.descOf(B.optOf('steal', m[0].id, S)), /규칙 대신 계산이 정해요/); S.rules.push({ spot: 'steal', when: { n: [3] }, set: { CALC_ALL: 0.1 } }); assert.deepEqual(B.abOf(S).adapt, ['가']);
 });
+test('시험을 뒤로 미루면 더 큰 것이 먼저 돌고, 미룬 것은 다시 순서를 기다림', () => {
+  const S = B.load({ on: true }), f = (set, est, ch) => ({ spot: 'open', name: 't', set, when: { n: [3, 4] }, est, ch, who: 90, per: 1, first: est, second: est, z: 9 }), cfg = { nash2: true, lv5Start: {} };
+  B.take(S, [f({ FLEX1: 0.3 }, 0.3, 100)], now); cfg.ab = B.turn(S, cfg, [], now).ab; const r = S.runs.find(x => x.spot === 'open'); assert.equal(B.later(S, r.id, cfg, now), false);
+  B.take(S, [f({ CALC_ALL: 0.05 }, 0.2, 400)], now); assert.equal(B.later(S, r.id, cfg, now), true); B.turn(S, cfg, [], now);
+  const q = S.runs.find(x => x.spot === 'open'); assert.notEqual(q.opt, r.opt); assert.equal(S.log.length, 0); B.stop(S, q.id, now + 1); B.turn(S, cfg, [], now + 1); assert.equal(S.runs.find(x => x.spot === 'open').opt, r.opt);
+});

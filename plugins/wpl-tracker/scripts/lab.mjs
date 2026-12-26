@@ -140,6 +140,8 @@ export function turn(S, cfg, rows, now) {
 function end(S, r, how, res, now) { const l = { id: r.id, spot: r.spot, opt: r.opt, cur: r.cur, at: r.at, end: now, how, ...(how === 'lose' || how === 'user' ? { set: optOf(r.spot, r.opt, S)?.[2] } : {}), ...(res || {}) }; if (how !== 'moved') S.log = [...S.log, l].slice(-100); S.runs = S.runs.filter(x => x !== r); return l; }
 /** 사람이 시험을 그만두게 함 → 멈췄으면 true. 다음 시험은 turn 이 고름 */
 export function stop(S, id, now) { const r = S.runs.find(x => x.id === id); if (!r) return false; end(S, r, 'user', S.res[id], now); return true; }
+/** 시험을 뒤로 미룸 → 미뤘으면 true. 버린 것이 아니라 다시 순서를 기다림. 같은 자리에 더 큰 것이 기다릴 때만 */
+export function later(S, id, cfg, now) { const r = S.runs.find(x => x.id === id); if (!r) return false; const o = nextOpt(S, r.spot, cfg, now); if (!o || o[0] === r.opt) return false; end(S, r, 'moved', null, now); return true; }
 /** 채택 되돌리기 → 보낼 조각(그 뒤 또 바뀌었으면 null) */
 export function undo(S, id, cfg, now) {
   const l = S.log.find(x => x.id === id && x.how === 'win' && !x.undone); if (!l) return null; const patch = {};
