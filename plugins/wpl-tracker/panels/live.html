@@ -418,7 +418,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <p class="hint" id="h-nash2">나까지 둘만 앉은 방에서는 상대가 누구든 내시로 쳐요</p>
       <label class="chk"><input type="checkbox" id="hujoin" aria-describedby="h-hujoin"><span>한 명 있는 방에 들어가기</span></label>
       <p class="hint" id="h-hujoin">끄면 상대가 한 명뿐인 방에는 새로 안 들어가요. 이미 앉은 방은 그대로 쳐요</p>
-      <ul class="per" aria-labelledby="l-hu"><li><div class="n"><b>이만큼 지나면 나가기</b><small>종합이 +2 이상인 상대면 남아요</small></div><div class="step"><button type="button" data-hu="-1" aria-label="나가는 시간 줄이기">−</button><output class="num" id="hu-out" aria-label="1대1 방에서 나가는 시간" aria-live="polite"></output><button type="button" data-hu="1" aria-label="나가는 시간 늘리기">+</button></div></li></ul>
+      <ul class="per" aria-labelledby="l-hu"><li><div class="n"><b>이만큼 지나면 나가기</b><small>종합이 0 이상인 상대면 남아요</small></div><div class="step"><button type="button" data-hu="-1" aria-label="나가는 시간 줄이기">−</button><output class="num" id="hu-out" aria-label="1대1 방에서 나가는 시간" aria-live="polite"></output><button type="button" data-hu="1" aria-label="나가는 시간 늘리기">+</button></div></li></ul>
       <p class="hint">그 전에 사람이 더 들어오면 나가지 않아요. 0으로 내리면 시간 때문에 나가지 않아요</p>
       <p class="st" id="st-hu" aria-live="polite"></p>
       <div class="auto" id="au-hu"></div>
@@ -819,9 +819,8 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const minOf = r => { if (cfg.minMix == null || !(r.others > 0)) return null; const ch = CH.find(c => r.name.includes(c)); return mxOf(r.others === 1 ? `${ch}:2` : ch); };
   const PER = '<p class="mute">단위는 100판당 bb, 레이크를 낸 뒤예요</p>';
   const TERM = {
-    mix: ['종합', r => { const pro = r && r.others >= 2 && /프로/.test(r.name), ok = r?.mix != null && r.score?.v != null && r.ev != null, cut = ok && (pro ? [r.ev] : [r.score.v, r.ev]).some(v => cap(v) !== v), m = r && minOf(r);
-      const old = `<p class="fx num">점수 + 기대 × 0.75 − 3${ok && !pro ? `<br>${sg(cap(r.score.v))} ${sg(cap(r.ev) * .75)} − 3 ≈ ${sg(r.mix)}` : ''}</p>`, only = `<p class="fx num">종합 = 기대${ok && pro ? ` ${sg(cap(r.ev))}` : ''}</p>`;
-      return `<p>이 방에서 100판당 얼마를 벌지 어림한 값이에요. 방에 들어가고 나가는 기준으로 써요</p>${pro ? `${only}<p>프로 3·4명 방은 기대만 써요. 실제로 친 1만 4천여 판에서 점수는 결과와 맞지 않았어요</p>` : `${old}<p>0.75와 3은 실제로 친 6만여 판의 결과에 맞춘 숫자예요</p>${r ? '' : `<p>프로 3·4명 방은 점수를 빼고 기대만 써요</p>`}`}${cut ? `<p>${pro ? '기대는' : '점수와 기대는 각각'} −6~+14 사이로 잘라서 넣어요</p>` : ''}${m != null ? `<p>${r.seated ? `이 방은 종합이 <b>${sg(m - (r.others === 1 ? 1 : 2))}</b>보다 낮은 채로 3판이나 2분이 지나면 나가요` : `이 방은 종합이 <b>${sg(m)}</b> 이상이어야 들어가요`}</p>` : ''}${PER}`; }],
+    mix: ['종합', r => { const pro = r && r.others >= 2 && /프로/.test(r.name), m = r && minOf(r);
+      return `<p>이 방에서 100판당 얼마를 벌지 어림한 값이에요. 방에 들어가고 나가는 기준으로 써요</p>${pro ? '<p class="fx">종합 = 기대</p><p>프로 3·4명 방은 기대만 써요. 실제로 친 1만 5천여 판에서 점수는 결과와 맞지 않았어요</p>' : `<p class="fx">기대를 위주로, 덜 본 상대일수록 점수를 섞어요</p><p>한 사람을 100판 봤으면 기대와 점수를 반씩, 300판이면 기대를 75% 써요. 처음 보는 사람은 점수로만 어림해요</p><p>그다음 실제로 친 9만 7천여 판의 결과에 눈금을 맞춰요. 1:1은 같은 상대라도 훨씬 불리해서 크게 낮아져요</p>${r ? '' : '<p>프로 3·4명 방은 점수를 빼고 기대만 써요</p>'}`}${m != null ? `<p>${r.seated ? `이 방은 종합이 <b>${sg(m - (r.others === 1 ? 2 : 3))}</b>보다 낮은 채로 3판이나 2분이 지나면 나가요` : `이 방은 종합이 <b>${sg(m)}</b> 이상이어야 들어가요`}</p>` : ''}${PER}`; }],
     score: ['점수', r => `<p>이런 사람들이 있는 방에서 내가 실제로 벌던 정도를 어림한 값이에요. 게임 프로필의 영구기록으로 계산해요</p><p class="fx">채널·인원별 평소 성적 + 사람마다의 영향 − 레이크</p><p>올인을 적게 하고, 남의 올인에 덜 접는 사람이 있을수록 올라가요</p>${r?.score?.unknown ? `<p>이 방에는 영구기록을 모르는 사람이 ${r.score.unknown}명 있어 덜 정확해요</p>` : ''}${PER}`],
     ev: ['기대', r => `<p>지금 앉은 사람들과 모든 자리를 한 바퀴 돌 때 얼마를 벌지 계산한 값이에요</p><p class="fx">자리마다 (상대가 올인·콜할 확률 × 그때 내 손익)을 더해 평균</p><p>나와 30판 넘게 친 사람은 그 사람의 빈도를, 아니면 방 평균을 써요${r?.known != null ? `. 이 방은 상대 ${r.others}명 중 ${r.known}명의 기록이 있어요` : ''}</p>${r && !r.seated ? '<p>앉을 수 있는 빈자리 중 가장 좋은 자리의 값이에요</p>' : ''}${PER}`],
     ps: ['방 점수에 주는 영향', () => `<p>이 사람 때문에 방 점수가 오르내리는 만큼이에요</p><p class="fx">올인 비율이 32%보다 낮을수록 +<br>올인에 접는 비율이 65%보다 낮을수록 +</p><p>접는 비율이 올인 비율보다 2.5배쯤 크게 작용해요. 영구기록이 적은 사람은 영향을 줄여서 넣어요</p>`],

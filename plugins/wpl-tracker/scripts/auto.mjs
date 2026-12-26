@@ -85,6 +85,8 @@ export function recGate(S, cfg, bins) {
   }
   return out.slice(0, 1);
 }
+// 종합의 식과 눈금이 바뀐 때 (2026-12-26 20:30) — 그 전에 적힌 종합은 눈금이 달라 섞지 않음
+export const MIX_SINCE = Date.parse('2026-12-26T20:30:00+09:00');
 /** 장부 줄 → 지금 기준 위아래 한 칸의 성적. 판마다 적힌 종합(mix)이 있는 판만 */
 export function gateBins(rows, cfg) {
   const z = () => ({ above: [0, 0, 0], below: [0, 0, 0] }), T = { g4: z(), g2: z() }, C = {}, put = (x, v) => { x[0]++; x[1] += v; x[2] += v * v; };

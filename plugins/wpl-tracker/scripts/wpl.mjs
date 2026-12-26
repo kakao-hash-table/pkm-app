@@ -870,7 +870,7 @@ async function ctl() {
     if (cmd === 'auto-tick') {
       if (!(now - Date.parse(snap.at) < 180000)) return { ok: false, error: '게임 컴퓨터 값이 오래됐어요' };
       AU.sample(st, autoSample(snap, cfg, now));
-      const key = `3|${cfg.minMix}|${cfg.minMix1}|${JSON.stringify(cfg.minMixBy || {})}|${JSON.stringify(cfg.perCh || {})}|${cfg.huMin}`; if (st.bins?.key !== key || now - st.bins.at > 36e5) { const L = LG.open(DATA), R = L.days().slice(-14).flatMap(d => L.day(d)); st.bins = { key, at: now, v: AU.gateBins(R, cfg), st: AU.stats(R, cfg) }; }
+      const key = `4|${cfg.minMix}|${cfg.minMix1}|${JSON.stringify(cfg.minMixBy || {})}|${JSON.stringify(cfg.perCh || {})}|${cfg.huMin}`; if (st.bins?.key !== key || now - st.bins.at > 36e5) { const L = LG.open(DATA), R = L.days().slice(-14).flatMap(d => L.day(d)); st.bins = { key, at: now, v: AU.gateBins(R.filter(h => h.ms >= AU.MIX_SINCE), cfg), st: AU.stats(R, cfg) }; }
       const facts = fbReports().flatMap(r => Object.entries(r.facts || {}).map(([name, f]) => ({ name, ...f }))), { recs, act } = AU.plan(st, cfg, { bins: st.bins.v, facts, stats: st.bins.st, gold: goldOf(snap) }, now);
       st.recs = recs; st.at = now; st.note = { gate: ['g4', 'g2'].map(k => st.bins.v[k]).map(x => Math.min(x.above.n, x.below.n)), need: AU.LIM.bin, on: st.hist.at(-1).on };
       for (const r of act) { const k = await put(AU.patchOf(r)); if (k.ok) AU.noteDone(st, r, 'auto', now); else { st.note.err = k.error; break; } }
