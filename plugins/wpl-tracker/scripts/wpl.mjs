@@ -81,7 +81,7 @@ const acctOf = (h, good) => good.acct || ('acct' in good ? `${h.label}${UNSURE}`
 function hostPut(h, s) {   // 한 대에서 받은 값(또는 오류)을 그 컴퓨터 캐시에 — 오류면 마지막으로 읽은 값은 남김
   fs.mkdirSync(CACHE, { recursive: true });
   const c = readJ(hostFile(h));
-  if (s.error) c.err = { error: s.error, detail: s.detail || null, at: s.at || new Date().toISOString() }; else { c.good = s; c.err = null; c.nick = nickOf(s) || c.nick; }
+  if (s.error) c.err = { error: s.error, detail: s.detail || null, at: s.at || new Date().toISOString(), ...(s.pilot ? { pilot: s.pilot } : {}) }; else { c.good = s; c.err = null; c.nick = nickOf(s) || c.nick; }
   writeKeep(hostFile(h), c);
   if (s.error || !(s.gold > 0) || unsure(acctOf(h, s))) return;
   const known = readKeep(ACCTS, {}); if (!known) return;
@@ -90,8 +90,11 @@ function hostPut(h, s) {   // 한 대에서 받은 값(또는 오류)을 그 컴
 }
 // 옛 스크립트(acct 칸 없음)의 게임 닉네임 — 스냅샷 테이블의 me(내 자리 이름), 없으면 최근 올인 판의 내 이름. 못 읽으면 마지막으로 읽은 것을 캐시에 둔다
 const nickOf = s => (s.tables || []).map(t => t.me || (t.allins || []).find(a => a.me?.name)?.me.name).find(Boolean) || null;
+// 쉬었다 하기로 게임을 꺼 둔 동안(2026-12-26): 고장이 아니므로 마지막 보유는 두고, 테이블은 비우고, 자동 운영 상태만 새 것으로
+const restOf = p => { const r = p?.cfg?.on && p.status?.rest; return r && r.phase !== 'run' ? r : null; };
+const napped = p => p.err?.pilot && p.good && ['wpl-off', 'not-ready'].includes(p.err.error) && Date.parse(p.err.at) > (Date.parse(p.good.at) || 0) && restOf(p.err.pilot) ? { ...p, good: { ...p.good, at: p.err.at, tables: [], lobby: null, pilot: p.err.pilot, seat: p.good.seat ? { ...p.good.seat, pilot: p.err.pilot } : p.good.seat }, err: null } : p;
 function combine() {
-  const now = Date.now(), parts = HOSTS.map(h => ({ h, ...readJ(hostFile(h)) }));
+  const now = Date.now(), parts = HOSTS.map(h => napped({ h, ...readJ(hostFile(h)) }));
   const errNewer = p => p.err && !(p.good && Date.parse(p.good.at) > Date.parse(p.err.at));
   const fail = () => { const e = parts.find(p => p.err)?.err || { error: 'ssh' }; return { at: e.at || new Date().toISOString(), gold: null, tables: [], ...e }; };
   if (HOSTS.length === 1 && errNewer(parts[0])) return fail();   // 한 대뿐이면 끊긴 것을 바로 보임
@@ -1223,14 +1226,14 @@ function alertView(now = Date.now()) {
   const mins = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; }, d = new Date(now + 9 * 3600e3), cur = d.getUTCHours() * 60 + d.getUTCMinutes();
   const inTime = c => { const a = mins(c.from) % 1440, b = mins(c.to) % 1440; return !(a >= 0) || !(b >= 0) || a === b ? true : a < b ? cur >= a && cur < b : cur >= a || cur < b; };
   for (const h of HOSTS) {
-    const c = readJ(hostFile(h)) || {}, p = c.good?.pilot || c.good?.seat?.pilot, on = p?.cfg?.on === true && inTime(p.cfg), seen = Date.parse(c.good?.at) || 0, bad = {};
+    const c = napped(readJ(hostFile(h)) || {}), p = c.good?.pilot || c.good?.seat?.pilot, on = p?.cfg?.on === true && inTime(p.cfg), seen = Date.parse(c.good?.at) || 0, bad = {};
     if (on) {
       const e = c.err && Date.parse(c.err.at) > seen ? c.err.error : null;
       if (e === 'wpl-off' || e === 'not-ready') bad.game = ['게임이 꺼져 있어요', '자동 운영이 켜져 있는데 게임을 읽을 수 없어요. 게임 컴퓨터에서 WPL을 켜고 로그인해 주세요', MIN];
       else if (e || now - seen > 180000) bad.host = ['게임 컴퓨터와 연결이 끊겼어요', '자동 운영이 도는지 볼 수 없어요. 게임 컴퓨터가 켜져 있는지 확인해 주세요', MIN];
       else {
         if (p.runner === false) bad.runner = ['자리 관리가 멈췄어요', '자동 운영이 켜져 있는데 자리 관리 프로그램이 돌지 않아요. 게임 컴퓨터의 매크로를 확인해 주세요', MIN];
-        const T = { game: '게임이 꺼져 있어요', scan: '테이블 훑기가 멈춰 있어요', people: '테이블 훑기가 계속 실패해요', ch: '로비 채널이 안 바뀌어요' };
+        const T = { game: '게임이 꺼져 있어요', scan: '테이블 훑기가 멈춰 있어요', people: '테이블 훑기가 계속 실패해요', ch: '로비 채널이 안 바뀌어요', rest: 'WPL을 다시 켜지 못했어요' };
         for (const w of p.status?.warn || []) if (w?.key && !(w.key === 'people' && p.status.warn.some(x => x.key === 'scan'))) bad[w.key] = [T[w.key] || '자동 운영을 확인해 주세요', String(w.text || ''), 0];
       }
     }

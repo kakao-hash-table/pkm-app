@@ -332,6 +332,13 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <p class="st" id="st-time" aria-live="polite" tabindex="-1"></p>
     </div>
     <div class="field">
+      <label class="chk"><input type="checkbox" id="rest" aria-describedby="h-rest"><span>쉬었다 하기</span></label>
+      <div class="time" style="margin-top:8px"><label for="rest-run">켜 두기</label> <select id="rest-run"><option value="60">1시간</option><option value="120">2시간</option><option value="180">3시간</option><option value="240">4시간</option><option value="360">6시간</option></select>
+        <label for="rest-off">끄고 쉬기</label> <select id="rest-off"><option value="30">30분</option><option value="60">1시간</option><option value="90">1시간 30분</option><option value="120">2시간</option></select></div>
+      <p class="hint" id="h-rest">시간이 되면 앉은 방에서 모두 나온 뒤 WPL을 끄고, 쉬고 나면 다시 켜서 로비 창 크기부터 맞춰요. 종료 창의 '자동 로그인'이 꺼져 있으면 끄지 않아요</p>
+      <p class="st" id="st-rest" aria-live="polite"></p>
+    </div>
+    <div class="field">
       <span class="lab" id="l-all">AI에게 맡기기</span>
       <div class="auto" id="au-all" style="margin-top:0"></div>
     </div>
@@ -499,7 +506,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, exitBi: 50, blacklist: [], blacklist1v1: [], nashList: [], perCh: {}, minMix: null, minMix1: null, minMixBy: {}, lv5Start: {}, nash2: true, huMin: 3, huJoin: true, aloneMax: 0, watch: {} };
   const hm = t => t === '24:00' ? '00:00' : t || '';
   // pend: 아직 게임 컴퓨터에 들어간 것이 확인 안 된 항목 — 그동안은 새 값이 와도 화면 값을 덮지 않음. ver: 누를 때마다 늘어남. want: 저장된 때. 마지막으로 누른 것까지 확인돼야 풀림
-  const COVER = [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['score', ['minMix', 'minMix1', 'minMixBy']], ['lv5', ['lv5Start']], ['hu', ['nash2', 'huMin', 'huJoin']], ['alone', ['aloneMax']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']], ['nash', ['nashList']], ['watch', ['watch']], ['jackpot', ['jackpot']]];
+  const COVER = [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['score', ['minMix', 'minMix1', 'minMixBy']], ['lv5', ['lv5Start']], ['hu', ['nash2', 'huMin', 'huJoin']], ['alone', ['aloneMax']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']], ['nash', ['nashList']], ['watch', ['watch']], ['jackpot', ['jackpot']], ['rest', ['restOn', 'restRun', 'restOff']]];
   const ver = {}, want = {}, chain = {}, pend = new Proxy({}, { set: (o, k, v) => { o[k] = v; ver[k] = (ver[k] || 0) + 1; delete want[k]; return true; } }), free = k => { delete pend[k]; delete want[k]; };
   const savedAt = r => ({ at: Math.max(0, ...Object.values(r.out?.hosts || {}).map(h => h?.pilot?.at || 0)), till: Date.now() + 8000 });
   const busyT = {}, acting = {}, openOpp = new Set();
@@ -567,6 +574,8 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   /* 켜기·끄기 — 되돌릴 수 있어 묻지 않음 */
   $('#on').addEventListener('click', () => save('on', { on: !cfg.on }));
+  $('#rest').addEventListener('change', e => save('rest', { restOn: e.target.checked }));
+  $('#rest-run').addEventListener('change', e => save('rest', { restRun: +e.target.value })); $('#rest-off').addEventListener('change', e => save('rest', { restOff: +e.target.value }));
   $('#jackpot').addEventListener('change', e => save('jackpot', { jackpot: e.target.checked }));
   const drawOn = () => $('#on').setAttribute('aria-checked', cfg.on ? 'true' : 'false');
 
@@ -848,8 +857,21 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 
   const pilots = () => (D?.hosts || []).map(h => ({ h, p: h.pilot })).filter(x => x.p);
   function buyins() { const o = { ...BUYIN0 }; for (const { p } of pilots()) Object.assign(o, p.status?.buyins || {}, p.cfg?.buyins || {}); return o; }
+  /* 쉬었다 하기 */
+  const mins = ms => { const m = Math.max(1, Math.round(ms / 6e4)); return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}`; }, clockOf = t => new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), secs = s => s < 60 ? `${s}초` : `${Math.floor(s / 60)}분${s % 60 ? ` ${s % 60}초` : ''}`;
+  const restLine = (r, c) => {
+    if (!r) return ''; const L = [], now = Date.now();
+    if (r.phase === 'run' && c.restOn && r.at) L.push(`${mins(r.at + (c.restRun ?? 180) * 6e4 - now)} 뒤에 방을 비우고 ${mins((c.restOff ?? 60) * 6e4)} 쉬어요`);
+    if (r.phase === 'run' && r.why) L.push(r.why);
+    if (r.last) { const q = [r.last.close != null ? `끄는 데 ${secs(r.last.close)}` : '', r.last.open != null ? `켜는 데 ${secs(r.last.open)}` : ''].filter(Boolean); if (q.length) L.push(`지난번 WPL을 ${q.join(', ')} 걸렸어요`); }
+    return L.map(x => `<p class="why num">${esc(x)}</p>`).join('');
+  };
   const PHASE = (p, c) => {
-    const st = p.status || {}, seated = st.seated ?? 0, max = st.maxTables ?? c.maxTables ?? cfg.maxTables;
+    const st = p.status || {}, seated = st.seated ?? 0, max = st.maxTables ?? c.maxTables ?? cfg.maxTables, r = c.on ? st.rest : null;
+    if (r?.phase === 'leave') return seated ? `쉬기 전에 방 비우는 중 · ${seated}방 남음` : '쉬기 전에 빈 방인지 확인하는 중';
+    if (r?.phase === 'quit') return 'WPL을 끄는 중';
+    if (r?.phase === 'rest') return r.until > Date.now() ? `쉬는 중 · ${clockOf(r.until)}에 WPL을 다시 켜요 (${mins(r.until - Date.now())} 남음)` : '쉬는 시간이 끝났어요 · WPL을 곧 켜요';
+    if (r?.phase === 'start') return r.why ? 'WPL을 다시 켜지 못했어요' : `WPL을 켜는 중 · ${secs(Math.max(0, Math.round((Date.now() - r.at) / 1000)))}째`;
     switch (st.phase) {
       case 'off': return seated ? `꺼짐 · 이번 판 끝나고 ${seated}개 방에서 나가는 중` : '꺼짐';
       case 'outside': return seated ? '시간대 밖 · 이번 판 끝나고 나가는 중' : `시간대 밖 · ${c.from || cfg.from}에 다시 시작해요`;
@@ -1250,6 +1272,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     drawLv5(); drawAlone();
     if (timeEdit || ![$('#from'), $('#to')].includes(document.activeElement)) drawTime();
     $('#bi').textContent = cfg.bi ?? '—'; $('#exit').textContent = cfg.exitBi ?? '—'; if (!pend.jackpot) $('#jackpot').checked = cfg.jackpot === true;
+    if (!pend.rest) { $('#rest').checked = cfg.restOn === true; for (const [id, v] of [['#rest-run', cfg.restRun ?? 180], ['#rest-off', cfg.restOff ?? 60]]) { const s = $(id); if (![...s.options].some(o => +o.value === v)) s.add(new Option(mins(v * 6e4), v)); s.value = v; } }
     drawPeople(); drawAuto();
     const bi = buyins(), pg = pilots().map(({ p }) => p.status?.gold).find(v => v > 0), gold = pg ?? Math.max(0, ...(D?.hosts || []).map(h => (h.gold || 0) + (h.chips || 0))), n = cfg.bi || 100, x = cfg.exitBi || 50;   // 자동 운영이 판단에 쓰는 보유(상태 gold)를 먼저
     const fixed = pilots().map(({ p }) => p.cfg?.channel).find(Boolean), P = cfg.perCh || {}, plan = pilots().map(({ p }) => p.status?.plan).find(Boolean) || [];
@@ -1564,7 +1587,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     drawOn();
     const multi = (D.hosts || []).length > 1;
     $('#phase').innerHTML = D.error ? `<div>게임 컴퓨터 값을 읽지 못했어요</div><p class="why">${esc(D.detail || D.error)}</p>`
-      : ps.length ? ps.map(({ h, p }) => `<div>${multi ? esc(h.label) + ' · ' : ''}${esc(PHASE(p, p.cfg || {}))}</div>${p.status?.plan?.length ? `<p class="why num">${p.status.plan.map(x => `${esc(x.ch)} ${x.n}/${x.max}${!x.ok ? ' 보유 부족' : x.skip ? ` 자리 없어 ${Math.ceil(x.skip / 60)}분 건너뜀` : ''}`).join(' · ')}</p>` : ''}${(p.status?.warn || []).map(w => `<p class="why" role="alert"><span class="tag warn">확인 필요</span> ${esc(w.text)}</p>`).join('')}${p.status?.reason ? `<p class="why">${esc(p.status.reason)}</p>` : ''}${watchLine(p.status?.watch)}`).join('')
+      : ps.length ? ps.map(({ h, p }) => `<div>${multi ? esc(h.label) + ' · ' : ''}${esc(PHASE(p, p.cfg || {}))}</div>${p.cfg?.on ? restLine(p.status?.rest, p.cfg) : ''}${p.status?.plan?.length && !(p.cfg?.on && p.status.rest && p.status.rest.phase !== 'run') ? `<p class="why num">${p.status.plan.map(x => `${esc(x.ch)} ${x.n}/${x.max}${!x.ok ? ' 보유 부족' : x.skip ? ` 자리 없어 ${Math.ceil(x.skip / 60)}분 건너뜀` : ''}`).join(' · ')}</p>` : ''}${(p.status?.warn || []).map(w => `<p class="why" role="alert"><span class="tag warn">확인 필요</span> ${esc(w.text)}</p>`).join('')}${p.status?.reason ? `<p class="why">${esc(p.status.reason)}</p>` : ''}${watchLine(p.status?.watch)}`).join('')
       : '<div>게임 컴퓨터에 자동 운영이 아직 없어요</div><p class="why">게임 컴퓨터의 aof 스크립트를 업데이트하면 켤 수 있어요</p>';
     if (D.error) { if (at('opp') && oppView === 'life') drawOpp(); drawCum(); if (at('ht')) drawHt(); drawHa(); drawMapTab(); if (tab === 'tr') drawTr(); drawWho(); if (!$('#tables').children.length) for (const k of ['#ai-empty', '#tables-empty']) { $(k).hidden = false; $(k).textContent = '게임 컴퓨터에 연결되면 보여요'; } return; }   // 누적은 이 Mac 의 판 장부라 게임이 꺼져 있어도 보임
     ({ now: drawNow, hist: () => ({ rec: drawRec, tab: drawHt, all: drawHa, opp: drawOpp, str: drawStr })[histView](), tr: drawTr, set: drawSet, map: () => { drawMapTab(); } })[tab]();
