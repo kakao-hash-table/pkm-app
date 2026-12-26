@@ -6,9 +6,16 @@ export const KINDS = { rooms: '채널별 최대 방', gate: '입장 기준', peo
 export const LIM = { room: [1, 8], gate: [0, 5], gate1: [-3, 2], every: { rooms: 36e5, gate: 864e5, avoid: 864e5, hu: 864e5, alone: 36e5, bank: 864e5 }, people: 5, quiet: 7 * 864e5, spare: 3, bin: 1500, hands: 100, bad: -2.5, ok: 0, ch: 3000, who: 1000, whoZ: 3.3, keep: 30 * 864e5, hu: [5, 30], alone: [1, 3], bi: [20, 100], ruin: 0.05, rung: 2 };
 /** 보유가 늘면 올라갈 채널 차례와 바이인(칩) */
 export const LADDER = [['초보', 1e7], ['중수1', 5e7], ['중수2', 1e8], ['프로', 2e8]];
+const BUY = { 미니: 1e5, 피쉬: 2e6, ...Object.fromEntries(LADDER), 마스터: 1e9 };
+/** 다 잃을 확률 5% 아래로 두는 데 필요한 BI (20~100). 판이 모자라 모르면 null */
+export const needOf = st => st?.bi == null ? null : Math.min(LIM.bi[1], Math.max(LIM.bi[0], st.bi));
+/** AI 가 방을 늘려도 되는지 — 자동 기준 금액을 알고, 보유가 그 이상일 때만. 사람이 고르는 값에는 안 씀 (2026-12-26 사용자 요청) */
+export const roomy = (cfg, st, gold, ch) => { const n = needOf(st), b = (cfg.buyins || {})[ch] || BUY[ch]; return n != null && gold != null && b > 0 && gold >= b * Math.max(n, cfg.bi || 0); };
+/** 게임 컴퓨터의 설정 미리보기가 쓸 자동 기준과 14일 성적 */
+export const bankOf = (st, now) => ({ at: now, need: needOf(st), ch: Object.fromEntries(Object.entries(st?.ch || {}).map(([k, x]) => [k, { n: x.n, per: x.per, ci: x.ci, sd2: x.sd2 }])) });
 const won = v => v >= 1e8 ? `${(v / 1e8).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}억` : `${Math.round(v / 1e4).toLocaleString('ko-KR')}만`;
 /** 채널마다 여는 보유액 — 바이인 × (지금 입장 BI 와 필요한 BI 중 큰 것) */
-export const ladder = (cfg, st, gold) => { const need = Math.max(cfg.bi || 0, st?.bi == null ? 0 : Math.min(LIM.bi[1], Math.max(LIM.bi[0], st.bi))); return LADDER.map(([ch, buy], i) => { const x = st?.ch?.[ch]; return { ch, need, open: (cfg.perCh || {})[ch] > 0, at: buy * need, sit: buy * (cfg.bi || 0), down: buy * (cfg.exitBi || 0), ready: gold != null && gold >= buy * need, lost: x?.n >= LIM.ch && x.per + x.wide < 0, first: i === 0 }; }); };
+export const ladder = (cfg, st, gold) => { const need = Math.max(cfg.bi || 0, needOf(st) || 0); return LADDER.map(([ch, buy], i) => { const x = st?.ch?.[ch]; return { ch, need, open: (cfg.perCh || {})[ch] > 0, at: buy * need, sit: buy * (cfg.bi || 0), down: buy * (cfg.exitBi || 0), ready: roomy(cfg, st, gold, ch), lost: x?.n >= LIM.ch && x.per + x.wide < 0, first: i === 0 }; }); };
 export const fresh = () => ({ v: 1, mode: Object.fromEntries(Object.keys(KINDS).map(k => [k, false])), own: {}, ownA: {}, log: [], hist: [], recs: [], at: 0, note: {} });
 export const load = o => { const f = fresh(); return o && o.v === 1 ? { ...f, ...o, mode: { ...f.mode, ...o.mode } } : f; };
 const sg = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v * 10) / 10)}`;
@@ -23,7 +30,7 @@ const perTx = x => `${x.n.toLocaleString('ko-KR')}판에서 100판당 ${sg(x.per
 
 export function recRooms(S, cfg, now, st, gold) {
   const out = [], H = hour(S, now), P = cfg.perCh || {}, open = Object.values(P).filter(v => v > 0).length;
-  const go = (ch, from, to, why) => out.push({ id: `rooms|${ch}|${to}`, kind: 'rooms', what: from && to ? `${ch} ${from}방 → ${to}방` : to ? `${ch} 열기 (${to}방)` : `${ch} 닫기`, why, patch: { perCh: { ...P, [ch]: to } }, undo: { ch, from, to } });
+  const go = (ch, from, to, why) => (to < from || roomy(cfg, st, gold, ch)) && out.push({ id: `rooms|${ch}|${to}`, kind: 'rooms', what: from && to ? `${ch} ${from}방 → ${to}방` : to ? `${ch} 열기 (${to}방)` : `${ch} 닫기`, why, patch: { perCh: { ...P, [ch]: to } }, undo: { ch, from, to } });
   for (const [ch, max] of Object.entries(P)) {
     const x = st?.ch?.[ch]; if (max > 0 && x?.n >= LIM.ch && x.per + x.wide < 0 && (max > 1 || open > 1)) { go(ch, max, max - 1, `최근 14일 ${perTx(x)}로 잃었어요`); continue; }
     if (!(max > 0) || max >= LIM.room[1]) continue;
@@ -40,13 +47,13 @@ export function recRooms(S, cfg, now, st, gold) {
 
 /** 장부 줄(최근 14일) → 채널별·1:1·사람별 성적과 필요한 BI. wide = 여러 번 보는 만큼 넓게 잡은 99% 폭 */
 export function stats(rows, cfg) {
-  const z = () => [0, 0, 0], put = (x, v) => { x[0]++; x[1] += v; x[2] += v * v; }, ch = {}, two = z(), late = z(), who = {}, real = z(), run = {}, hm = cfg.huMin || 0, bbOf = {};
+  const z = () => [0, 0, 0], put = (x, v) => { x[0]++; x[1] += v; x[2] += v * v; }, ch = {}, two = z(), late = z(), nets = {}, who = {}, real = z(), run = {}, hm = cfg.huMin || 0, bbOf = {};
   const f = ([n, s, q]) => { if (!n) return { n: 0, per: 0, ci: 0, wide: 0 }; const m = s / n, se = Math.sqrt(Math.max(0, q / n - m * m) / n); return { n, per: +(m * 100).toFixed(1), ci: +(196 * se).toFixed(1), wide: +(258 * se).toFixed(1), z: se ? +(m / se).toFixed(2) : 0 }; };
   for (const h of rows) { if (h.net == null || Math.abs(h.net) > 60 || !(h.n >= 2) || !h.lv) continue; const v = h.net - (h.lu?.[1] || 0), on = (cfg.perCh || {})[h.lv] > 0;
-    put(ch[h.lv] ||= z(), v); bbOf[h.lv] ||= h.bb || 0; if (on) put(real, h.net); if (on && h.n === 2) put(two, v);
+    put(ch[h.lv] ||= z(), v); put(nets[h.lv] ||= z(), h.net); bbOf[h.lv] ||= h.bb || 0; if (on) put(real, h.net); if (on && h.n === 2) put(two, v);
     const k = `${h.a}|${h.t}`, o = h.o?.[0]?.[0] || Object.keys(h.vs || {})[0]; if (h.n !== 2) delete run[k]; else { const r = run[k]; if (!r || r.o !== o || h.ms - r.l > 240000) run[k] = { s: h.ms, l: h.ms, o }; else r.l = h.ms; const m = (h.ms - run[k].s) / 60000; if (hm && m >= hm - 5 && m < hm) put(late, v); }
     if (h.lu === undefined || Array.isArray(h.lu?.[0])) continue; for (const [n, x] of Object.entries(h.vs || {})) put(who[n] ||= z(), x - (h.lu?.[0] === n ? h.lu[1] || 0 : 0)); }
-  const C = Object.fromEntries(Object.entries(ch).map(([k, x]) => { const y = f(x); return [k, { ...y, worth: y.per * bbOf[k] }]; })), R = f(real), m = Math.max(0, ...Object.keys(C).filter(c => (cfg.perCh || {})[c] > 0).map(c => C[c].per)) / 100, sd2 = real[0] ? real[2] / real[0] - (real[1] / real[0]) ** 2 : 0;
+  const C = Object.fromEntries(Object.entries(ch).map(([k, x]) => { const y = f(x), [n, s, q] = nets[k]; return [k, { ...y, sd2: +(q / n - (s / n) ** 2).toFixed(2), worth: y.per * bbOf[k] }]; })), R = f(real), m = Math.max(0, ...Object.keys(C).filter(c => (cfg.perCh || {})[c] > 0).map(c => C[c].per)) / 100, sd2 = real[0] ? real[2] / real[0] - (real[1] / real[0]) ** 2 : 0;
   return { ch: C, two: f(two), late: f(late), who: Object.fromEntries(Object.entries(who).filter(([, x]) => x[0] >= LIM.who).map(([n, x]) => [n, f(x)])), bi: R.n >= LIM.ch ? m > 0 ? Math.ceil(sd2 * Math.log(1 / LIM.ruin) / (2 * m) / 10) : 999 : null };   // 10 = 바이인 bb
 }
 export function recMore(S, cfg, st, now) {
