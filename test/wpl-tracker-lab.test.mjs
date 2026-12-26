@@ -65,3 +65,9 @@ test('패 바꾸기: 조건 없이 찾아도 채택하면 그 자리 규칙으�
   const d = B.descOf(B.optOf('open', 'm1', S)); assert.match(d, /JTs·A2s는 늘 올인하고 JTo는 늘 접고/);
   const rows = Array.from({ length: 40 }, (_, i) => { const h = row(r, 'p' + i % 20, 'B', '폴드', '올인', i % 2 ? 4 : -3); return { ...h, o: [[h.o[0][0], 'BB', '폴드']], me: ['BTN', 'Jh Th', '올인'], dec: { ...h.dec, pos: 'BTN', sh: [] } }; }); const q = B.turn(S, cfg, rows, now + 1); assert.deepEqual(q.ab.rules, [{ spot: 'open', when: { n: [3, 4] }, set }]); assert.deepEqual(q.ab.base, {});
 });
+test('그만둔 전략은 조건을 바꿔 다시 찾아도 안 쓰고, 확 나쁘면 일찍 버림', () => {
+  const S = B.load({ on: true }), set = { L_match: false }, f = (w, s = set) => ({ spot: 'steal', name: '가', set: s, when: w, est: 0.2, ch: 300, who: 80, first: 0.2, second: 0.2, z: 6 }), cfg = { lv5Start: {} };
+  B.take(S, [f({ fx: 29 }), f({ fx: 9 })], now); cfg.ab = B.turn(S, cfg, [], now).ab; const r = S.runs.find(x => x.spot === 'steal'); assert.equal(B.stop(S, 'x', now), false); assert.equal(B.stop(S, r.id, now + 1), true);
+  cfg.ab = B.turn(S, cfg, [], now + 2).ab; assert.notDeepEqual(cfg.ab.exps.find(e => e.spot === 'steal')?.set, set); assert.equal(B.take(S, [f({ n: [3] })], now + 3).length, 0); assert.equal(B.take(S, [f({ n: [3] }, { FLEX1: 0.3 })], now + 3).length, 1); assert.equal(S.log.at(-1).how, 'user'); assert.match(B.news(S, now + 3).find(x => x.id.startsWith('end')).title, /그만뒀어요/);
+  const s = (m, n) => ({ n, who: 15, m, se: 0.5, a: m, b: m }); assert.equal(B.verdict(s(-2, 25), { at: now }, now), 'lose'); assert.equal(B.verdict(s(-2, 20), { at: now }, now), null); assert.equal(B.verdict(s(-1.2, 30), { at: now }, now), null);
+});

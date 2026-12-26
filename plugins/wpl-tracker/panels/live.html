@@ -1360,7 +1360,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
         ${live && r ? `<dt>시험 중</dt><dd><b>${esc(r.name)}</b>${when(r.when)}<small class="mute">${esc(r.desc)}</small>${r.past ? `<small class="num">지난 판 계산: 답이 갈린 ${N(r.past.ch)}판에서 판마다 ${b2(r.past.est)}</small>` : ''}<progress max="${r.need}" value="${Math.min(r.need, r.n)}" aria-label="${esc(s.name)} 시험에 모인 판"></progress><small class="num">답이 달라서 견줄 수 있는 판 ${N(r.n)}/${N(r.need)}${r.n >= 20 && r.se != null ? ` · 시험 전략이 판마다 ${b2(r.m)} (±${(1.96 * r.se).toFixed(2)})` : ' · 아직 누가 나은지 몰라요'}</small>${t ? `<small class="num mute">${md2(r.at)}부터 ${N(t.n)}판에 적용 — 쓰는 전략 ${N(t.a)}, 시험 전략 ${N(t.b)}. 답이 달랐던 판 ${N(t.diff)}</small>` : ''}</dd>` : ''}
         ${s.wait?.length ? `<dt>다음</dt><dd class="small">${s.wait.map(w => esc(w.name)).join('<br>')}</dd>` : ''}</dl></section>`; }).join('')
       + `<section class="xp"><h4>답이 달랐던 최근 판</h4>${last.length ? `<ol>${last.map(h => `<li><small class="num mute">${md2(h.ms)} · ${esc(h.table)} · ${esc(h.spot)}</small><div><span class="cd">${cards(h.cards)}</span> 상대 ${nameBtn(h.who)}</div><div>쓰는 전략 ${h.arm === 'A' ? `<b>${esc(h.a)}</b>` : esc(h.a)} · 시험 전략 ${h.arm === 'B' ? `<b>${esc(h.b)}</b>` : esc(h.b)}</div><small class="num">${h.arm === 'B' ? '시험 전략' : '쓰는 전략'}으로 쳐서 <span class="${tone(h.net)}">${bb(h.net)}</span>${h.luck ? ` (운 ${bb(h.luck)})` : ''}</small></li>`).join('')}</ol>` : '<p class="mute">아직 없어요</p>'}</section>`
-      + (L.log.length ? `<section class="xp"><h4>끝난 시험</h4><ol>${L.log.slice(0, 5).map(l => `<li>${esc(l.to)}<small class="num mute" style="display:block">${md2(l.end)} · ${esc(l.name)} · ${N(l.n)}판 · ${{ win: '더 나아서 바꿨어요', lose: '쓰던 전략이 나았어요', same: '차이가 없었어요', rare: '답이 거의 안 갈려 그만뒀어요', stale: '새 판에서는 낫지 않아 뺐어요' }[l.how] || ''}${l.undone ? ' · 되돌림' : ''}</small></li>`).join('')}</ol></section>` : '');
+      + (L.log.length ? `<section class="xp"><h4>끝난 시험</h4><ol>${L.log.slice(0, 5).map(l => `<li>${esc(l.to)}<small class="num mute" style="display:block">${md2(l.end)} · ${esc(l.name)} · ${N(l.n)}판 · ${{ win: '더 나아서 바꿨어요', lose: '쓰던 전략이 나았어요', same: '차이가 없었어요', rare: '답이 거의 안 갈려 그만뒀어요', stale: '새 판에서는 낫지 않아 뺐어요', user: '직접 그만뒀어요' }[l.how] || ''}${l.undone ? ' · 되돌림' : ''}</small></li>`).join('')}</ol></section>` : '');
   }
   const md2 = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${clock(t).slice(0, 5)}`; };
   /* 전략 지도 — 자리마다 더 넓게·좁게·패 바꾸기를 하면 어땠을지. 계산은 백테스트의 기회표.mjs */
@@ -1454,7 +1454,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       ${off.length ? `<p>직접: ${off.map(k => NM[k]).join(' · ')}</p>` : ''}<p class="mute small">스몰·빅 시작 단계는 전략 시험이 정해요. 켜기·끄기와 운영 시간은 직접 정해요. 잭팟 노리기·관전 창·내시표는 결과로 좋고 나쁨을 가릴 기록이 없어 AI가 바꾸지 않아요</p>
       <p class="st${M?.bad ? ' bad' : ''}" role="status">${esc(M?.t || '')}</p>`);
   }
-  const bb2 = v => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}bb`, md = t => `${new Date(t).getMonth() + 1}/${new Date(t).getDate()}`, HOW = { win: '새 전략을 골랐어요', lose: '지금 전략이 나았어요', same: '차이가 없었어요', rare: '답이 거의 안 갈려 그만뒀어요', stale: '새 판에서는 낫지 않아 뺐어요' };
+  const bb2 = v => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}bb`, md = t => `${new Date(t).getMonth() + 1}/${new Date(t).getDate()}`, HOW = { win: '새 전략을 골랐어요', lose: '지금 전략이 나았어요', same: '차이가 없었어요', rare: '답이 거의 안 갈려 그만뒀어요', stale: '새 판에서는 낫지 않아 뺐어요', user: '직접 그만뒀어요' };
   function drawLab(d) {
     const L = d?.lab; let h;
     if (!L) h = `<p class="mute">${AUTO.err ? `전략 시험을 못 불러왔어요 — ${esc(AUTO.err)}` : '전략 시험 불러오는 중…'}</p>`;

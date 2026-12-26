@@ -1,7 +1,7 @@
 // 전략 시험과 스스로 점검 — 계산만 함. 읽기·쓰기·명령은 wpl.mjs 의 auto-tick(10분마다)이 함
 //   자리마다 시험 하나. 닉네임으로 상대를 반씩 나눠 절반은 지금 전략(A), 절반은 새 전략(B)으로 침. 게임 컴퓨터가 두 전략의 답을 모두 기록함
 //   두 답이 갈린 판에서 올인을 택한 편의 실제 결과(운 뺀 값 − 접었을 때 값)로 견줌. 같은 상대의 판은 묶어서 오차를 잼
-export const RULE = { n: 200, who: 25, z: 2.8, stopN: 60, stopZ: 2.5, max: 1000, days: 45, rest: 30 * 864e5, rareN: 500, rare: 0.01 };
+export const RULE = { n: 200, who: 25, z: 2.8, stopN: 60, stopZ: 2.5, max: 1000, days: 45, rest: 30 * 864e5, rareN: 500, rare: 0.01, badN: 25, badWho: 10, badZ: 3 };   // bad: 확 나쁘면 60판까지 안 기다림
 /** 지난 판에서 찾아낸 전략의 기준. 한 판의 흔들림이 2~6bb 라 0.1~0.2bb 차이는 실제 판만으로 수천 판이 넘게 걸림(2026-12-26 올인 30,179판으로 잼, 계산과 실제의 차이는 +0.05±0.05bb)
  *  rareN·rare: 지난 판에서 뚜렷했던 전략은 답이 드물게 갈려도 5,000판까지 기다림(패 바꾸기는 200판에 한 번쯤 갈림)
  *  그래서 지난 판 계산(앞·뒤 절반 중 작은 값)을 실제 판과 무게대로 합쳐, 나을 확률이 p 를 넘으면 채택. tau: 얇은 판에서 계산이 틀릴 수 있는 폭(bb), pz: 0.75 의 정규값 */
@@ -48,6 +48,8 @@ export function whenText(w, spot) {
   if (w.lv) T.push(`${w.lv.join('·')}방`); if (w.n) T.push(`${w.n.join('·')}명 방`); if (w.f) T.push(recv ? `올인을 ${band(w.f)} 하는 상대` : `콜을 ${band(w.f)} 하는 상대`); if (w.fx !== undefined) T.push(`기록이 ${w.fx + 1}번 아래인 상대`); if (w.fn !== undefined) T.push(`기록이 ${w.fn}번 넘는 상대`); if (w.room) T.push(`방 사람들 올인이 평균 ${band(w.room)}일 때`);
   return T.join(' · ');
 }
+/** 졌거나 사람이 그만둔 전략 — 조건만 바꿔 다시 뽑혀도 한 달은 안 씀 */
+export const dropped = (S, spot, set, now) => S.log.some(l => l.spot === spot && (l.how === 'lose' || l.how === 'user') && now - l.end < RULE.rest && JSON.stringify(l.set || optOf(spot, l.opt, S)?.[2]) === JSON.stringify(set));
 /** 조건 없이 찾은 것은 3·4명 방(= 둘뿐인 방을 뺀 전부)으로 적음 — 조건이 없으면 채택할 때 다른 자리에도 번짐
  *  찾아낸 것을 후보에 더함 → 새로 더한 것들. 같은 것은 한 번만, 자리마다 기다리는 것은 LIVE.made 개까지 */
 export function take(S, found, now, check) {
@@ -58,7 +60,7 @@ export function take(S, found, now, check) {
   for (const r of [...S.rules]) { const m = S.made.find(x => x.id === r.id); if (!m || !worse(m)) continue; S.rules = S.rules.filter(x => x !== r); const l = S.log.findLast(x => x.rule === r.id); if (l) l.retired = now; S.log = [...S.log, { id: `${l?.id || r.id}-x`, spot: r.spot, opt: r.id, at: l?.end || now, end: now, how: 'stale', n: m.ch, m: m.est }].slice(-100); }
   for (const r of [...S.runs]) { const m = S.made.find(x => x.id === r.opt); if (m && worse(m)) end(S, r, 'stale', { n: m.ch, m: m.est }, now); }
   S.made = S.made.filter(m => !worse(m) || S.log.some(l => l.opt === m.id));
-  for (const f0 of found || []) { const f = { ...f0, when: f0.when && Object.keys(f0.when).length ? f0.when : { n: [3, 4] } }; if (!reach(f.when) || !OPTS[f.spot] || !f.set || had.has(key(f))) continue; const tested = id => S.log.some(l => l.opt === id) || S.runs.some(r => r.opt === id), wait = S.made.filter(m => m.spot === f.spot && reach(m.when) && !tested(m.id)); if (wait.length >= LIVE.made) continue;
+  for (const f0 of found || []) { const f = { ...f0, when: f0.when && Object.keys(f0.when).length ? f0.when : { n: [3, 4] } }; if (!reach(f.when) || !OPTS[f.spot] || !f.set || had.has(key(f)) || dropped(S, f.spot, f.set, now)) continue; const tested = id => S.log.some(l => l.opt === id) || S.runs.some(r => r.opt === id), wait = S.made.filter(m => m.spot === f.spot && reach(m.when) && !tested(m.id)); if (wait.length >= LIVE.made) continue;
     const m = { id: `m${++S.mseq}`, spot: f.spot, name: f.name, set: f.set, when: f.when, at: now, est: f.est, ch: f.ch, who: f.who, per: f.per, first: f.first, second: f.second, z: f.z }; S.made.push(m); had.add(key(m)); out.push(m); }
   S.made = S.made.filter(m => now - m.at < 90 * 864e5 || S.rules.some(r => r.id === m.id) || S.runs.some(r => r.opt === m.id)).slice(-60); return out;
 }
@@ -95,6 +97,7 @@ export function stat(P) {
 /** → 'win' 채택 · 'lose' 중단 · 'same' 차이 없음 · 'rare' 답이 거의 안 갈림 · null 계속. m: 지난 판에서 찾아낸 전략이면 그 성적, used: 시험에 들어간 판 */
 export function verdict(s, run, now, m, used = 0) {
   if (s.n >= RULE.n && s.who >= RULE.who && s.m - RULE.z * s.se > 0 && s.a > 0 && s.b > 0) return 'win';
+  if (s.n >= RULE.badN && s.who >= RULE.badWho && s.m + RULE.badZ * s.se < 0) return 'lose';
   if (s.n >= RULE.stopN && s.who > 5 && s.m + RULE.stopZ * s.se < 0) return 'lose';
   const q = belief(m, s) ? PAST : RULE; if (used >= q.rareN && s.n < used * q.rare) return 'rare';
   if (s.n >= PAST.n && s.who >= PAST.who && s.m + PAST.bad * s.se > 0) { const b = belief(m, s); if (b && b.m > PAST.pz * b.sd) return 'win'; }
@@ -104,7 +107,7 @@ export function verdict(s, run, now, m, used = 0) {
 export function nextOpt(S, spot, cfg, now) {
   const c = curOf(S, spot);
   const moved = o => { if (!o[3]) return true; const p = o[3](cfg), was = step('sb', 0)(cfg); return JSON.stringify(p) !== JSON.stringify(was); };   // 이미 끝 단계면 더 옮길 수 없음
-  const rested = id => !S.log.some(l => l.spot === spot && l.opt === id && now - l.end < RULE.rest), m = S.made.filter(m => m.spot === spot && now - m.at < LIVE.days * 864e5 && rested(m.id) && reach(m.when) && !S.rules.some(r => r.id === m.id)).sort((a, b) => b.est * b.ch - a.est * a.ch)[0]; if (m) return optOf(spot, m.id, S);
+  const rested = id => !S.log.some(l => l.spot === spot && l.opt === id && now - l.end < RULE.rest), m = S.made.filter(m => m.spot === spot && now - m.at < LIVE.days * 864e5 && rested(m.id) && reach(m.when) && !dropped(S, spot, m.set, now) && !S.rules.some(r => r.id === m.id)).sort((a, b) => b.est * b.ch - a.est * a.ch)[0]; if (m) return optOf(spot, m.id, S);
   const poor = o => { const b = S.best?.[spot]?.find(x => JSON.stringify(x[0]) === JSON.stringify(o[2])); return !!b && (b[2] < 1 || b[1] < 20); };   // 지난 판에서 이미 나아 보이지 않거나 답이 거의 안 갈린 것은 건너뜀
   return OPTS[spot].find(o => o[0] !== c && moved(o) && !poor(o) && !S.log.some(l => l.spot === spot && l.opt === o[0] && l.cur === c && now - l.end < RULE.rest)) || null;
 }
@@ -128,7 +131,9 @@ export function turn(S, cfg, rows, now) {
   const ab = abOf(S); if (JSON.stringify(ab) !== JSON.stringify(cfg.ab ?? null)) patch.ab = ab;
   return Object.keys(patch).length ? patch : null;
 }
-function end(S, r, how, res, now) { const l = { id: r.id, spot: r.spot, opt: r.opt, cur: r.cur, at: r.at, end: now, how, ...(res || {}) }; if (how !== 'moved') S.log = [...S.log, l].slice(-100); S.runs = S.runs.filter(x => x !== r); return l; }
+function end(S, r, how, res, now) { const l = { id: r.id, spot: r.spot, opt: r.opt, cur: r.cur, at: r.at, end: now, how, ...(how === 'lose' || how === 'user' ? { set: optOf(r.spot, r.opt, S)?.[2] } : {}), ...(res || {}) }; if (how !== 'moved') S.log = [...S.log, l].slice(-100); S.runs = S.runs.filter(x => x !== r); return l; }
+/** 사람이 시험을 그만두게 함 → 멈췄으면 true. 다음 시험은 turn 이 고름 */
+export function stop(S, id, now) { const r = S.runs.find(x => x.id === id); if (!r) return false; end(S, r, 'user', S.res[id], now); return true; }
 /** 채택 되돌리기 → 보낼 조각(그 뒤 또 바뀌었으면 null) */
 export function undo(S, id, cfg, now) {
   const l = S.log.find(x => x.id === id && x.how === 'win' && !x.undone); if (!l) return null; const patch = {};
@@ -162,7 +167,7 @@ export const view = S => ({ on: S.on, hold: S.hold, health: S.health, rule: RULE
 export function news(S, now) {
   const L = [], nm = (spot, id) => { const o = optOf(spot, id, S); return o ? `${whenText(o[4], spot)} ${o[1]}` : id; };
   for (const m of S.made) L.push({ id: `made-${m.id}`, at: m.at, title: `새 전략을 만들었어요 — ${SPOTS[m.spot]}`, meta: [nm(m.spot, m.id), `지난 판에서 답이 갈린 ${m.ch}판, 판마다 ${b2(m.est)} 나음. 실제 판으로 시험해요`], tags: ['새 전략'] });
-  for (const l of S.log) L.push({ id: `end-${l.id}`, at: l.end, title: { win: '새 전략으로 바꿨어요', lose: '시험한 전략을 버렸어요', same: '시험이 끝났어요. 차이가 없었어요', rare: '시험을 그만뒀어요. 답이 거의 안 갈렸어요', stale: '전략을 뺐어요. 새 판에서는 낫지 않았어요' }[l.how] + ` — ${SPOTS[l.spot]}`, meta: [nm(l.spot, l.opt), `${l.how === 'stale' ? '지난 판' : '실제'} ${l.n ?? 0}판${l.m != null ? `, 판마다 ${b2(l.m)}` : ''}`], tags: [{ win: '채택', lose: '중단', same: '그대로', rare: '중단', stale: '뺌' }[l.how]] });
+  for (const l of S.log) L.push({ id: `end-${l.id}`, at: l.end, title: { win: '새 전략으로 바꿨어요', lose: '시험한 전략을 버렸어요', same: '시험이 끝났어요. 차이가 없었어요', rare: '시험을 그만뒀어요. 답이 거의 안 갈렸어요', stale: '전략을 뺐어요. 새 판에서는 낫지 않았어요', user: '시험을 그만뒀어요' }[l.how] + ` — ${SPOTS[l.spot]}`, meta: [nm(l.spot, l.opt), `${l.how === 'stale' ? '지난 판' : '실제'} ${l.n ?? 0}판${l.m != null ? `, 판마다 ${b2(l.m)}` : ''}`], tags: [{ win: '채택', lose: '중단', same: '그대로', rare: '중단', stale: '뺌', user: '중단' }[l.how]] });
   // 한 번에 나온 소식은 하나로 — 알림도 한 번만. id 는 묶음의 첫 소식 것이라 이미 알린 소식은 다시 안 울림
   const G = new Map(); for (const x of L) { const k = `${x.id.split('-')[0]}|${x.at}`; G.set(k, [...(G.get(k) || []), x]); }
   const one = g => g.length < 2 ? g[0] : { ...g[0], title: g[0].id.startsWith('made') ? `새 전략 ${g.length}개를 만들었어요` : `전략 시험 ${g.length}개가 끝났어요`, meta: g.map(x => `${x.title.split(' — ')[1]}: ${x.meta[0]}${x.id.startsWith('end') ? ` (${x.tags[0]})` : ''}`), tags: [...new Set(g.flatMap(x => x.tags))] };
