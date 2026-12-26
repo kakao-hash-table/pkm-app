@@ -226,10 +226,10 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <div style="grid-column:1/-1"><span class="mute">오늘의 피기·잭팟</span><b id="sk-pig" class="num">—</b></div>
     </div>
     <p class="mute small" id="sk-note" hidden></p>
-    <h3>최근 올인 <span class="mute small">앉아 있는 방의 최근 5건</span></h3>
-    <ul id="ai-list" class="al"></ul><p id="ai-empty" class="empty">불러오는 중…</p>
     <div class="seg big" role="group" aria-label="내 테이블과 로비"><button type="button" data-nv="tb" aria-pressed="true">내 테이블</button><button type="button" data-nv="lob" aria-pressed="false">로비</button></div>
     <div id="v-tb">
+    <h3>최근 올인 <span class="mute small">앉아 있는 방의 최근 5건</span></h3>
+    <ul id="ai-list" class="al"></ul><p id="ai-empty" class="empty">불러오는 중…</p>
       <p id="tb-sum" class="num persum"></p>
       <ul id="tables" class="tables"></ul>
       <p id="tables-empty" class="empty">불러오는 중…</p>
@@ -831,12 +831,12 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     today: ['오늘', () => '<p class="fx">지금 보유 − 오늘 처음 기록한 보유</p><p>잭팟·피기처럼 판 밖에서 받은 돈도 들어가서 오늘 결과와 다를 수 있어요</p>'],
     res: ['오늘 결과', () => '<p>오늘 친 판의 내 손익을 모두 더한 값이에요. 레이크는 이미 빠져 있어요</p><p class="fx">실력 + 운 − 레이크</p>'],
     luck: ['운', () => '<p>올인 승부에서 보드가 얼마나 도와줬는지예요</p><p class="fx">실제로 딴 돈 − 승률대로라면 땄을 돈</p><p>예를 들어 승률 60%인 승부를 지면 운이 크게 마이너스예요. 좋은 패를 자주 받았는지는 여기에 안 들어가요</p>'],
-    skill: ['실력', () => '<p class="fx">결과 − 운 + 레이크</p><p>보드 운을 걷어 내고 레이크를 내기 전 몫이에요. 받은 패의 운은 남아 있어서 판이 적을 때는 크게 흔들려요</p>'],
+    skill: ['실력', () => '<p class="fx">결과 − 운 + 레이크</p><p>보드 운을 걷어 내고 레이크를 내기 전 몫이에요. 실제로 남는 몫은 여기서 레이크를 빼야 해요. 받은 패의 운은 남아 있어서 판이 적을 때는 크게 흔들려요</p>'],
     rake: ['레이크', () => '<p>게임이 팟에서 떼어 간 돈 중 내 몫이에요</p><p class="fx">1:1 승부: 팟 레이크 × 내 승률<br>그 밖: 내가 이긴 만큼 낸 레이크</p>'],
     back: ['예정 페이백', () => `<p>낸 레이크에서 큐브로 돌려받을 몫이에요</p><p class="fx">레이크 × ${(PAYBACK * 100).toFixed(1)}%</p><p>아직 받은 돈이 아니라서 오늘 결과에는 안 들어 있어요</p>`],
     took: ['뺏은 블라인드', () => '<p>나 혼자 올인하고 모두 접어서 번 블라인드의 합이에요</p>'],
     gave: ['내준 블라인드', () => '<p>내가 블라인드일 때 한 사람의 올인에 접어서 잃은 합이에요. 나쁜 패를 접은 것도 들어가니 마이너스가 정상이에요</p>'],
-    ci: ['±', () => '<p>실력이 같아도 운만으로 이만큼은 오르내려요. 100번 중 95번은 이 폭 안에 들어와요</p><p class="fx">5.1bb × √판 수</p>'],
+    ci: ['±', () => '<p>실력이 같아도 운만으로 이만큼은 오르내려요. 100번 중 95번은 이 폭 안에 들어와요</p><p class="fx">3.5bb × √판 수</p>'],
     hu: ['방에 둘뿐일 때', () => `<p>3명 이상 앉은 방에서 앞이 접어 둘만 남은 판은 해당하지 않아요. 그 판은 스몰·빅 시작 단계를 써요</p><p class="fx num">스몰 올인 ${LV_W.sb[3]}% · 빅 콜 ${LV_W.bb[3]}%</p><p>중수에서 상대가 내 올인을 계속 받으면 약한 패 올인만 잠시 멈춰요. 시간은 같은 상대와 둘만 남은 때부터 세고, 상대가 바뀌면 처음부터 다시 세요</p>`],
     lv5: ['스몰·빅 시작 단계', () => `<p>${cfg.nash2 !== false ? '3·4명 방에서 앞이 다 접어 스몰과 빅만 남았을 때' : '스몰과 빅만 남았을 때'} 처음에 쓰는 폭이에요</p><p class="fx num">${['sb', 'bb'].map(k => `${LV_POS[k]}: ${[2, 3, 4, 5].map(v => `${v}단계 ${LV_W[k][v]}%`).join(' · ')}`).join('<br>')}</p><p>3단계가 내시 균형이에요. 상대가 치는 걸 보면서 여기서부터 저절로 오르내려요. 기록이 쌓인 상대는 그 사람 빈도로 계산한 값이 먼저라 이 값의 영향이 작아요</p>`],
     bi: ['입장 BI', () => `<p>채널 바이인의 몇 배를 갖고 있어야 들어가는지예요</p><p class="fx">보유 ≥ 바이인 × ${cfg.bi}</p>`],

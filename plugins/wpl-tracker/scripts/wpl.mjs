@@ -187,7 +187,8 @@ function keep(s) {   // 판 결과를 테이블별로 쌓는다 (같은 판은 �
       x.room ||= t.room; x.last = s.at; x.lv = t.level || x.lv; x.acct = t.acct || x.acct;
       for (const o of t.opponents || []) if (!(x.who ||= []).includes(o) && x.who.length < 40) x.who.push(o);
       const lvName = levelOf(t);
-      for (const [at, net, bb, vs, luck, st, rk, ev] of t.recent?.list || []) {
+      for (const [at, net, bb, vs, luck, st0, rk, ev] of t.recent?.list || []) {
+        const st = luck && st0 ? null : st0;   // 승부가 난 판은 뺏은·내준 블라인드가 아님
         if (at && (!(at in x.hands) || (vs && !x.hands[at][2]) || (luck !== undefined && x.hands[at][3] === undefined) || (st !== undefined && x.hands[at][4] === undefined) || (rk !== undefined && x.hands[at][5] === undefined) || (ev != null && x.hands[at][6] == null))) { x.hands[at] = [net, bb, vs || null, luck, st, rk, ev ?? null, x.hands[at]?.[7] ?? t.mix ?? null]; book.push([LG.kstDay(LG.atMs(at)), { tk: `${t.name.split(' · ')[0]}${t.acct && !unsure(t.acct) ? ` · ${t.acct}` : ''}`, at, v: x.hands[at] }]); }
         if (!at || !bb) continue;
         const F = op[gameDay(at)] ||= {}, key = `${t.name}|${at}`;
@@ -338,9 +339,9 @@ const session = name => {
 };
 // 하루 기록: label 이 있으면 그 계정 것, 없으면 모든 계정(+ 계정별로 나누기 전 옛 기록)을 합친 것
 function dayData(op, day, label) {
-  const F = (day && op[day]) || {}, per = F.acct || {};
-  if (label != null) return per[label] || { opp: {}, lv: {}, steal: {} };
-  const list = [F.opp ? F : null, ...Object.values(per)].filter(Boolean);
+  const F = (day && op[day]) || {}, per = F.acct || {}, lost = (readC(LG.open(DATA).MISSED, {}) || {})[day], one = Object.keys(per).length === 1;   // 실시간으로 놓친 판은 장부에서
+  if (label != null && !(per[label] && one && lost?.n)) return per[label] || { opp: {}, lv: {}, steal: {} };
+  const list = [F.opp && label == null ? F : null, ...Object.values(per), lost?.n ? lost : null].filter(Boolean);
   if (list.length === 1) return list[0];
   const out = { opp: {}, lv: {}, steal: {} }, add = (o, x) => { for (const [k, v] of Object.entries(x)) if (typeof v === 'number') o[k] = (o[k] || 0) + v; else if (k === 'from' && (!o.from || v < o.from)) o.from = v; else if (k === 'last' && !(o.last > v)) o.last = v; };
   for (const D of list) {
@@ -362,7 +363,7 @@ const RAKE_HU = 0.5;   // 1:1 올인 팟(20bb)의 레이크 2.5% = 0.5bb — 레
 const rakeOf = x => (x.rake || 0) + Math.max(0, (x.sd || 0) - (x.rsd || 0)) * 0.5 * RAKE_HU;   // 하루·상대 합: 적은 몫 + 안 적은 1:1 쇼다운은 승률 50% 로 어림
 // 숫자 칸(pkm stats): bb 값은 같은 항목 안에서 가장 큰 값을 기준으로 막대 길이를 맞춤
 // 실력의 95% 범위: 판당 표준편차 SD_HAND(12-09~14 95,800판, 1:1 쇼다운 운 뺀 뒤 2.55bb) × √판 × 2 — 이 폭 안의 차이는 운만으로도 나옴
-const SD_HAND = 2.55, ci95 = n => 2 * SD_HAND * Math.sqrt(n), pmt = v => `±${Math.round(v * 10) / 10 >= 100 ? Math.round(v) : Math.round(v * 10) / 10}`;
+const SD_HAND = 1.75, ci95 = n => 2 * SD_HAND * Math.sqrt(n), pmt = v => `±${Math.round(v * 10) / 10 >= 100 ? Math.round(v) : Math.round(v * 10) / 10}`;
 const perCi = (v, n) => n >= 30 ? `/100판 ${bbs(v / n * 100)} ${pmt(ci95(n) / n * 100)}` : `${pmt(ci95(n))}bb`;
 const bbt = v => Math.abs(v) >= 100 ? `${v > 0 ? '+' : ''}${Math.round(v).toLocaleString('ko-KR')}bb` : bbs(v);   // 칸 안은 좁아서 100bb 넘으면 소수점 뺌
 const tile = (label, v, sub, scale) => ({ label, value: typeof v === 'number' ? bbt(v) : v, ...(sub ? { sub } : {}), ...(typeof v === 'number' && scale ? { bar: +(v / scale).toFixed(3) } : {}) });

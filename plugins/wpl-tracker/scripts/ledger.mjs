@@ -9,6 +9,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { fillLuck, missedOf, unsteal } from './settle.mjs';
 
 const DAY = 864e5, KST = 9 * 36e5, KINDS = ['r', 'o', 'd', 'l'];
 export const kstDay = ms => new Date(ms + KST).toISOString().slice(0, 10);
@@ -19,10 +20,10 @@ const readT = f => { try { return fs.readFileSync(f, 'utf8'); } catch { return '
 const writeAs = (f, b) => { fs.mkdirSync(path.dirname(f), { recursive: true }); const t = `${f}.${process.pid}.tmp`; fs.writeFileSync(t, b); fs.renameSync(t, f); };
 
 export function open(DATA) {
-  const RAW = path.join(DATA, '.cache', 'ledger'), OLD = path.join(DATA, 'ledger'), OPEN = path.join(RAW, 'day'), STATE = path.join(RAW, 'state.json');
+  const RAW = path.join(DATA, '.cache', 'ledger'), OLD = path.join(DATA, 'ledger'), OPEN = path.join(RAW, 'day'), STATE = path.join(RAW, 'state.json'), MISSED = path.join(RAW, 'missed.json');
   const readGz = f => { try { return lines(zlib.gunzipSync(fs.readFileSync(f)).toString('utf8')); } catch (e) { if (e.code === 'ENOENT') return null; throw e; } };
   const L = {
-    RAW, OLD, STATE,
+    RAW, OLD, STATE, MISSED,
     state: () => { try { return JSON.parse(fs.readFileSync(STATE, 'utf8')); } catch { return {}; } },
     save: s => writeAs(STATE, JSON.stringify(s)),
     append(kind, rows) {   // rows: [[날짜, 값], …]
@@ -85,7 +86,7 @@ export function merge({ base = [], r = [], o = [], d = [], l = [], used = new Se
     const list = at.get(k(t, ms)) || []; let x = list.find(z => z.a === a) || list.find(z => same(z, a));
     if (!x) { x = { a, t, ms, lv: (/^AoF\s+(\S+)/.exec(t) || [])[1] || '기타', bb }; rows.push(x); index(x); }
     if ((x.rn || 0) > full(v)) continue;
-    x.rn = full(v); x.net = v[0] / bb; x.vs = Object.fromEntries(Object.entries(v[2] || {}).map(([n, c]) => [n, +(c / bb).toFixed(4)]));
+    delete x.lx; x.rn = full(v); x.net = v[0] / bb; x.vs = Object.fromEntries(Object.entries(v[2] || {}).map(([n, c]) => [n, +(c / bb).toFixed(4)]));
     if (v[3] !== undefined) x.lu = v[3] ? [v[3][0], +(v[3][1] / bb).toFixed(4), v[3][2] ?? null] : null; if (v[4] != null) x.st = v[4]; if (v[5] != null) x.rake = +(v[5] / bb).toFixed(4); if (v[6] != null) x.tev = v[6]; if (v[7] != null) x.mix = +(+v[7]).toFixed(2);
   }
   const tables = new Map(); for (const x of rows) (tables.get(x.t) || tables.set(x.t, []).get(x.t)).push(x);
@@ -129,19 +130,26 @@ export function merge({ base = [], r = [], o = [], d = [], l = [], used = new Se
     if (!x.o && x.vs) { const names = Object.keys(x.vs), z = about(z => z.o && z.o.length === (x.n ?? 0) - 1 && names.every(n => z.o.some(p => p[0] === n))); x.o2 = (z ? z.o.map(p => p[0]) : names).map(n => [n, '', Math.abs(x.vs[n] || 0) > 1.5 ? '올인' : '', '', x.vs[n] || 0]); }
   });
   for (const a of tables.values()) turn(a);
+  fillLuck(rows);
   rows.sort((p, q) => p.ms - q.ms || String(p.t).localeCompare(q.t)); rows.lost = lost;
   return rows;
 }
 export function build(L, now = Date.now()) {
-  const today = kstDay(now), done = [], used = new Set(), prev = d => kstDay(Date.parse(`${d}T12:00:00+09:00`) - DAY);
+  const today = kstDay(now), done = [], lost = {}, used = new Set(), prev = d => kstDay(Date.parse(`${d}T12:00:00+09:00`) - DAY);
   for (const day of L.rawDays()) {
     const next = kstDay(Date.parse(`${day}T12:00:00+09:00`) + DAY), end = Date.parse(`${next}T00:00:00+09:00`);
     const d = [...L.raw('d', day), ...L.raw('d', next).filter(q => q.ms < end + 90000)];   // 자정을 넘긴 판의 판단
     const rows = merge({ base: L.day(day), r: L.raw('r', day), o: L.raw('o', day), d, l: [...L.raw('l', day), ...L.raw('l', next).slice(0, 200)], used });
     if (!rows.length) continue;
-    const closed = day < prev(today); L.put(day, rows, closed); done.push([day, rows.length, rows.lost, closed]);
+    const closed = day < prev(today); L.put(day, rows, closed); if (!closed) lost[day] = unsteal(missedOf(rows, now - 180000), L.raw('r', day)); done.push([day, rows.length, rows.lost, closed]);
   }
+  if (done.length) writeAs(L.MISSED, JSON.stringify(lost));
   return done;
+}
+/** 닫힌 날까지 빠진 운을 한 번 채움 → [[날짜, 고친 판], …] */
+export function refill(L) {
+  const out = []; for (const day of L.days()) { const rows = L.day(day), n = fillLuck(rows); if (n) { L.put(day, rows, !fs.existsSync(path.join(L.RAW, 'day', `${day}.jsonl.gz`))); out.push([day, n]); } }
+  return out;
 }
 
 /* ── 컷오프·버튼 혼자 올인에 내가 받은 횟수 ── */
@@ -269,6 +277,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(file
   try {
     if (hosts.length) for (const r of await update(L, hosts, args.dir, { log: say })) say(`${r.host} 원본 ${r.o} · 판단 ${r.d} · 실시간 ${r.l}${r.error ? ` · 오류: ${r.error}` : ''}`);
     for (const [day, n, lost, closed] of build(L)) say(`${day} 장부 ${n}판${lost ? ` · 못 이은 판단 ${lost}` : ''}${closed ? ' · 닫음' : ''}`);
+    if (args.refill) for (const [day, n] of refill(L)) say(`${day} 빠진 운 ${n}판 채움`);
     if (args.score) { const { score } = await import('./score.mjs'); fs.writeFileSync(path.join(DATA, '채점표.md'), score(scored(L.rows()))); say('채점표 갱신'); }
   } finally { fs.rmSync(LOCK, { force: true }); }
 }

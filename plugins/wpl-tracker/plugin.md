@@ -2,10 +2,10 @@
 pkm_plugin: 1
 id: wpl-tracker
 name: WPL 트래커
-version: 0.59.1
+version: 0.60.0
 author: pkm
 permissions:
-  bundled: [scripts/wpl.mjs, scripts/ledger.mjs, scripts/score.mjs, scripts/auto.mjs, scripts/lab.mjs, scripts/eras.mjs, scripts/review.mjs]
+  bundled: [scripts/wpl.mjs, scripts/ledger.mjs, scripts/score.mjs, scripts/auto.mjs, scripts/lab.mjs, scripts/eras.mjs, scripts/review.mjs, scripts/settle.mjs]
 settings:
   - { key: ssh_host, label: 게임 컴퓨터 ssh 이름, placeholder: my-windows, hint: "WPL 이 도는 Windows 컴퓨터에 이 Mac 에서 비밀번호 없이 접속하는 ssh 이름(~/.ssh/config 의 Host)이에요. 계정마다 컴퓨터가 따로면 쉼표로 이어 적어요 — 본계=pc1, 부계=pc2 (aof 폴더 위치는 같아야 해요). 한 컴퓨터에서 계정을 바꿔 접속해도 계정마다 따로 기록해요" }
   - { key: aof_dir, label: 게임 컴퓨터의 aof 폴더, placeholder: "C:/Users/<이름>/Documents/MacroProject/MacroStudio/aof", hint: "Macro Studio 의 aof 폴더예요. 그 안의 scripts/wpl-snapshot.mjs 로 게임 화면의 값을 읽어요" }

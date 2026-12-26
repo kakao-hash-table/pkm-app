@@ -56,3 +56,17 @@ test('컷오프·버튼 혼자 올인에 내가 받은 횟수', async () => {
   assert.deepEqual(faced([h(['CO'], 'BB', '올인', o), h(['CO'], 'BB', '폴드', o), h(['BTN'], 'BB', '폴드', o), h(['CO', 'BTN'], 'BB', '올인', o), h(['SB'], 'BB', '올인', o), h(['CO'], 'BB', '올인', [['라', '']]), { o }]),
     { 가: { 'CO→BB': [1, 2] }, 나: { 'BTN→BB': [0, 1] } });
 });
+
+import * as ST from '../plugins/wpl-tracker/scripts/settle.mjs';
+const C = t => t.split(' ').map(c => '23456789TJQKA'.indexOf(c[0]) * 4 + 'shdc'.indexOf(c[1]));
+test('족보 순서', () => { const v = ['As Ks Qs Js Ts 2d 3c', '9h 9d 9s 9c 2d 3c 4h', '9h 9d 9s 2c 2d 3c 4h', 'As 9s 7s 4s 2s Kd Kc', '5h 4d 3s 2c Ad Kc Kh', '9h 9d 9s Kc 2d 3c 4h', '9h 9d Ks Kc 2d 3c 4h', '9h 9d As Kc 2d 3c 4h', 'Ah Qd 9s 7c 5d 3c 2h'].map(t => ST.rank7(C(t))); assert.deepEqual([...v].sort((a, b) => b - a), v); });
+test('승률이 알려진 값과 같다', () => { for (const [a, b, w] of [['As Ah', 'Ks Kh', 0.826], ['As Ks', 'Qh Qd', 0.461]]) assert.ok(Math.abs(ST.share([C(a), C(b)], 3) - w) < 0.012); });
+test('놓친 판의 운·레이크·블라인드를 채운다', () => {
+  const m = { t: 'AoF 초보 [1]', ms: 5, lv: '초보', bb: 1e6, n: 2 }, z = ST.settle({ ...m, net: -10, me: ['SB', 'Qc Jh', '올인'], o: [['갑', 'BB', '올인', 'Ad 4s', -10]] });
+  assert.ok(Math.abs(z.lu[1] + 8.46) < 0.25 && Math.abs(z.rake - 0.217) < 0.01);
+  assert.equal(ST.settle({ ...m, net: 4, me: ['SB', 'Qc Jh', '올인'], o: [['갑', 'BB', '올인', 'Ad 4s', 4]] }), null);
+  assert.deepEqual(ST.settle({ ...m, net: 1, me: ['SB', 'Qc Jh', '올인'], o: [['갑', 'BB', '폴드', '', 1]] }), { lu: null, rake: 0, st: 's' });
+  const R = [{ ...m, rn: 7, net: 9.5, lu: ['갑', 5, 0.7], st: 's', me: ['SB', '', '올인'] }, { ...m, ms: 9, net: -1, me: ['BB', '3c 2d', '폴드'], o: [['갑', 'SB', '올인', '', -1]] }]; ST.fillLuck(R); assert.equal(R[0].st, null); assert.equal(R[1].st, 't');
+  const M = ST.missedOf(R); assert.equal(M.lv['초보'].hands, 1); assert.equal(M.steal['초보'].t, -1); assert.equal(ST.missedOf(R, 8).n, 0);
+  ST.unsteal(M, [{ tk: 'AoF 초보 [1]', at: 'x', v: [9.5e6, 1e6, { 갑: 9.5e6 }, ['갑', 5e6, 0.7], 's'] }]); assert.equal(M.steal['초보'].s, -9.5);
+});
