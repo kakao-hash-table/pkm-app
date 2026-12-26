@@ -82,3 +82,15 @@ test('표를 상황으로 고르는 전략도 하는 일을 말로 보여 줌', 
   const S = B.load({ on: true }), m = B.take(S, [{ spot: 'bb', name: '중수 표로', set: { BOOK_LV: '중수' }, when: { f: [0, 0.4] }, est: 0.2, ch: 200, who: 60, first: 0.2, second: 0.2, z: 5 }, { spot: 'steal', name: '제한', set: { CAP_ALL: true }, when: { n: [3] }, est: 0.2, ch: 200, who: 60, first: 0.2, second: 0.2, z: 5 }], now);
   assert.equal(m.length, 2); assert.match(B.descOf(B.optOf('bb', m[0].id, S)), /중수방 범위표에서 출발/); assert.match(B.descOf(B.optOf('steal', m[1].id, S)), /콜을 넓히지는 않아요/);
 });
+test('계산기 전략도 하는 일을 말로 보여 줌', () => {
+  const S = B.load({ on: true }), m = B.take(S, [{ spot: 'sb', name: '계산', set: { CALC_UP: 0.1 }, when: { n: [3, 4] }, est: 0.2, ch: 200, who: 60, first: 0.2, second: 0.2, z: 5 }], now);
+  assert.match(B.descOf(B.optOf('sb', m[0].id, S)), /계산한 이득이 0.1bb를 넘으면 올인/);
+});
+test('내 폭을 따라 바꾸는 사람 목록은 계산기 전략이 있을 때만 보냄', () => {
+  const S = B.load({ on: true, adapt: ['가', '나'] }), cfg = { lv5Start: {} }; assert.equal(B.turn(S, cfg, [], now).ab.adapt, undefined);
+  S.rules.push({ spot: 'sb', when: { n: [3] }, set: { CALC_UP: 0.1 } }); assert.deepEqual(B.abOf(S).adapt, ['가', '나']);
+});
+test('규칙 대신 계산이 정하는 시험은 설명이 나오고 목록도 함께 보냄', () => {
+  const S = B.load({ on: true, adapt: ['가'] }), m = B.take(S, [{ spot: 'steal', name: '계산이 정하기', set: { CALC_ALL: 0.1 }, when: { n: [3, 4] }, est: 0.2, ch: 200, who: 60, first: 0.2, second: 0.2, z: 5 }], now);
+  assert.match(B.descOf(B.optOf('steal', m[0].id, S)), /규칙 대신 계산이 정해요/); S.rules.push({ spot: 'steal', when: { n: [3] }, set: { CALC_ALL: 0.1 } }); assert.deepEqual(B.abOf(S).adapt, ['가']);
+});

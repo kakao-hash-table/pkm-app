@@ -42,6 +42,8 @@ export function descOf(o) {
   if (s.START_SB) T.push(`스몰 올인을 처음부터 ${Math.abs(s.START_SB)}칸 ${s.START_SB < 0 ? '넓게' : '좁게'} 시작해요`); if (s.START_BB) T.push(`빅 콜을 처음부터 ${Math.abs(s.START_BB)}칸 ${s.START_BB < 0 ? '좁게' : '넓게'} 시작해요`);
   if (s.FLEX1 != null) T.push(`계산한 이득이 ${s.FLEX1}bb를 넘으면 범위표 밖이라도 올인해요`); if (s.OPT_S) T.push(`이득표를 보고 ${s.OPT_S_M ? `${s.OPT_S_M}bb 넘게 ` : ''}이득인 패는 더하고 손해인 패는 빼요`); if (s.OPT_B_M != null) T.push(`이득표에서 ${s.OPT_B_M}bb 넘게 이득이면 더 받아요`); if (s.LOOSE_D != null) T.push(`중수·프로 3·4명 방에서 계산한 이득이 ${s.LOOSE_D}bb를 넘으면 더 넓게 받아요`);
   if (s.BOOK_LV) T.push(`어느 방에서든 이 상황이면 ${s.BOOK_LV}방 범위표에서 출발해요. 상대 기록으로 고치는 것은 지금과 같아요`); if (s.CAP_ALL) T.push('어느 방에서든 상대 기록만 보고 콜을 넓히지는 않아요. 넓게 올인하는 상대는 빼고요');
+  if (s.CALC_ALL != null) T.push(`3·4명 방에서 규칙 대신 계산이 정해요. 이미 올인한 사람과 뒤에 남은 사람을 모두 넣어 셈해서, ${s.CALC_ALL}bb 넘게 이득이면 올인하고 ${s.CALC_ALL}bb 넘게 손해면 접어요. 그 사이는 지금 규칙대로 쳐요`);
+  if (s.CALC_UP != null) T.push(`3·4명 방에서 규칙은 접으라고 해도, 상대들이 올인하고 콜하는 비율로 바로 계산한 이득이 ${s.CALC_UP}bb를 넘으면 올인해요. 내가 넓힌 만큼 상대가 맞춰 와도 손해가 아닐 때만이고, 내 폭을 따라 바꾸는 편인 사람에게는 더 조심해요`);
   if (s.HU_BB_M != null) T.push(`둘만 남은 방에서 내가 빅일 때, 상대의 스몰 올인을 받으면 ${s.HU_BB_M}bb 넘게 손해로 계산되는 패는 접어요. 나머지는 내시 표대로 쳐요`);
   if (s.HANDS_OPEN) { const h = k => s.HANDS_OPEN.filter(x => x[0] === k).map(x => x.slice(1)).join('·'), a = h('+'), b = h('-'); T.push(`버튼·컷오프에서 먼저 올인할 때 ${[a && `${a}는 늘 올인하고`, b && `${b}는 늘 접고`].filter(Boolean).join(' ')} 나머지 패는 지금처럼 쳐요`); }
   return T.join('. ');
@@ -118,7 +120,7 @@ export function nextOpt(S, spot, cfg, now) {
 /** 채택한 값 — 처음 값이면 아무것도 안 보냄. 설정으로 옮긴 것(to)은 여기 없음 */
 export const baseOf = S => Object.assign({}, ...Object.entries(S.cur).filter(([k, id]) => OPTS[k] && id !== OPTS[k][0][0]).map(([k, id]) => optOf(k, id, S)?.[2]));
 /** 게임 컴퓨터에 보낼 ab. 시험도 채택도 없으면 null */
-export function abOf(S) { const on = S.on && !S.hold, base = baseOf(S), rules = S.rules.map(({ spot, when, set }) => ({ spot, when, set })), exps = on ? S.runs.map(r => { const o = optOf(r.spot, r.opt, S); return o && { id: r.id, spot: r.spot, set: o[2], ...(o[4] ? { when: o[4] } : {}) }; }).filter(Boolean) : []; return exps.length || rules.length || Object.keys(base).length ? { on, base, ...(rules.length ? { rules } : {}), exps } : null; }
+export function abOf(S) { const on = S.on && !S.hold, base = baseOf(S), rules = S.rules.map(({ spot, when, set }) => ({ spot, when, set })), exps = on ? S.runs.map(r => { const o = optOf(r.spot, r.opt, S); return o && { id: r.id, spot: r.spot, set: o[2], ...(o[4] ? { when: o[4] } : {}) }; }).filter(Boolean) : []; const calc = [base, ...rules.map(r => r.set), ...exps.map(e => e.set)].some(s => s?.CALC_UP != null || s?.CALC_ALL != null), adapt = (S.adapt || []).slice(0, 60); return exps.length || rules.length || Object.keys(base).length ? { on, base, ...(rules.length ? { rules } : {}), exps, ...(calc && adapt.length ? { adapt } : {}) } : null; }
 
 /** 한 차례 — S 를 고치고 보낼 설정 조각을 돌려줌(없으면 null). send 가 성공해야 S 를 저장함 */
 export function turn(S, cfg, rows, now) {
