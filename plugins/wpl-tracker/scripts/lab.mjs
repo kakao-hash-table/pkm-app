@@ -3,8 +3,9 @@
 //   두 답이 갈린 판에서 올인을 택한 편의 실제 결과(운 뺀 값 − 접었을 때 값)로 견줌. 같은 상대의 판은 묶어서 오차를 잼
 export const RULE = { n: 200, who: 25, z: 2.8, stopN: 60, stopZ: 2.5, max: 1000, days: 45, rest: 30 * 864e5, rareN: 500, rare: 0.01 };
 /** 지난 판에서 찾아낸 전략의 기준. 한 판의 흔들림이 2~6bb 라 0.1~0.2bb 차이는 실제 판만으로 수천 판이 넘게 걸림(2026-12-26 올인 30,179판으로 잼, 계산과 실제의 차이는 +0.05±0.05bb)
+ *  rareN·rare: 지난 판에서 뚜렷했던 전략은 답이 드물게 갈려도 5,000판까지 기다림(패 바꾸기는 200판에 한 번쯤 갈림)
  *  그래서 지난 판 계산(앞·뒤 절반 중 작은 값)을 실제 판과 무게대로 합쳐, 나을 확률이 p 를 넘으면 채택. tau: 얇은 판에서 계산이 틀릴 수 있는 폭(bb), pz: 0.75 의 정규값 */
-export const PAST = { n: 30, who: 10, z: 4, tau: 0.1, pz: 0.674, bad: 1.5 };
+export const PAST = { n: 30, who: 10, z: 4, tau: 0.1, pz: 0.674, bad: 1.5, rareN: 5000, rare: 0.001 };
 export function belief(m, s) {
   if (!(m?.z >= PAST.z) || !(Math.min(m.first, m.second) > 0)) return null; const v0 = (m.est / m.z) ** 2 + PAST.tau ** 2, w0 = 1 / v0, w = Number.isFinite(s.se) && s.se > 0 ? 1 / s.se ** 2 : 0;
   return { m: (Math.min(m.first, m.second) * w0 + s.m * w) / (w0 + w), sd: Math.sqrt(1 / (w0 + w)) };
@@ -95,7 +96,7 @@ export function stat(P) {
 export function verdict(s, run, now, m, used = 0) {
   if (s.n >= RULE.n && s.who >= RULE.who && s.m - RULE.z * s.se > 0 && s.a > 0 && s.b > 0) return 'win';
   if (s.n >= RULE.stopN && s.who > 5 && s.m + RULE.stopZ * s.se < 0) return 'lose';
-  if (used >= RULE.rareN && s.n < used * RULE.rare) return 'rare';
+  const q = belief(m, s) ? PAST : RULE; if (used >= q.rareN && s.n < used * q.rare) return 'rare';
   if (s.n >= PAST.n && s.who >= PAST.who && s.m + PAST.bad * s.se > 0) { const b = belief(m, s); if (b && b.m > PAST.pz * b.sd) return 'win'; }
   return s.n >= RULE.max || now - run.at > RULE.days * 864e5 ? 'same' : null;
 }
