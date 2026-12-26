@@ -78,3 +78,7 @@ test('둘만 남은 방: 찾아온 전략만 시험하고, 접었으면 덜 잃�
   const h = { ms: now, net: -10, lu: ['가', -3, 0.4], me: ['BB', 'Kh 5d', '올인'], o: [['가', 'SB', '올인', '', 0]], dec: { pos: 'BB', action: '올인', sh: ['SB'], ab: [e.id, 'A', '올인', '폴드'] } };
   assert.equal(B.rival(h, 'hu'), '가'); assert.deepEqual(B.points([h], S.runs.find(r => r.spot === 'hu')).map(p => [p.who, p.v]), [['가', 6]]); assert.match(B.descOf(B.optOf('hu', m.id, S)), /접어요/); assert.equal(B.whenText({ f: [0, 0.5] }, 'hu'), '올인을 50% 아래 하는 상대');
 });
+test('표를 상황으로 고르는 전략도 하는 일을 말로 보여 줌', () => {
+  const S = B.load({ on: true }), m = B.take(S, [{ spot: 'bb', name: '중수 표로', set: { BOOK_LV: '중수' }, when: { f: [0, 0.4] }, est: 0.2, ch: 200, who: 60, first: 0.2, second: 0.2, z: 5 }, { spot: 'steal', name: '제한', set: { CAP_ALL: true }, when: { n: [3] }, est: 0.2, ch: 200, who: 60, first: 0.2, second: 0.2, z: 5 }], now);
+  assert.equal(m.length, 2); assert.match(B.descOf(B.optOf('bb', m[0].id, S)), /중수방 범위표에서 출발/); assert.match(B.descOf(B.optOf('steal', m[1].id, S)), /콜을 넓히지는 않아요/);
+});

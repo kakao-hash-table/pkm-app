@@ -41,6 +41,7 @@ export function descOf(o) {
   if (!o) return ''; if (DESC[o[0]]) return DESC[o[0]]; const s = o[2] || {}, T = Object.keys(s).filter(k => PART[k] && s[k] === false).map(k => PART[k]);
   if (s.START_SB) T.push(`스몰 올인을 처음부터 ${Math.abs(s.START_SB)}칸 ${s.START_SB < 0 ? '넓게' : '좁게'} 시작해요`); if (s.START_BB) T.push(`빅 콜을 처음부터 ${Math.abs(s.START_BB)}칸 ${s.START_BB < 0 ? '좁게' : '넓게'} 시작해요`);
   if (s.FLEX1 != null) T.push(`계산한 이득이 ${s.FLEX1}bb를 넘으면 범위표 밖이라도 올인해요`); if (s.OPT_S) T.push(`이득표를 보고 ${s.OPT_S_M ? `${s.OPT_S_M}bb 넘게 ` : ''}이득인 패는 더하고 손해인 패는 빼요`); if (s.OPT_B_M != null) T.push(`이득표에서 ${s.OPT_B_M}bb 넘게 이득이면 더 받아요`); if (s.LOOSE_D != null) T.push(`중수·프로 3·4명 방에서 계산한 이득이 ${s.LOOSE_D}bb를 넘으면 더 넓게 받아요`);
+  if (s.BOOK_LV) T.push(`어느 방에서든 이 상황이면 ${s.BOOK_LV}방 범위표에서 출발해요. 상대 기록으로 고치는 것은 지금과 같아요`); if (s.CAP_ALL) T.push('어느 방에서든 상대 기록만 보고 콜을 넓히지는 않아요. 넓게 올인하는 상대는 빼고요');
   if (s.HU_BB_M != null) T.push(`둘만 남은 방에서 내가 빅일 때, 상대의 스몰 올인을 받으면 ${s.HU_BB_M}bb 넘게 손해로 계산되는 패는 접어요. 나머지는 내시 표대로 쳐요`);
   if (s.HANDS_OPEN) { const h = k => s.HANDS_OPEN.filter(x => x[0] === k).map(x => x.slice(1)).join('·'), a = h('+'), b = h('-'); T.push(`버튼·컷오프에서 먼저 올인할 때 ${[a && `${a}는 늘 올인하고`, b && `${b}는 늘 접고`].filter(Boolean).join(' ')} 나머지 패는 지금처럼 쳐요`); }
   return T.join('. ');
