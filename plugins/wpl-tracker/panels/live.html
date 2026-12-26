@@ -216,7 +216,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     <div class="sum" id="sk" hidden>
       <div><span class="mute"><button type="button" class="term" data-term="res">오늘 결과</button></span><b id="sk-bb" class="num">—</b></div>
       <div><span class="mute"><button type="button" class="term" data-term="luck">운</button></span><b id="sk-luck" class="num">—</b></div>
-      <div><span class="mute"><button type="button" class="term" data-term="skill">실력</button></span><b id="sk-skill" class="num">—</b></div>
+      <div><span class="mute"><button type="button" class="term" data-term="skill">실력</button></span><b id="sk-skill" class="num">—</b><span class="mute num" id="sk-skill-n"></span></div>
     </div>
     <div class="sum" id="sk2" hidden>
       <div><span class="mute"><button type="button" class="term" data-term="rake">레이크</button></span><b id="sk-rake" class="num">—</b></div>
@@ -909,12 +909,12 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     $('#gold').textContent = won(total);
     const st = D.today?.start, delta = st != null && D.gold != null ? total - st : null;
     $('#today').textContent = delta == null ? '—' : signed(delta); $('#today').className = `num ${tone(delta)}`;
-    { const Lv = (D.levels || []).filter(l => inCh(l.name)), n = Lv.reduce((a, l) => a + l.hands, 0), s = k => Lv.reduce((a, l) => a + (l[k] || 0), 0), allLv = Lv.every(l => unitOf(l)), sw = (k, m = 1) => { const v = bb(s(k) * m); return allLv ? `${signed(Lv.reduce((a, l) => a + (l[k] || 0) * unitOf(l), 0) * m)} <span class="mute small num">${v}</span>` : v; }, ci = Math.sqrt(Lv.reduce((a, l) => a + (l.ci || 0) ** 2, 0));
+    { const Lv = (D.levels || []).filter(l => inCh(l.name)).map(l => ({ ...l, skillNet: (l.skill || 0) - (l.rake || 0) })), n = Lv.reduce((a, l) => a + l.hands, 0), s = k => Lv.reduce((a, l) => a + (l[k] || 0), 0), allLv = Lv.every(l => unitOf(l)), sw = (k, m = 1) => { const v = bb(s(k) * m); return allLv ? `${signed(Lv.reduce((a, l) => a + (l[k] || 0) * unitOf(l), 0) * m)} <span class="mute small num">${v}</span>` : v; }, ci = Math.sqrt(Lv.reduce((a, l) => a + (l.ci || 0) ** 2, 0));
       $('#sk').hidden = $('#sk-note').hidden = $('#sk2').hidden = !n;
       { const P = (D.prizes || []).filter(x => inCh(x.table)), J = (statOf('jp').data?.wins || []).filter(w => w.jackpot && inCh(w.lv) && String(w.d).slice(0, 10) === today()), sum = P.reduce((a, x) => a + x.amount, 0) + J.reduce((a, w) => a + w.jackpot, 0);
         $('#sk-pig').innerHTML = P.length + J.length ? `<span class="up">+${won(sum)}</span> <span class="mute small">피기 ${P.length}번${J.length ? ` · 잭팟 ${J.length}번` : ''}</span>` : '<span class="mute">아직 없어요</span>'; if (!statOf('jp').data && !statOf('jp').busy && !statOf('jp').err) setTimeout(() => fetchStats('jp'), 1500); }
       if (n) { $('#sk-rake').innerHTML = sw('rake', -1); $('#sk-back').innerHTML = sw('rake', PAYBACK); $('#sk-took').innerHTML = sw('took'); $('#sk-took-n').textContent = `${s('tookN').toLocaleString('ko-KR')}번`; $('#sk-gave').innerHTML = sw('gave'); $('#sk-gave-n').textContent = `${s('gaveN').toLocaleString('ko-KR')}번`; }
-      if (n) { $('#sk-bb').innerHTML = sw('bb'); $('#sk-bb').className = `num ${tone(s('bb'))}`; $('#sk-luck').innerHTML = sw('luck'); $('#sk-skill').innerHTML = sw('skill'); $('#sk-skill').className = `num ${tone(s('skill'))}`;
+      if (n) { $('#sk-bb').innerHTML = sw('bb'); $('#sk-bb').className = `num ${tone(s('bb'))}`; $('#sk-luck').innerHTML = sw('luck'); $('#sk-skill').innerHTML = sw('skill'); $('#sk-skill-n').innerHTML = `레이크 빼면 ${sw('skillNet')}`; $('#sk-skill').className = `num ${tone(s('skill'))}`;
         $('#sk-note').textContent = `오늘 ${n.toLocaleString('ko-KR')}판 · 이름을 누르면 계산법이 보여요 · bb는 방마다 크기가 달라 금액으로 합쳐요${ci ? ` · 운만으로도 ±${Math.round(ci)}bb는 움직여요` : ''}`; } }
     { const m = pilots().map(({ p }) => p.status?.maxTables).find(x => x != null) ?? cfg.maxTables; $('#seated').textContent = `${tabs.length}${ch === '전체' && m && tabs.length <= m ? ` / ${m}` : ''}`; }
     // 지금 판 진행: 내 상태·핸드 + 아직 판에 남은 상대(올인·차례·공개된 핸드)
