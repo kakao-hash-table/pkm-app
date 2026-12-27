@@ -885,6 +885,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       case 'full': return `${st.channel ? st.channel + ' · ' : ''}${st.plan?.length || seated > max ? `${seated}방` : `${seated}/${max}방`}에서 치는 중`;
       case 'leaving': return `나가는 중 · ${seated}방 남음`;
       case 'nochannel': return '들어갈 채널이 없어요';
+      case 'idle': return `기다리는 중 · ${seated}/${max}방`;
       default: return st.phase ? `${st.phase} · ${seated}/${max}방` : '대기 중';
     }
   };
