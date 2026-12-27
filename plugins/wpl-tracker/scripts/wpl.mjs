@@ -893,6 +893,12 @@ async function ctl() {
     if (!h) return { ok: false, error: '모르는 게임 컴퓨터예요' };
     return sum({ [h.host]: await one(h, ['lobby', b], `scripts\\pilot-ctl.mjs lobby ${b}`) });
   }
+  if (cmd === 'inbox') {   // 우편함 끝까지 읽기(read)·전부 받기(take) — 게임 컴퓨터의 자동 운영이 새 입장을 멈추고 로비에서 누름
+    const h = HOSTS.find(h => h.host === a1);
+    if (!h) return { ok: false, error: '모르는 게임 컴퓨터예요' };
+    if (!['read', 'take'].includes(a2)) return { ok: false, error: '우편함에서 할 일은 read 나 take 예요' };
+    return sum({ [h.host]: await one(h, ['inbox', a2], `scripts\\pilot-ctl.mjs inbox ${a2}`) });
+  }
   if (cmd === 'enter' || cmd === 'enter-stop') {   // 로비 탭 '이 방 들어가기' — 그 방에 앉을 때까지 랜덤입장 되풀이(게임 컴퓨터의 자동 운영이 진행)
     const h = HOSTS.find(h => h.host === a1) || HOSTS[0], b = Buffer.from(String(a2 || ''), 'utf8').toString('base64');
     if (!h) return { ok: false, error: '모르는 게임 컴퓨터예요' };

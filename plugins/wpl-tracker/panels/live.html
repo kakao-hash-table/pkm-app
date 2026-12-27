@@ -165,6 +165,8 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 .rpt li{border-bottom:1px solid var(--line);padding:10px 2px}.rpt .h{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}.rpt .h b.v{margin-left:auto;white-space:nowrap}.rpt p{margin:2px 0 0;font-size:14px}.rpt small{display:block;color:var(--mute);font-size:13px}
 .fblog li{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:8px 2px;font-size:14px}.fblog .t{flex:1;min-width:0;overflow-wrap:anywhere}.fblog small{display:block;color:var(--mute);font-size:13px}.fblog button.lnk{min-height:44px;flex:none}
 .term{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-decoration:underline dotted;text-decoration-color:var(--mute);text-underline-offset:3px;position:relative}.term::after{content:'';position:absolute;inset:-10px -4px}.term:focus-visible{outline:2px solid var(--fg);outline-offset:2px;border-radius:4px}
+.term.q{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--line);color:var(--fg);font-size:12px;font-weight:700;text-decoration:none;vertical-align:2px;margin-left:2px}.seg .cnt{display:inline-block;min-width:18px;margin-left:5px;padding:0 5px;border-radius:9px;background:var(--acc);color:#fff;font-size:12px;line-height:18px;text-align:center}:root[data-theme=dark] .seg .cnt{color:#17171c}
+.sum.two{grid-template-columns:repeat(2,minmax(0,1fr))}.sum.two b{font-size:20px}.bx+.bx{margin-top:18px}.bx .acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:10px}.bx .b{min-height:44px;font-weight:700}.b[aria-disabled=true]{opacity:.5;cursor:default}.boxt th,.boxt td{text-align:left!important;vertical-align:top;font-size:14px}.boxt td div+div{margin-top:2px}.boxt b{white-space:nowrap}
 .term.tag{padding:0 6px;text-decoration:none}.tms{display:flex;flex-wrap:wrap;gap:10px 8px;margin:6px 0 2px;align-items:center}.tms .tag{margin-left:0;font-size:13px;line-height:24px}
 #term{position:absolute;inset:auto;margin:0;width:min(340px,calc(100vw - 24px));box-sizing:border-box;border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--bg);color:var(--fg);box-shadow:0 8px 28px #0003;font-size:14px;line-height:1.5}#term:focus{outline:none}#term h4{margin:0 0 6px;font-size:16px}#term p{margin:6px 0 0}#term .fx{background:var(--card);border-radius:10px;padding:8px 10px;font-weight:600}#term .b{width:100%;min-height:44px;margin-top:12px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.chips button{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:22px;min-height:44px;padding:0 14px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}.chips button[aria-pressed=true]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
@@ -226,7 +228,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <div style="grid-column:1/-1"><span class="mute">오늘의 피기·잭팟</span><b id="sk-pig" class="num">—</b></div>
     </div>
     <p class="mute small" id="sk-note" hidden></p>
-    <div class="seg big" role="group" aria-label="내 테이블과 로비"><button type="button" data-nv="tb" aria-pressed="true">내 테이블</button><button type="button" data-nv="lob" aria-pressed="false">로비</button></div>
+    <div class="seg big" role="group" aria-label="내 테이블, 로비, 우편함"><button type="button" data-nv="tb" aria-pressed="true">내 테이블</button><button type="button" data-nv="lob" aria-pressed="false">로비</button><button type="button" data-nv="box" aria-pressed="false">우편함<span id="box-cnt" class="cnt num" hidden></span></button></div>
     <div id="v-tb">
     <h3>최근 올인 <span class="mute small">앉아 있는 방의 최근 5건</span></h3>
     <ul id="ai-list" class="al"></ul><p id="ai-empty" class="empty">불러오는 중…</p>
@@ -243,6 +245,14 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     <div id="lob-peek" role="status" hidden></div>
     <p id="lob-sum" class="hint"></p>
     <ul id="lob-t" class="lobt"></ul>
+    </div>
+    <div id="v-box" hidden>
+    <h3>우편함 <button type="button" class="term q" data-term="box" aria-label="우편함 설명">?</button></h3>
+    <div id="box"><p class="empty">불러오는 중…</p></div>
+    <p id="box-st" class="st" role="status"></p>
+    <h3>최근 도착</h3>
+    <table class="g boxt" id="box-tb"><thead><tr><th scope="col">시각</th><th scope="col">수</th><th scope="col">짝지은 당첨</th></tr></thead><tbody id="box-arr"></tbody></table>
+    <p id="box-none" class="empty" hidden>새 우편이 오면 시각과 당첨을 여기에 적어요</p>
     </div>
   </section>
 
@@ -531,7 +541,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const segTo = (attr, v) => document.querySelectorAll(`[data-${attr}]`).forEach(b => b.setAttribute('aria-pressed', b.dataset[attr] === v));
   document.addEventListener('click', e => {
     const b = e.target.closest('button[data-nv],button[data-hv],button[data-gv],button[data-chs]'); if (!b) return; const d = b.dataset;
-    if (d.nv) { nowView = d.nv; segTo('nv', nowView); $('#v-tb').hidden = nowView !== 'tb'; $('#v-lob').hidden = nowView !== 'lob'; }
+    if (d.nv) { nowView = d.nv; segTo('nv', nowView); $('#v-tb').hidden = nowView !== 'tb'; $('#v-lob').hidden = nowView !== 'lob'; $('#v-box').hidden = nowView !== 'box'; }
     else if (d.gv) { mapView = d.gv; segTo('gv', mapView); for (const k of ['data', 'check', 'map']) $(`#g-${k}`).hidden = k !== mapView; }
     else if (d.hv) { histView = d.hv; segTo('hv', histView); for (const k of ['rec', 'tab', 'all', 'opp', 'str']) $(`#h-${k}`).hidden = k !== histView; }
     else { ch = d.chs; lobPick = ch === '전체' ? null : ch; lobGo = null; goAsk = null; }
@@ -845,6 +855,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     ci: ['±', () => '<p>실력이 같아도 운만으로 이만큼은 오르내려요. 100번 중 95번은 이 폭 안에 들어와요</p><p class="fx">3.5bb × √판 수</p>'],
     hu: ['방에 둘뿐일 때', () => `<p>3명 이상 앉은 방에서 앞이 접어 둘만 남은 판은 해당하지 않아요. 그 판은 스몰·빅 시작 단계를 써요</p><p class="fx num">스몰 올인 ${LV_W.sb[3]}% · 빅 콜 ${LV_W.bb[3]}%</p><p>중수에서 상대가 내 올인을 계속 받으면 약한 패 올인만 잠시 멈춰요. 시간은 같은 상대와 둘만 남은 때부터 세고, 상대가 바뀌면 처음부터 다시 세요</p>`],
     lv5: ['스몰·빅 시작 단계', () => `<p>${cfg.nash2 !== false ? '3·4명 방에서 앞이 다 접어 스몰과 빅만 남았을 때' : '스몰과 빅만 남았을 때'} 처음에 쓰는 폭이에요</p><p class="fx num">${['sb', 'bb'].map(k => `${LV_POS[k]}: ${[2, 3, 4, 5].map(v => `${v}단계 ${LV_W[k][v]}%`).join(' · ')}`).join('<br>')}</p><p>3단계가 내시 균형이에요. 상대가 치는 걸 보면서 여기서부터 저절로 오르내려요. 기록이 쌓인 상대는 그 사람 빈도로 계산한 값이 먼저라 이 값의 영향이 작아요</p>`],
+    box: ['우편함', () => '<p>게임 우편함에 남은 우편 수예요. 자동 운영이 1초마다 읽어요</p><p>목록과 금액은 우편함을 열어야 게임이 보내 줘요. 그래서 [끝까지 읽기]나 [전부 받기]를 눌렀을 때만 바뀌어요</p><p>누르면 새 입장을 잠깐 멈추고, 로비에서 우편함을 열었다가 AoF 화면으로 돌아와요. 치고 있는 테이블은 그대로예요</p><p>최근 도착은 우편이 늘어난 때와, 그 무렵(15분 안)의 피기·잭팟 당첨을 이어 놓은 것이에요</p>'],
     bi: ['입장 BI', () => `<p>채널 바이인의 몇 배를 갖고 있어야 들어가는지예요</p><p class="fx">보유 ≥ 바이인 × ${cfg.bi}</p>`],
     exit: ['퇴장 BI', () => `<p>보유가 이 아래로 내려가면 그 채널을 떠나요</p><p class="fx">보유 &lt; 바이인 × ${cfg.exitBi}</p>`],
   };
@@ -865,6 +876,39 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   function buyins() { const o = { ...BUYIN0 }; for (const { p } of pilots()) Object.assign(o, p.status?.buyins || {}, p.cfg?.buyins || {}); return o; }
   /* 쉬었다 하기 */
   const mins = ms => { const m = Math.max(1, Math.round(ms / 6e4)); return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}`; }, clockOf = t => new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), secs = s => s < 60 ? `${s}초` : `${Math.floor(s / 60)}분${s % 60 ? ` ${s % 60}초` : ''}`;
+  /* 우편함 (2026-12-27) — 수는 자동 운영이 1초마다 읽고, 목록과 금액은 열어 볼 때만 새로 읽음. x: 자동 운영이 적은 값, run: 자동 운영이 떠 있는지, at: 그 값을 적은 때, sent: 여기서 방금 누른 것 */
+  const boxDay = (t, now) => { const d = new Date(t); return `${d.toDateString() === new Date(now).toDateString() ? '' : `${d.getMonth() + 1}.${d.getDate()} `}${clockOf(t)}`; };
+  const boxView = (x, run, now, at, sent) => {
+    const has = x?.gift != null, ok = !!x?.ok && run, n = has ? x.gift : 0, l = x?.list, t = x?.took, j = x?.job, ago = j?.endAt ? now - j.endAt : 0, more = l && has ? n - l.of : 0;
+    const mine = sent && !(j && j.id !== sent.prev), asking = mine && !sent.err && now - sent.at < 40000, busy = asking || (run && ['wait', 'on'].includes(j?.state)), can = !busy && has && (run ? ok && n > 0 : true);
+    const say = mine && sent.err ? [`못 시켰어요 — ${sent.err}`, 1] : asking ? ['게임 컴퓨터에 시키는 중이에요'] : mine ? ['게임 컴퓨터가 답하지 않았어요. 다시 눌러 주세요', 1] : busy ? [j.step || '차례를 기다려요']
+      : j?.state === 'fail' && ago < 18e5 ? [`${j.kind === 'take' ? '못 받았어요' : '못 읽었어요'} — ${j.why}`, 1] : j?.state === 'done' && j.why && ago < 18e5 ? [j.why, 1] : [''];
+    return { can, busy, say, gift: has ? `${n.toLocaleString('ko-KR')}통` : '—', fresh: has ? `새 ${x.fresh}통` : '', since: ok && has ? x.changedAt || null : null,
+      gold: l ? `${l.sure || !l.gold ? '' : '약 '}${won(l.gold)}` : ok && has && !n ? '0' : '—',
+      sub: l ? [`목록 ${l.n}통`, l.other ? `골드 아닌 것 ${l.other}통` : '', more > 0 ? `읽은 뒤 ${more}통 더 옴` : ''].filter(Boolean).join(' · ') : ok && n ? '아직 안 읽었어요' : '',
+      etc: has ? [x.ticket && `티켓 ${x.ticket}`, x.coupon && `쿠폰 ${x.coupon}`].filter(Boolean).join(' · ') : '',
+      note: !x ? '우편함 값을 기다리는 중이에요' : ok ? '' : has ? `${boxDay(x.seenAt || at || now, now)}에 본 값이에요. ${run ? x.why : '자동 운영이 꺼져 있어요'}` : run ? x.why : '자동 운영을 켜면 우편 수를 읽어요',
+      read: l ? `${l.n < l.of ? '여기까지 읽음' : '끝까지 읽음'} ${boxDay(l.at, now)} · ${l.n}/${l.of}통` : '', end: l?.endAt ? `가장 빠른 우편 만료 ${boxDay(l.endAt, now)}` : '', unsure: !!l && !l.sure && l.gold > 0,
+      took: t && now - t.at < 864e5 ? `${boxDay(t.at, now)}에 ${t.n}통${t.hand ? '이 줄었어요. 게임에서 받았거나 만료된 거예요' : '을 받았어요'}${t.gold ? ` · ${t.sure ? '' : '약 '}${won(t.gold)}` : ''}` : '' };
+  };
+  const BOX = {}, boxes = () => pilots().map(({ h, p }) => ({ h, x: p.status?.inbox || null, v: boxView(p.status?.inbox || null, p.runner !== false, Date.now(), p.status?.at, BOX[h.host]) }));
+  const drawSince = () => { for (const el of document.querySelectorAll('#box [data-since]')) { const s = Math.max(0, Math.round((Date.now() - el.dataset.since) / 1000)); el.textContent = ` · ${s < 60 ? `${s}초` : s < 3600 ? `${Math.floor(s / 60)}분` : s < 86400 ? `${Math.floor(s / 3600)}시간` : `${Math.floor(s / 86400)}일`} 전 바뀜`; } };
+  function drawBox() {
+    const B = boxes(), sum = B.reduce((a, b) => a + (b.x?.gift || 0), 0), c = $('#box-cnt'), multi = B.length > 1; c.hidden = !sum; c.textContent = sum || ''; if (nowView !== 'box') return;
+    const btn = (h, v, k, t, go) => `<button type="button" class="b${go ? ' go' : ''}" data-box="${k}" data-host="${esc(h.host)}"${v.can ? '' : ' aria-disabled="true"'}>${t}</button>`;
+    put('#box', B.map(({ h, x, v }) => `<div class="bx">${multi ? `<b>${esc(h.label)}</b>` : ''}<div class="sum two"><div><span class="mute">남은 우편</span><b class="num">${v.gift}</b><span class="mute num">${v.fresh}${v.since ? `<span data-since="${v.since}" style="display:inline"></span>` : ''}</span></div><div><span class="mute">목록 금액</span><b class="num">${v.gold}</b><span class="mute num">${v.sub}</span></div></div>
+      ${v.note ? `<p class="hint">${esc(v.note)}</p>` : ''}${v.etc || v.end ? `<p class="hint num">${[v.etc, v.end].filter(Boolean).join(' · ')}</p>` : ''}${v.unsure ? '<p class="hint">금액은 어림이에요. 당첨과 같은 금액의 우편을 한 번 읽으면 정확해져요</p>' : ''}
+      <div class="acts">${btn(h, v, 'take', `전부 받기${x?.gift ? ` (${x.gift.toLocaleString('ko-KR')}통)` : ''}`, 1)}${btn(h, v, 'read', '끝까지 읽기')}${v.read ? `<span class="mute small num">${v.read}</span>` : ''}</div>${v.took ? `<p class="hint num">${v.took}</p>` : ''}</div>`).join('') || '<p class="empty">게임 컴퓨터에 연결되면 보여요</p>');
+    const S = B.filter(b => b.v.say[0]), st = $('#box-st'), t = S.map(b => `${multi ? `${b.h.label}: ` : ''}${b.v.say[0]}`).join(' · '); if (st.textContent !== t) st.textContent = t; st.classList.toggle('bad', S.some(b => b.v.say[1]));
+    const A = B.flatMap(({ h, x }) => (x?.arr || []).map(a => ({ ...a, who: multi ? h.label : '' }))).sort((a, b) => b.at - a.at).slice(0, 8);
+    put('#box-arr', A.map(a => `<tr><td class="num">${boxDay(a.at, Date.now())}</td><td class="num">+${a.n}통${a.who ? `<div class="mute small">${esc(a.who)}</div>` : ''}</td><td>${a.wins?.length ? a.wins.map(w => `<div>${esc(w.kind)} ${esc(String(w.table || '').replace(/^AoF\s+/, ''))} <b class="num">${won(w.amount)}</b></div>`).join('') : `<span class="mute">${a.gap ? '게임이 꺼진 동안 왔어요' : '맞는 당첨이 없어요'}</span>`}</td></tr>`).join(''));
+    $('#box-tb').hidden = !A.length; $('#box-none').hidden = !!A.length; drawSince();
+  }
+  $('#box').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-box]'); if (!b || b.getAttribute('aria-disabled') === 'true') return; const { host, box } = b.dataset;
+    const o = BOX[host] = { prev: boxes().find(q => q.h.host === host)?.x?.job?.id, at: Date.now(), err: '' }; drawBox();
+    const r = await send(['inbox', host, box]); if (!r.ok) o.err = String(r.error).replace(`${host}: `, ''); drawBox(); setTimeout(drawBox, 41000);
+  });
   const restLine = (r, c) => {
     if (!r) return ''; const L = [], now = Date.now();
     if (r.phase === 'run' && c.restOn && r.at) L.push(`${mins(r.at + (c.restRun ?? 180) * 6e4 - now)} 뒤에 방을 비우고 ${mins((c.restOff ?? 60) * 6e4)} 쉬어요`);
@@ -996,6 +1040,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     { const n = tabs.length, s = k => tabs.reduce((a, t) => a + (t[k] || 0) * bbAmt(t.short), 0), v = s('sessBb'); $('#tb-sum').innerHTML = n ? `테이블 ${n}개 합계 <b class="${tone(v)}">${signed(v)}</b> <span class="mute small">실력 ${signed(s('sessSkill'))} · 운 ${signed(s('sessLuck'))}</span>` : ''; }
     $('#tables-empty').hidden = !!tabs.length; $('#tables-empty').textContent = ch !== '전체' && every.length ? `${ch} 채널에 앉은 테이블이 없어요` : '앉은 테이블이 없어요';
     if (nowView === 'lob') drawLob();
+    drawBox();
     // 최근 올인: 진행 중인 승부가 맨 위, 이어서 결과를 기다리는 것, 앉은 방의 끝난 승부 — 모두 5건
     const A = aiStep(every, D.moved || [], aiLive, Date.now()), ofCh = a => a.filter(x => inCh(x.table)), on = ofCh(A.on);
     const AL = [...on, ...ofCh(A.wait), ...ofCh(D.moved || [])].slice(0, Math.max(5, on.length)), ah = AL.map(x => alRow(x)).join('');
@@ -1598,7 +1643,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     $('#phase').innerHTML = D.error ? `<div>게임 컴퓨터 값을 읽지 못했어요</div><p class="why">${esc(D.detail || D.error)}</p>`
       : ps.length ? ps.map(({ h, p }) => `<div>${multi ? esc(h.label) + ' · ' : ''}${esc(PHASE(p, p.cfg || {}))}</div>${p.cfg?.on ? restLine(p.status?.rest, p.cfg) : ''}${p.status?.plan?.length && !(p.cfg?.on && p.status.rest && p.status.rest.phase !== 'run') ? `<p class="why num">${p.status.plan.map(x => `${esc(x.ch)} ${x.n}/${x.max}${!x.ok ? ' 보유 부족' : x.skip ? ` 자리 없어 ${Math.ceil(x.skip / 60)}분 건너뜀` : ''}`).join(' · ')}</p>` : ''}${(p.status?.warn || []).map(w => `<p class="why" role="alert"><span class="tag warn">확인 필요</span> ${esc(w.text)}</p>`).join('')}${p.status?.reason ? `<p class="why">${esc(p.status.reason)}</p>` : ''}${watchLine(p.status?.watch)}`).join('')
       : '<div>게임 컴퓨터에 자동 운영이 아직 없어요</div><p class="why">게임 컴퓨터의 aof 스크립트를 업데이트하면 켤 수 있어요</p>';
-    if (D.error) { if (at('opp') && oppView === 'life') drawOpp(); drawCum(); if (at('ht')) drawHt(); drawHa(); drawMapTab(); if (tab === 'tr') drawTr(); drawWho(); if (!$('#tables').children.length) for (const k of ['#ai-empty', '#tables-empty']) { $(k).hidden = false; $(k).textContent = '게임 컴퓨터에 연결되면 보여요'; } return; }   // 누적은 이 Mac 의 판 장부라 게임이 꺼져 있어도 보임
+    if (D.error) { if (tab === 'now') drawBox(); if (at('opp') && oppView === 'life') drawOpp(); drawCum(); if (at('ht')) drawHt(); drawHa(); drawMapTab(); if (tab === 'tr') drawTr(); drawWho(); if (!$('#tables').children.length) for (const k of ['#ai-empty', '#tables-empty']) { $(k).hidden = false; $(k).textContent = '게임 컴퓨터에 연결되면 보여요'; } return; }   // 누적은 이 Mac 의 판 장부라 게임이 꺼져 있어도 보임
     ({ now: drawNow, hist: () => ({ rec: drawRec, tab: drawHt, all: drawHa, opp: drawOpp, str: drawStr })[histView](), tr: drawTr, set: drawSet, map: () => { drawMapTab(); } })[tab]();
     drawWho();
     if (tk) termFill();
@@ -1608,7 +1653,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     el.textContent = connErr ? connErr : !lastAt ? '게임 컴퓨터에 연결하는 중…' : age > 20 ? `${Math.round(age)}초째 새 값이 없어요` : '실시간 연결됨';
     el.classList.toggle('bad', !!connErr || age > 20);
   }
-  setInterval(conn, 1000);
+  setInterval(() => { conn(); if (nowView === 'box' && tab === 'now') drawSince(); }, 1000);
   new ResizeObserver(() => parent.postMessage({ pkm: 'size', height: Math.ceil(document.body.getBoundingClientRect().height) }, '*')).observe(document.body);
 })();
 </script>
