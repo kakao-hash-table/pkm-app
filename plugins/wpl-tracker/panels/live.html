@@ -73,7 +73,10 @@ button.b:disabled{opacity:.5;cursor:default}
 .chart svg{touch-action:pan-y;cursor:crosshair}.chart svg:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .chart .cur{stroke:var(--mute);stroke-dasharray:none}.chart .dot{stroke-width:9;stroke-linecap:round}.chart .dot.lo{stroke:var(--down)}.chart .dot.hi{stroke:var(--up)}.chart .dot.sel{stroke:var(--acc)}
 .chart .pick{font-size:13px;margin-top:6px;min-height:1.4em}.chart .ext{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;margin-top:2px}
-.cbar{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}.cbar b.v{display:block;font-size:22px;line-height:1.3}#cum .seg{background:var(--line)}#cum .seg button{min-height:44px}#cum svg{height:220px;margin-top:8px}#cum svg text{font-size:11px;fill:var(--mute)}
+.cbar{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}.cbar b.v{display:block;font-size:22px;line-height:1.3}#cum .seg,#eq .seg{background:var(--line)}#cum .seg button,#eq .seg button{min-height:44px}#cum svg{height:220px;margin-top:8px}#cum svg text{font-size:11px;fill:var(--mute)}
+:root{--act:#6a4ce2;--skl:#c2560c}:root[data-theme=dark]{--act:#9887ef;--skl:#e76624}
+#eq .say{margin:12px 0 8px;font-size:15px;line-height:1.5;word-break:keep-all}#eq .pick{margin:0;min-height:0}.leg{display:flex;flex-wrap:wrap;gap:0 16px;font-size:14px}.leg i{display:inline-block;width:20px;margin-right:6px;vertical-align:4px;border-top:3px solid var(--act)}.leg .s i{border-top-style:dashed;border-top-color:var(--skl)}
+#eq svg{height:210px;margin-top:6px}#eq svg line{stroke-dasharray:none}#eq svg .zero{stroke:var(--mute)}#eq svg text{font-size:11px;fill:var(--mute)}#eq polyline{stroke:var(--act);stroke-linejoin:round}#eq polyline.s{stroke:var(--skl);stroke-dasharray:7 4}#eq circle{fill:var(--act);stroke:var(--card);stroke-width:2}#eq circle.s{fill:var(--skl)}
 #cum .cd1{stroke:none}#cum .wick{stroke-dasharray:none;stroke-width:1}#cum .cu{fill:var(--up);stroke:var(--up)}#cum .cn{fill:var(--down);stroke:var(--down)}#cum .cs{fill:var(--mute);opacity:.18}
 .cnav{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:var(--mute);margin-top:4px}.cnav button{min-width:72px;min-height:44px}.cnav button:disabled{opacity:.35;cursor:default}
 .scroll{overflow-x:auto}#sk b,#sk2 b{display:block;font-size:15px;white-space:normal;overflow-wrap:anywhere}
@@ -259,6 +262,11 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   <section id="p-hist" role="tabpanel" aria-labelledby="tab-hist" hidden>
     <div class="seg big" role="group" aria-label="기록 종류"><button type="button" data-hv="rec" aria-pressed="true">수익</button><button type="button" data-hv="tab" aria-pressed="false">테이블</button><button type="button" data-hv="all" aria-pressed="false">올인</button><button type="button" data-hv="opp" aria-pressed="false">상대</button><button type="button" data-hv="str" aria-pressed="false">전략</button></div>
     <div id="h-rec">
+    <h3 id="eq-h">실제와 실력 <button type="button" class="term q" data-term="eq" aria-label="실제와 실력 설명">?</button></h3>
+    <div class="chart" id="eq">
+      <div class="cbar"><div class="seg" role="group" aria-label="기간"><button type="button" data-eq="today" aria-pressed="true">오늘</button><button type="button" data-eq="week" aria-pressed="false">7일</button><button type="button" data-eq="all" aria-pressed="false">전체</button></div><div class="seg" role="group" aria-label="단위"><button type="button" data-eu="bb" aria-pressed="true">bb</button><button type="button" data-eu="won" aria-pressed="false">금액</button></div></div>
+      <div id="eq-v"><p class="empty">불러오는 중…</p></div>
+    </div>
     <h3 id="cum-h">지금까지 누적</h3>
     <div class="chart" id="cum"></div>
     <h3>오늘 보유</h3>
@@ -852,6 +860,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     back: ['예정 페이백', () => `<p>낸 레이크에서 큐브로 돌려받을 몫이에요</p><p class="fx">레이크 × ${(PAYBACK * 100).toFixed(1)}%</p><p>아직 받은 돈이 아니라서 오늘 결과에는 안 들어 있어요</p>`],
     took: ['뺏은 블라인드', () => '<p>나 혼자 올인하고 모두 접어서 번 블라인드의 합이에요</p>'],
     gave: ['내준 블라인드', () => '<p>내가 블라인드일 때 한 사람의 올인에 접어서 잃은 합이에요. 나쁜 패를 접은 것도 들어가니 마이너스가 정상이에요</p>'],
+    eq: ['실제와 실력', () => '<p><b>실제</b>는 끝난 판에서 따거나 잃은 돈을 차례로 더한 선이에요. 레이크는 이미 빠져 있어요</p><p><b>레이크 뺀 실력</b>은 실제에서 운을 뺀 선이에요. 실시간 탭 실력 칸의 "레이크 빼면"과 같은 값이에요</p><p class="fx">두 선의 차이 = 운</p><p>실제가 위에 있으면 운이 좋았고, 아래에 있으면 나빴어요</p><p>±는 100번 중 95번이 들어오는 폭이에요. 판이 쌓일수록 좁아져요. 피기·잭팟은 들어 있지 않아요</p><p>가장 긴 기간은 승부의 운을 거의 빠짐없이 재기 시작한 날부터예요</p>'],
     ci: ['±', () => '<p>실력이 같아도 운만으로 이만큼은 오르내려요. 100번 중 95번은 이 폭 안에 들어와요</p><p class="fx">3.5bb × √판 수</p>'],
     hu: ['방에 둘뿐일 때', () => `<p>3명 이상 앉은 방에서 앞이 접어 둘만 남은 판은 해당하지 않아요. 그 판은 스몰·빅 시작 단계를 써요</p><p class="fx num">스몰 올인 ${LV_W.sb[3]}% · 빅 콜 ${LV_W.bb[3]}%</p><p>중수에서 상대가 내 올인을 계속 받으면 약한 패 올인만 잠시 멈춰요. 시간은 같은 상대와 둘만 남은 때부터 세고, 상대가 바뀌면 처음부터 다시 세요</p>`],
     lv5: ['스몰·빅 시작 단계', () => `<p>${cfg.nash2 !== false ? '3·4명 방에서 앞이 다 접어 스몰과 빅만 남았을 때' : '스몰과 빅만 남았을 때'} 처음에 쓰는 폭이에요</p><p class="fx num">${['sb', 'bb'].map(k => `${LV_POS[k]}: ${[2, 3, 4, 5].map(v => `${v}단계 ${LV_W[k][v]}%`).join(' · ')}`).join('<br>')}</p><p>3단계가 내시 균형이에요. 상대가 치는 걸 보면서 여기서부터 저절로 오르내려요. 기록이 쌓인 상대는 그 사람 빈도로 계산한 값이 먼저라 이 값의 영향이 작아요</p>`],
@@ -1091,6 +1100,49 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     $('#log').innerHTML = logs.length ? logs.map(l => `<li><span class="num">${clock(+l.at)}</span> ${l.who ? esc(l.who) + ' · ' : ''}${esc(l.text)}</li>`).join('') : '<li>아직 기록이 없어요</li>';
   }
 
+  /* 실제와 실력 — 판마다 더한 실제 손익(실선)과 거기서 운을 뺀 값(점선). 장부는 10분마다 갱신되므로 끝에 위쪽 칸의 지금 값을 한 점 더 이어, 끝이 늘 칸과 같음 */
+  const EQ = { r: 'today', u: 'bb', n: null, drawn: '', v: null }; try { const x = JSON.parse(localStorage.getItem('wpl-eq')) || {}; if (['today', 'week', 'all'].includes(x.r)) EQ.r = x.r; if (x.u === 'won') EQ.u = 'won'; } catch {}
+  const eqView = (L, had, lv, u, now) => {
+    const w = u === 'won' ? 2 : 0, P = L.pts.map(p => [p[0], p[1], p[2 + w], p[2 + w] - p[3 + w]]), e = P[P.length - 1] || [0, now, 0, 0]; let n = 0, a = 0, l = 0;
+    for (const x of lv) { const o = had[x.name] || [0, 0, 0], m = w ? x.unit : 1; n += x.hands - o[0]; a += (x.bb - o[1]) * m; l += (x.luck - o[2]) * m; }
+    if (n > 0) P.push([e[0] + n, now, e[2] + a, e[3] + a - l]); if (!P.length) return null; P.unshift([0, P[0][1], 0, 0]);
+    const z = P[P.length - 1], per = z[3] / z[0] * 100, ci = e[0] >= 100 ? L.dev[w / 2] * 196 / Math.sqrt(z[0]) : null, r = q => u === 'won' ? q : Math.round(q * 10);   // 보이는 숫자로 견줌: +3.5(±3.5)를 이긴다고 하지 않음
+    return { P, n: z[0], act: z[2], skl: z[3], luck: z[2] - z[3], per, ci, win: ci == null ? 0 : r(per) > r(ci) ? 1 : r(-per) > r(ci) ? -1 : 0 };
+  };
+  const eqNum = (x, u) => u === 'won' ? signed(x) : bb(Math.round(x));
+  const eqSay = (v, u, name) => {
+    const f = x => eqNum(x, u), [is, ro] = u === 'won' ? ['이에요', '으로'] : ['예요', '로'], more = `${is}. 이기는지 지는지는 판이 더 쌓여야 알 수 있어요`;
+    const per = v.ci == null ? '' : `100판당 <b class="${v.win ? tone(v.per) : ''}">${u === 'won' ? signed(v.per) : bb(v.per)}</b>(±${u === 'won' ? won(v.ci) : Math.round(v.ci * 10) / 10})`;
+    return `${name} 결과 <b class="${tone(v.act)}">${f(v.act)}</b> 가운데 운이 <b>${f(v.luck)}</b>${is}. 운을 빼면 ${v.ci == null ? `<b>${f(v.skl)}</b>${more}` : per + (v.win > 0 ? `${ro} 이기고 있어요` : v.win < 0 ? `${ro} 지고 있어요` : more)}`;
+  };
+  function eqPick() {
+    const v = EQ.v, g = $('#eq-sel'); if (!v || !g) return; const last = v.P.length - 1; let i = last;
+    if (EQ.n != null) { i = 0; for (let k = 1; k <= last; k++) if (Math.abs(v.P[k][0] - EQ.n) < Math.abs(v.P[i][0] - EQ.n)) i = k; } if (i === last) EQ.n = null; v.i = i;
+    const [n, t, a, s] = v.P[i], X = v.x(n); g.innerHTML = `${i === last ? '' : `<line class="cur" x1="${X}" x2="${X}" y1="0" y2="${v.H}"/>`}<circle class="s" cx="${X}" cy="${v.y(s)}" r="5"/><circle cx="${X}" cy="${v.y(a)}" r="5"/>`;
+    $('#eq-at').textContent = `${n.toLocaleString('ko-KR')}판 · ${EQ.r === 'today' ? '' : `${dayTx(t)} `}${clock(t).slice(0, 5)}${i === last ? ' · 지금' : ''}`;
+    $('#eq-a').textContent = eqNum(a, EQ.u); $('#eq-s').textContent = eqNum(s, EQ.u);
+  }
+  function drawEq() {
+    const box = $('#eq-v'), d = CUM.d, L = d?.line?.[EQ.r], lv = (D?.levels || []).filter(l => l.name !== '헤즈업').map(l => ({ ...l, unit: unitOf(l) })), W = Math.max(260, Math.round(box.clientWidth)), key = [d?.at, CUM.err, EQ.r, EQ.u, W, lv.map(l => [l.name, l.hands, l.bb, l.luck])].join('|');
+    if (key === EQ.drawn) return; EQ.drawn = key; segTo('eq', EQ.r); segTo('eu', EQ.u); if (d?.line?.all.from) $('[data-eq=all]').textContent = `${dayTx(d.line.all.from)}부터`;
+    const v = EQ.v = L ? eqView(L, d.line.lv, lv, EQ.u, Date.now()) : null;
+    if (!v) { box.innerHTML = d ? '<p class="empty">오늘 끝난 판이 아직 없어요</p>' : CUM.err ? `<p class="empty">판 기록을 못 가져왔어요 — ${esc(CUM.err)}. 잠시 뒤 다시 가져와요</p>` : '<p class="empty" role="status">판 장부를 모으는 중… 처음엔 몇 초 걸려요</p>'; return; }
+    const had = document.activeElement?.matches?.('#eq-v svg:focus-visible'), H = 210, vs = v.P.flatMap(p => [p[2], p[3]]), lo = Math.min(...vs), hi = Math.max(...vs), sp = hi - lo || 1, raw = sp / 4, mag = 10 ** Math.floor(Math.log10(raw)), tick = [1, 2, 5, 10].map(k => k * mag).find(k => k >= raw), top = hi + sp * .06, bot = lo - sp * .06, ticks = []; for (let t = Math.ceil(bot / tick) * tick; t <= top; t += tick) ticks.push(Math.round(t));
+    const lab = t => t === 0 ? '0' : EQ.u === 'won' ? won(t) : `${t > 0 ? '+' : '−'}${Math.abs(t).toLocaleString('ko-KR')}`, M = Math.ceil(Math.max(...ticks.map(t => [...lab(t)].reduce((a, c) => a + (/[가-힣]/.test(c) ? 11 : /[,.]/.test(c) ? 3.5 : 6.8), 0)))) + 8;
+    const x = v.x = n => +(M + n / v.n * (W - M - 7)).toFixed(1), y = v.y = t => +(8 + (top - t) / (top - bot) * (H - 14)).toFixed(1); v.H = H; const line = k => v.P.map(p => `${x(p[0])},${y(p[k])}`).join(' '), name = { today: '오늘', week: '최근 7일', all: `${dayTx(d.line.all.from)}부터의` }[EQ.r];
+    box.innerHTML = `<p class="say">${eqSay(v, EQ.u, name)}</p><p class="pick num" id="eq-at" aria-live="polite"></p><div class="leg num"><span><i></i>실제 <b id="eq-a"></b></span><span class="s"><i></i>레이크 뺀 실력 <b id="eq-s"></b></span></div>
+      <svg viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="${name} 실제와 레이크 뺀 실력. ${v.n.toLocaleString('ko-KR')}판에 실제 ${eqNum(v.act, EQ.u)}, 레이크 뺀 실력 ${eqNum(v.skl, EQ.u)}. 누르거나 좌우 화살표로 그때 값을 봐요">${ticks.map(t => `<line${t === 0 ? ' class="zero"' : ''} x1="${M}" x2="${W}" y1="${y(t)}" y2="${y(t)}"/><text x="${M - 6}" y="${y(t) + 4}" text-anchor="end">${lab(t)}</text>`).join('')}<polyline class="s" points="${line(3)}"/><polyline points="${line(2)}"/><g id="eq-sel"></g></svg>
+      <div class="axis num" style="padding-left:${M}px"><span>${EQ.r === 'today' ? '' : `${dayTx(v.P[0][1])} · `}0판</span><span>${v.n.toLocaleString('ko-KR')}판</span></div>${L.un > L.sd * .01 ? `<p class="hint">운을 못 잰 승부 ${L.un.toLocaleString('ko-KR')}번은 운을 0으로 뒀어요</p>` : ''}`;
+    const svg = box.querySelector('svg'), hit = e => { const r = svg.getBoundingClientRect(); EQ.n = Math.max(0, Math.min(v.n, ((e.clientX - r.left) / r.width * W - M) / (W - M - 7) * v.n)); eqPick(); };
+    svg.addEventListener('pointerdown', hit); svg.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'mouse') hit(e); }); svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { EQ.n = null; eqPick(); } });
+    svg.addEventListener('keydown', e => { const n = { ArrowLeft: -1, ArrowRight: 1, Home: -1e9, End: 1e9 }[e.key]; if (n == null) return; e.preventDefault(); EQ.n = v.P[Math.max(0, Math.min(v.P.length - 1, v.i + n))][0]; eqPick(); });
+    eqPick(); if (had) svg.focus({ preventScroll: true });
+  }
+  $('#eq').addEventListener('click', e => {
+    const b = e.target.closest('button[data-eq],button[data-eu]'); if (!b) return; if (b.dataset.eq) EQ.r = b.dataset.eq; else EQ.u = b.dataset.eu; EQ.n = null;
+    try { localStorage.setItem('wpl-eq', JSON.stringify({ r: EQ.r, u: EQ.u })); } catch {} drawEq();
+  });
+
   /* 지금까지 누적 — 1일봉·1시간봉. 봉은 시간 단위로 받아 와 하루 단위는 여기서 묶음 */
   const CUM = { d: null, err: '', busy: false, tried: 0, unit: (() => { try { return localStorage.getItem('wpl-cum') === 'h' ? 'h' : 'd'; } catch { return 'd'; } })(), end: null, sel: null, drawn: '' }, CUM_N = { d: 30, h: 48 }, WD = '일월화수목금토';
   async function loadCum() {
@@ -1106,7 +1158,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     return out;
   }
   function drawCum() {
-    if (!at('rec')) return; loadCum(); const box = $('#cum'), d = CUM.d, W = Math.max(280, Math.round(box.clientWidth - 24)), key = [d?.at, CUM.err, CUM.unit, CUM.end, CUM.sel, W].join('|');
+    if (!at('rec')) return; loadCum(); drawEq(); const box = $('#cum'), d = CUM.d, W = Math.max(280, Math.round(box.clientWidth - 24)), key = [d?.at, CUM.err, CUM.unit, CUM.end, CUM.sel, W].join('|');
     if (key === CUM.drawn) return; CUM.drawn = key;
     if (!d) { box.innerHTML = CUM.err ? `<p class="empty">누적 기록을 못 가져왔어요 — ${esc(CUM.err)}. 잠시 뒤 다시 가져와요</p>` : '<p class="empty" role="status">판 장부를 모으는 중… 처음엔 몇 초 걸려요</p>'; return; }
     const all = cumList(), N = CUM_N[CUM.unit], end = Math.max(Math.min(N, all.length), Math.min(all.length, CUM.end ?? all.length)), from = Math.max(0, end - N), B = all.slice(from, end);
