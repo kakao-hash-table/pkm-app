@@ -1247,7 +1247,7 @@ function alertView(now = Date.now()) {
       else if (e || now - seen > 180000) bad.host = ['게임 컴퓨터와 연결이 끊겼어요', '자동 운영이 도는지 볼 수 없어요. 게임 컴퓨터가 켜져 있는지 확인해 주세요', MIN];
       else {
         if (p.runner === false) bad.runner = ['자리 관리가 멈췄어요', '자동 운영이 켜져 있는데 자리 관리 프로그램이 돌지 않아요. 게임 컴퓨터의 매크로를 확인해 주세요', MIN];
-        const T = { game: '게임이 꺼져 있어요', scan: '테이블 훑기가 멈춰 있어요', people: '테이블 훑기가 계속 실패해요', ch: '로비 채널이 안 바뀌어요', rest: 'WPL을 다시 켜지 못했어요' };
+        const T = { game: '게임이 꺼져 있어요', scan: '테이블 훑기가 멈춰 있어요', people: '테이블 훑기가 계속 실패해요', ch: '로비 채널이 안 바뀌어요', rest: 'WPL을 다시 켜지 못했어요', norest: 'WPL을 끄지 못해 이번엔 못 쉬었어요' };
         for (const w of p.status?.warn || []) if (w?.key && !(w.key === 'people' && p.status.warn.some(x => x.key === 'scan'))) bad[w.key] = [T[w.key] || '자동 운영을 확인해 주세요', String(w.text || ''), 0];
       }
     }
