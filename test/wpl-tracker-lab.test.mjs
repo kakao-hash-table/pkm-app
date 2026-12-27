@@ -106,3 +106,16 @@ test('두 명 이상 올인한 자리도 따로 시험하고, 먼저 올인한 �
   const rows = Array.from({ length: 40 }, (_, i) => ({ ms: now + i, me: ['BB', 'K9s', '올인'], net: 1 + i % 3, lu: [0, 0], o: [['p' + i % 15, 'CO', '올인'], ['q', 'SB', '올인']], dec: { pos: 'BB', sh: ['CO', 'SB'], action: '올인', ab: [r.id, 'B', '폴드', '올인'] } }));
   const q = B.turn(S, cfg, rows, now + 9); assert.deepEqual(q.ab.rules, [{ spot: 'multi', when: { n: [3, 4] }, set: { MULTI_FIT: 0.2 } }]); assert.equal(B.view(S).spots.find(x => x.spot === 'multi').use.length, 2);
 });
+test('잭팟 몫: 보드가 깔린 판의 이어지는 같은 무늬에만, 노리는 중일 때만 시험 점수에 더함', () => {
+  const R = '23456789TJQKA', C = (n, k) => { let v = 1; for (let i = 0; i < k; i++) v = v * (n - i) / (i + 1); return Math.round(v); }, W = Array.from({ length: 10 }, (_, i) => [0, 1, 2, 3, 4].map(k => (i + 3 - k + 13) % 13));
+  const slow = (a, b) => { const rest = [...Array(13).keys()].filter(r => r !== a && r !== b), need = W.filter(w => w.includes(a) && w.includes(b)).map(w => w.filter(r => r !== a && r !== b)); let c = 0; for (let m = 0; m < 2048; m++) { const T = rest.filter((_, i) => m >> i & 1); if (T.length >= 3 && T.length <= 5 && need.some(n => n.every(r => T.includes(r)))) c += C(39, 5 - T.length); } return c / C(52 - 2, 5); };   // 내 무늬 11장이 깔리는 경우를 하나씩 셈
+  for (let a = 0; a < 13; a++) for (let b = 0; b < a; b++) assert.ok(Math.abs(B.sfProb(a, b) - slow(a, b)) < 1e-12, R[a] + R[b]);
+  const h = (cards, o = {}) => ({ ms: now, lv: '초보', net: -10, lu: ['가', -4, 0.4], me: ['BB', cards, '올인'], o: [['가', 'BTN', '올인']], dec: { pos: 'BB', sh: ['BTN'], action: '올인', ab: ['steal-1', 'B', '폴드', '올인'] }, ...o }), J = (...a) => +B.jackpotOf(h(...a)).toFixed(2), run = { id: 'steal-1', spot: 'steal' };
+  assert.deepEqual([J('Jh Th'), J('Th Jh'), J('Qh Th'), J('Ah Kh'), J('5s As'), J('Jh Tc'), J('Th Tc'), J('Kh 2h'), J('')], [0.73, 0.73, 0.55, 0.19, 0.19, 0, 0, 0, 0]);
+  assert.deepEqual([J('Jh Th', { lv: '중수1' }), J('Jh Th', { lv: '마스터' }), J('Jh Th', { lu: null }), J('Jh Th', { lu: null, o: [['가', 'BTN', '폴드']] }), J('Jh Th', { me: ['BB', 'Jh Th', '폴드'] })], [0.59, 0, 0.73, 0, 0]);
+  const v = (x, jp) => +B.points([x], run, jp)[0].v.toFixed(2), a = h('Jh Th', { dec: { ...h('').dec, ab: ['steal-1', 'A', '올인', '폴드'] } });
+  assert.deepEqual([v(h('Jh Th')), v(h('Jh Th'), true), v(a), v(a, true), v(h('Kh 2h'), true)], [-5, -4.27, 5, 4.27, -5]);
+  const S = jackpot => { const s = B.load({ on: true, runs: [{ ...run, opt: 's2', cur: 's0', at: now }] }); B.turn(s, { jackpot }, [h('Jh Th')], now); return s.res['steal-1'].m; }; assert.deepEqual([S(true), S(false), S(undefined)], [-4.269, -5, -5]);
+  const t = jp => B.tally([h('Jh Th')], [run], jp)['steal-1'].last[0].jp; assert.deepEqual([t(true), t(false)], [0.73, 0]);
+  const E = Array.from({ length: 320 }, (_, i) => h('Jh Th', { o: [['p' + i % 40, 'BTN', '올인']], dec: { pos: 'BB', sh: ['BTN'], action: '올인', d: -5 } })); assert.match(B.health({ now, rows: E, playing: false, S: B.load() }).find(x => x.k === 'model').text, /예측 −5.00bb · 실제 −5.00bb/);   // 스스로 점검은 잭팟 없이 그대로
+});

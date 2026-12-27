@@ -1,6 +1,6 @@
 // 전략 시험과 스스로 점검 — 계산만 함. 읽기·쓰기·명령은 wpl.mjs 의 auto-tick(10분마다)이 함
 //   자리마다 시험 하나. 닉네임으로 상대를 반씩 나눠 절반은 지금 전략(A), 절반은 새 전략(B)으로 침. 게임 컴퓨터가 두 전략의 답을 모두 기록함
-//   두 답이 갈린 판에서 올인을 택한 편의 실제 결과(운 뺀 값 − 접었을 때 값)로 견줌. 같은 상대의 판은 묶어서 오차를 잼
+//   두 답이 갈린 판에서 올인을 택한 편의 실제 결과(운 뺀 값 − 접었을 때 값, 잭팟을 노리는 중이면 + 잭팟 몫)로 견줌. 같은 상대의 판은 묶어서 오차를 잼
 export const RULE = { n: 200, who: 25, z: 2.8, stopN: 60, stopZ: 2.5, max: 1000, days: 45, rest: 30 * 864e5, rareN: 500, rare: 0.01, badN: 25, badWho: 10, badZ: 3 };   // bad: 확 나쁘면 60판까지 안 기다림
 /** 지난 판에서 찾아낸 전략의 기준. 한 판의 흔들림이 2~6bb 라 0.1~0.2bb 차이는 실제 판만으로 수천 판이 넘게 걸림(2026-12-26 올인 30,179판으로 잼, 계산과 실제의 차이는 +0.05±0.05bb)
  *  rareN·rare: 지난 판에서 뚜렷했던 전략은 답이 드물게 갈려도 5,000판까지 기다림(패 바꾸기는 200판에 한 번쯤 갈림)
@@ -82,19 +82,33 @@ export function armOf(id, name) { let h = 2166136261; for (const c of `${id}|${n
 /** 판에서 그 시험의 상대 닉네임 */
 export function rival(h, spot) { const at = p => h.o?.find(x => x[1] === p)?.[0]; return spot === 'hu' ? h.o?.[0]?.[0] : spot === 'steal' || spot === 'multi' ? at(h.dec?.sh?.[0]) : spot === 'bb' ? at('SB') : at('BB'); }
 const FOLD = { SB: -0.5, BB: -1 }, gain = h => h.net - (h.lu?.[1] || 0) - (FOLD[h.dec.pos] || 0);
-/** 한 시험의 채점용 판 [{ ms, who, v }] — v 는 새 전략이 지금 전략보다 번 만큼(bb) */
-export function points(rows, run) {
+/** 잭팟 몫(bb) — 내 두 장을 다 써서 스트레이트 플러시가 될 확률 × 방 금액. 올인이 붙어 보드가 끝까지 깔린 판에만 있음
+ *  새 전략을 고를 때 쓴 지난 판 계산에는 이 몫이 들어 있어, 실제 판 점수에도 같은 값을 더함(판 손익에는 상금이 안 들어감)
+ *  금액과 확률은 게임 컴퓨터 parts/ev.mjs 의 JACKPOT_BB·sfProb 와 같아야 함 — next/시험/ab.mjs 가 견줌 */
+export const JACKPOT = { 피쉬: 900, 초보: 370, 중수: 300, 프로: 250 };
+export function sfProb(a, b) {
+  const need = []; for (let hi = 3; hi < 13; hi++) { const w = [0, 1, 2, 3, 4].map(k => (hi - k + 13) % 13); if (a !== b && w.includes(a) && w.includes(b)) need.push(w.filter(r => r !== a && r !== b)); }
+  let c = 0; for (let m = 1; m < 1 << need.length; m++) { const on = need.filter((_, i) => m >> i & 1); c += (on.length % 2 ? 1 : -1) * ({ 3: 1081, 4: 46, 5: 1 }[new Set(on.flat()).size] || 0); }
+  return c / 2118760;
+}
+export function jackpotOf(h) {
+  const [x = '', y = ''] = String(h.me?.[1] || '').split(' '), J = JACKPOT[String(h.lv || '').replace(/\d+$/, '')];
+  if (!J || x.length !== 2 || y.length !== 2 || x[1] !== y[1] || h.me[2] !== '올인' || !(h.lu || h.o?.some(p => p[2] === '올인'))) return 0;
+  return sfProb('23456789TJQKA'.indexOf(x[0]), '23456789TJQKA'.indexOf(y[0])) * J;
+}
+/** 한 시험의 채점용 판 [{ ms, who, v }] — v 는 새 전략이 지금 전략보다 번 만큼(bb). jp: 잭팟을 노리는 중이면 true */
+export function points(rows, run, jp = false) {
   const out = [];
   for (const h of rows) { const d = h.dec, a = d?.ab; if (!a || a[0] !== run.id || a[2] === a[3] || h.net == null || Math.abs(h.net) > 60) continue;
     if (d.action !== '올인' || h.me?.[2] !== '올인') continue;
-    out.push({ ms: h.ms, who: rival(h, run.spot) || '?', v: a[1] === 'B' ? gain(h) : -gain(h) }); }
+    const v = gain(h) + (jp ? jackpotOf(h) : 0); out.push({ ms: h.ms, who: rival(h, run.spot) || '?', v: a[1] === 'B' ? v : -v }); }
   return out.sort((a, b) => a.ms - b.ms);
 }
 /** 지금 시험마다 실제로 친 판 — n 시험에 들어간 판, a·b 지금/새 전략으로 친 판, diff 두 답이 달랐던 판, last 그중 최근 것 */
-export function tally(rows, runs, keep = 5) {
+export function tally(rows, runs, jp = false, keep = 5) {
   const T = Object.fromEntries(runs.map(r => [r.id, { n: 0, a: 0, b: 0, diff: 0, last: [] }])), sp = Object.fromEntries(runs.map(r => [r.id, r.spot]));
   for (const h of rows) { const a = h.dec?.ab, t = a && T[a[0]]; if (!t) continue; t.n++; t[a[1] === 'B' ? 'b' : 'a']++; if (a[2] === a[3]) continue; t.diff++;
-    t.last.push({ ms: h.ms, table: String(h.t || '').replace(/^AoF\s+/, ''), cards: h.me?.[1] || '', pos: h.dec.pos, who: rival(h, sp[a[0]]) || '', a: a[2], b: a[3], arm: a[1], did: h.me?.[2] || '', net: h.net ?? null, luck: h.lu?.[1] ?? null }); }
+    t.last.push({ ms: h.ms, table: String(h.t || '').replace(/^AoF\s+/, ''), cards: h.me?.[1] || '', pos: h.dec.pos, who: rival(h, sp[a[0]]) || '', a: a[2], b: a[3], arm: a[1], did: h.me?.[2] || '', net: h.net ?? null, luck: h.lu?.[1] ?? null, jp: jp ? +jackpotOf(h).toFixed(2) : 0 }); }
   for (const k in T) T[k].last = T[k].last.sort((x, y) => y.ms - x.ms).slice(0, keep); return T;
 }
 const mean = P => P.length ? P.reduce((s, p) => s + p.v, 0) / P.length : 0;
@@ -131,7 +145,7 @@ export function turn(S, cfg, rows, now) {
   for (const r of [...S.runs]) {
     if (/sb|bb/.test(r.spot) && r.key !== JSON.stringify(cfg.lv5Start || {})) { end(S, r, 'moved', null, now); continue; }   // 사람이 기준을 바꾸면 처음부터
     if (!reach(optOf(r.spot, r.opt, S)?.[4])) { end(S, r, 'moved', null, now); continue; }
-    const s = stat(points(rows, r)), m = S.made.find(x => x.id === r.opt), used = rows.reduce((a, h) => a + (h.dec?.ab?.[0] === r.id ? 1 : 0), 0), v = verdict(s, r, now, m, used); S.res[r.id] = { n: s.n, who: s.who, m: +s.m.toFixed(3), se: Number.isFinite(s.se) ? +s.se.toFixed(3) : null };
+    const s = stat(points(rows, r, cfg.jackpot === true)), m = S.made.find(x => x.id === r.opt), used = rows.reduce((a, h) => a + (h.dec?.ab?.[0] === r.id ? 1 : 0), 0), v = verdict(s, r, now, m, used); S.res[r.id] = { n: s.n, who: s.who, m: +s.m.toFixed(3), se: Number.isFinite(s.se) ? +s.se.toFixed(3) : null };
     if (S.on && !v && r.opt[0] !== 'm' && s.n < RULE.stopN && nextOpt(S, r.spot, cfg, now)?.[0][0] === 'm') { end(S, r, 'moved', null, now); continue; }   // 지난 판에서 나아 보인 것을 먼저 시험
     if (!v || !S.on) continue; const o = optOf(r.spot, r.opt, S), l = end(S, r, v, S.res[r.id], now);
     if (v === 'win') { if (o[4]) { S.rules = [...S.rules, { id: o[0], spot: r.spot, when: o[4], set: o[2] }].slice(-30); l.rule = o[0]; } else if (o[3]) { const to = o[3](cfg), k = Object.keys(to)[0]; l.back = { [k]: cfg[k] ?? {} }; l.to = to; Object.assign(patch, to); cfg = { ...cfg, ...to }; } else { l.was = S.cur[r.spot] || null; S.cur[r.spot] = r.opt; } }
