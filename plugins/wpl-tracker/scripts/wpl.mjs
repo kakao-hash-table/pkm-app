@@ -305,7 +305,7 @@ const findRun = () => { const r = readJ(FINDCFG, null)?.run; try { return r && p
 function findState() { const o = readJ(FIND, null), last = readJ(FINDCFG, null)?.last || 0; return { on: !!findRun(), last, err: readJ(FINDCFG, null)?.err || null, ...(o?.at ? { at: o.at, hands: o.hands, tried: o.tried, found: (o.found || []).length } : {}) }; }
 /** 전략별 히스토리와 요즘 결과 나눠 보기 — 장부가 바뀐 뒤 10분에 한 번만 다시 셈 */
 function strategyView() {
-  const L = LG.open(DATA), lab = LAB.load((readKeep(AUTO, {}) || {}).lab), adds = LAB.adopted(lab), jp = cfgOf(readJ(SNAP))?.jackpot === true, key = `3|${jp}|${adds.length}|${lab.runs.map(r => r.id).join()}|${(() => { try { return fs.statSync(L.STATE).mtimeMs; } catch { return 0; } })()}`, c = readJ(ERAC, null);
+  const L = LG.open(DATA), lab = LAB.load((readKeep(AUTO, {}) || {}).lab), adds = LAB.adopted(lab), jp = lab.jp === true, key = `3|${jp}|${adds.length}|${lab.runs.map(r => r.id).join()}|${(() => { try { return fs.statSync(L.STATE).mtimeMs; } catch { return 0; } })()}`, c = readJ(ERAC, null);
   if (c?.key === key) return { ok: true, ...c.v, lab: LAB.view(lab), find: findState(), map: readJ(FINDMAP, null) };
   const now = Date.now(), all = [...L.rows()], v = { at: now, exp: LAB.tally(all, lab.runs, jp), eras: ER.byEra(all, adds), review: RV.review(all.filter(h => now - h.ms < 14 * 864e5), now) };
   fs.mkdirSync(CACHE, { recursive: true }); fs.writeFileSync(`${ERAC}.${process.pid}`, JSON.stringify({ key, v })); fs.renameSync(`${ERAC}.${process.pid}`, ERAC); return { ok: true, ...v, lab: LAB.view(lab), find: findState(), map: readJ(FINDMAP, null) };

@@ -141,11 +141,11 @@ export function abOf(S) { const on = S.on && !S.hold, base = baseOf(S), rules = 
 
 /** 한 차례 — S 를 고치고 보낼 설정 조각을 돌려줌(없으면 null). send 가 성공해야 S 를 저장함 */
 export function turn(S, cfg, rows, now) {
-  const patch = {}; S.res = {};
+  const patch = {}; S.res = {}; S.jp = cfg.jackpot === true;   // 이번 채점에 잭팟 몫을 더했는지 — 화면은 이 값을 따름(게임 컴퓨터가 꺼져 설정을 못 읽어도 보이는 점수와 설명이 맞게)
   for (const r of [...S.runs]) {
     if (/sb|bb/.test(r.spot) && r.key !== JSON.stringify(cfg.lv5Start || {})) { end(S, r, 'moved', null, now); continue; }   // 사람이 기준을 바꾸면 처음부터
     if (!reach(optOf(r.spot, r.opt, S)?.[4])) { end(S, r, 'moved', null, now); continue; }
-    const s = stat(points(rows, r, cfg.jackpot === true)), m = S.made.find(x => x.id === r.opt), used = rows.reduce((a, h) => a + (h.dec?.ab?.[0] === r.id ? 1 : 0), 0), v = verdict(s, r, now, m, used); S.res[r.id] = { n: s.n, who: s.who, m: +s.m.toFixed(3), se: Number.isFinite(s.se) ? +s.se.toFixed(3) : null };
+    const s = stat(points(rows, r, S.jp)), m = S.made.find(x => x.id === r.opt), used = rows.reduce((a, h) => a + (h.dec?.ab?.[0] === r.id ? 1 : 0), 0), v = verdict(s, r, now, m, used); S.res[r.id] = { n: s.n, who: s.who, m: +s.m.toFixed(3), se: Number.isFinite(s.se) ? +s.se.toFixed(3) : null };
     if (S.on && !v && r.opt[0] !== 'm' && s.n < RULE.stopN && nextOpt(S, r.spot, cfg, now)?.[0][0] === 'm') { end(S, r, 'moved', null, now); continue; }   // 지난 판에서 나아 보인 것을 먼저 시험
     if (!v || !S.on) continue; const o = optOf(r.spot, r.opt, S), l = end(S, r, v, S.res[r.id], now);
     if (v === 'win') { if (o[4]) { S.rules = [...S.rules, { id: o[0], spot: r.spot, when: o[4], set: o[2] }].slice(-30); l.rule = o[0]; } else if (o[3]) { const to = o[3](cfg), k = Object.keys(to)[0]; l.back = { [k]: cfg[k] ?? {} }; l.to = to; Object.assign(patch, to); cfg = { ...cfg, ...to }; } else { l.was = S.cur[r.spot] || null; S.cur[r.spot] = r.opt; } }
@@ -185,7 +185,7 @@ export function health({ now, rows, playing, judge, collected, S }) {
 }
 /** 점검에 걸리면 시험만 쉼. 채택한 값은 그대로 둠 */
 export const holdOf = H => H.filter(x => x.stop && x.ok === false).map(x => x.name).join(', ');
-export const view = S => ({ on: S.on, hold: S.hold, health: S.health, rule: RULE, past: PAST,
+export const view = S => ({ on: S.on, hold: S.hold, jp: S.jp === true, health: S.health, rule: RULE, past: PAST,
   spots: Object.keys(OPTS).map(k => { const r = S.runs.find(x => x.spot === k), nm = id => { const o = optOf(k, id, S); return o ? `${o[4] ? `${whenText(o[4], k)} — ` : ''}${o[1]}` : id; }, own = S.rules.filter(x => x.spot === k).map(x => nm(x.id)); return { spot: k, name: SPOTS[k], use: [{ name: optOf(k, curOf(S, k), S)?.[1], desc: descOf(optOf(k, curOf(S, k), S)) }, ...S.rules.filter(x => x.spot === k).map(x => { const o = optOf(k, x.id, S); return { name: o?.[1] || x.id, when: whenText(x.when, k), desc: descOf(o || [x.id, '', x.set]) }; })], cur: [nm(curOf(S, k)), ...own].join(' / '), wait: S.made.filter(m => m.spot === k && reach(m.when) && !S.log.some(l => l.opt === m.id) && r?.opt !== m.id && !S.rules.some(x => x.id === m.id)).map(m => ({ name: nm(m.id), at: m.at, est: m.est, ch: m.ch })), run: r ? { id: r.id, to: nm(r.opt), name: optOf(k, r.opt, S)?.[1] || r.opt, when: whenText(optOf(k, r.opt, S)?.[4], k), desc: descOf(optOf(k, r.opt, S)), at: r.at, need: S.made.find(m => m.id === r.opt)?.z >= PAST.z ? PAST.n : RULE.n, past: (m => m && { est: m.est, ch: m.ch })(S.made.find(m => m.id === r.opt)), ...(S.res[r.id] || { n: 0, who: 0 }) } : null }; }),
   log: S.log.slice(-20).reverse().map(l => ({ ...l, name: SPOTS[l.spot], to: (o => o ? `${o[4] ? `${whenText(o[4], l.spot)} — ` : ''}${o[1]}` : l.opt)(optOf(l.spot, l.opt, S)) })) });
 /** 알림에 낼 소식 — 새로 만든 전략과 끝난 시험만, 새것부터 */

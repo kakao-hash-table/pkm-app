@@ -115,7 +115,7 @@ test('잭팟 몫: 보드가 깔린 판의 이어지는 같은 무늬에만, 노�
   assert.deepEqual([J('Jh Th', { lv: '중수1' }), J('Jh Th', { lv: '마스터' }), J('Jh Th', { lu: null }), J('Jh Th', { lu: null, o: [['가', 'BTN', '폴드']] }), J('Jh Th', { me: ['BB', 'Jh Th', '폴드'] })], [0.59, 0, 0.73, 0, 0]);
   const v = (x, jp) => +B.points([x], run, jp)[0].v.toFixed(2), a = h('Jh Th', { dec: { ...h('').dec, ab: ['steal-1', 'A', '올인', '폴드'] } });
   assert.deepEqual([v(h('Jh Th')), v(h('Jh Th'), true), v(a), v(a, true), v(h('Kh 2h'), true)], [-5, -4.27, 5, 4.27, -5]);
-  const S = jackpot => { const s = B.load({ on: true, runs: [{ ...run, opt: 's2', cur: 's0', at: now }] }); B.turn(s, { jackpot }, [h('Jh Th')], now); return s.res['steal-1'].m; }; assert.deepEqual([S(true), S(false), S(undefined)], [-4.269, -5, -5]);
+  const S = jackpot => { const s = B.load({ on: true, runs: [{ ...run, opt: 's2', cur: 's0', at: now }] }); B.turn(s, { jackpot }, [h('Jh Th')], now); return [s.res['steal-1'].m, B.view(s).jp]; }; assert.deepEqual([S(true), S(false), S(undefined)], [[-4.269, true], [-5, false], [-5, false]]); assert.equal(B.view(B.load()).jp, false);   // 화면은 마지막 채점에 쓴 값을 따름
   const t = jp => B.tally([h('Jh Th')], [run], jp)['steal-1'].last[0].jp; assert.deepEqual([t(true), t(false)], [0.73, 0]);
   const E = Array.from({ length: 320 }, (_, i) => h('Jh Th', { o: [['p' + i % 40, 'BTN', '올인']], dec: { pos: 'BB', sh: ['BTN'], action: '올인', d: -5 } })); assert.match(B.health({ now, rows: E, playing: false, S: B.load() }).find(x => x.k === 'model').text, /예측 −5.00bb · 실제 −5.00bb/);   // 스스로 점검은 잭팟 없이 그대로
 });
