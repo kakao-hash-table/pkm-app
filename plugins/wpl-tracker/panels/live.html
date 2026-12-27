@@ -930,7 +930,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     if (r?.phase === 'leave') return seated ? `쉬기 전에 방 비우는 중 · ${seated}방 남음` : '쉬기 전에 빈 방인지 확인하는 중';
     if (r?.phase === 'quit') return 'WPL을 끄는 중';
     if (r?.phase === 'rest') return r.until > Date.now() ? `쉬는 중 · ${clockOf(r.until)}에 WPL을 다시 켜요 (${mins(r.until - Date.now())} 남음)` : '쉬는 시간이 끝났어요 · WPL을 곧 켜요';
-    if (r?.phase === 'start') return r.why ? 'WPL을 다시 켜지 못했어요' : `WPL을 켜는 중 · ${secs(Math.max(0, Math.round((Date.now() - r.at) / 1000)))}째`;
+    if (r?.phase === 'start') return /주세요/.test(r.why || '') ? 'WPL을 다시 켜지 못했어요' : r.stuck || r.why ? `WPL을 닫고 다시 켜는 중 · ${(r.stuck || 0) + 1}번째` : `WPL을 켜는 중 · ${secs(Math.max(0, Math.round((Date.now() - r.at) / 1000)))}째`;
     switch (st.phase) {
       case 'off': return seated ? `꺼짐 · 이번 판 끝나고 ${seated}개 방에서 나가는 중` : '꺼짐';
       case 'outside': return seated ? '시간대 밖 · 이번 판 끝나고 나가는 중' : `시간대 밖 · ${c.from || cfg.from}에 다시 시작해요`;
