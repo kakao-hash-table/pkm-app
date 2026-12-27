@@ -1014,7 +1014,7 @@ async function cumBars() {
     let got = null; for (const h of HOSTS) { const r = await vmRun(h.host, `-e "eval(Buffer.from('${b64(PIG_JS)}','base64').toString())"`); if (r.error) { stale = r.error; continue; } try { const d = JSON.parse(r.out.split('\n').pop()); if (Array.isArray(d.g)) { got = d; break; } } catch { stale = '피기 기록을 읽지 못했어요'; } }
     if (got) { stale = null; pig = { at: Date.now(), ...got }; try { writeC(PF, pig); } catch {} }
   }
-  const L = LG.open(DATA), old = readJ(CF), was = old.v === 2 ? old.days || {} : {}, days = {}, now = LG.kstDay(Date.now()), G = pig.g || [], live = Date.parse(pig.from || '') || Infinity;
+  const L = LG.open(DATA), old = readJ(CF), was = old.v === 3 ? old.days || {} : {}, days = {}, now = LG.kstDay(Date.now()), G = pig.g || [], live = Date.parse(pig.from || '') || Infinity;
   const dayOf = x => x[1].length === 10 ? x[1] : LG.kstDay(Date.parse(x[1])), sig = f => { try { const s = fs.statSync(f); return `${s.size}:${Math.round(s.mtimeMs)}`; } catch { return ''; } };
   for (const day of L.days()) {
     const mine = G.filter(x => dayOf(x) === day), key = [sig(path.join(L.RAW, 'day', `${day}.jsonl.gz`)) || sig(path.join(L.OLD, `${day}.jsonl.gz`)), mine.length, Math.round(mine.reduce((a, x) => a + x[2], 0)), pig.from || ''].join('|');
@@ -1022,7 +1022,7 @@ async function cumBars() {
     const rows = L.day(day), at = new Map(mine.length ? rows.filter(h => h.id).map(h => [h.id, h.ms]) : []);
     days[day] = { key, line: LG.dayLine(rows, day === now ? 240 : 60), bars: LG.hourBars(rows, mine.map(([id, d, w]) => [at.get(id) || (d.length === 10 ? Date.parse(`${d}T12:00:00+09:00`) : Date.parse(d)), w])), last: rows.at(-1)?.ms || 0, old: rows.filter(h => h.lv !== '헤즈업' && h.ms < live).length };
   }
-  if (Object.keys(days).some(d => days[d] !== was[d])) try { writeC(CF, { v: 2, days }); } catch {}
+  if (Object.keys(days).some(d => days[d] !== was[d])) try { writeC(CF, { v: 3, days }); } catch {}
   const list = Object.keys(days).sort(), gap = pig.g ? list.map(d => [d, days[d].old - (pig.k?.[d] || 0)]).filter(([, n]) => n > 0) : [];
   // 실제와 실력 선: 운을 못 잰 승부가 5% 넘는 날(12/11까지)은 실력 선이 틀어지므로 그 뒤부터만
   let k = list.length; while (k && days[list[k - 1]].line.un <= days[list[k - 1]].line.sd * .05) k--;

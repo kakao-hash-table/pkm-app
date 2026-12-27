@@ -188,20 +188,20 @@ export function joinBars(days) {
 const even = (a, max) => { const step = (a.at(-1)?.[0] || 0) / max; let next = 0; return a.filter((p, i) => i === a.length - 1 || (p[0] >= next && ((next = p[0] + step), true))); };
 /** 그날 장부 → { pts: [[판, 시각, 실제 bb, 운 bb, 실제 원, 운 원], …], q: 운 뺀 값의 제곱합 [bb, 100만 원], sd: 승부, un: 운을 못 잰 승부, lv: { 등급: [판, bb, 운] } } */
 export function dayLine(rows, max = 60) {
-  const pts = [], q = [0, 0], lv = {}, v = [0, 0, 0, 0]; let sd = 0, un = 0;
+  const pts = [], q = [0, 0], rk = [0, 0], lv = {}, v = [0, 0, 0, 0]; let sd = 0, un = 0;
   for (const h of rows.filter(h => h.lv !== '헤즈업' && Number.isFinite(h.net * h.bb)).sort((x, y) => x.ms - y.ms)) {
-    const lu = h.lu || (h.lu === undefined && h.lk) || null, k = lu ? lu[1] : 0, o = lv[String(h.lv).replace(/\d+$/, '')] ||= [0, 0, 0];
+    const lu = h.lu || (h.lu === undefined && h.lk) || null, k = lu ? lu[1] : 0, r = h.rake ?? h.lk?.[2] ?? 0, o = lv[String(h.lv).replace(/\d+$/, '')] ||= [0, 0, 0, 0];
     if (h.me?.[2] === '올인' && (h.o || h.o2 || []).some(p => p[2] === '올인')) { sd++; if (!lu) un++; }
-    [h.net, k, h.net * h.bb, k * h.bb].forEach((x, i) => { v[i] += x; }); q[0] += (h.net - k) ** 2; q[1] += ((h.net - k) * h.bb / 1e6) ** 2; o[0]++; o[1] += h.net; o[2] += k; pts.push([pts.length + 1, h.ms, ...v]);
+    [h.net, k, h.net * h.bb, k * h.bb].forEach((x, i) => { v[i] += x; }); q[0] += (h.net - k) ** 2; q[1] += ((h.net - k) * h.bb / 1e6) ** 2; rk[0] += r; rk[1] += r * h.bb; o[0]++; o[1] += h.net; o[2] += k; o[3] += r; pts.push([pts.length + 1, h.ms, ...v]);
   }
-  return { pts: even(pts, max).map(p => p.map((x, i) => i < 2 ? x : +x.toFixed(i < 4 ? 2 : 0))), q, sd, un, lv };
+  return { pts: even(pts, max).map(p => p.map((x, i) => i < 2 ? x : +x.toFixed(i < 4 ? 2 : 0))), q, rk, sd, un, lv };
 }
-/** 날마다 0에서 시작한 선을 이어 붙임 → { from, pts, dev: 한 판의 흔들림(표준편차) [bb, 원], sd, un } */
+/** 날마다 0에서 시작한 선을 이어 붙임 → { from, pts, dev: 한 판의 흔들림(표준편차) [bb, 원], rk: 낸 레이크 [bb, 원](손익에서 이미 빠져 있음), sd, un } */
 export function joinLines(days, max = 240) {
-  const out = [], q = [0, 0]; let at = [0, 0, 0, 0, 0], sd = 0, un = 0;
-  for (const d of days) { for (const [n, ms, ...v] of d.pts) out.push([at[0] + n, ms, ...v.map((x, i) => at[i + 1] + x)]); if (d.pts.length) { const e = out.at(-1); at = [e[0], ...e.slice(2)]; } q[0] += d.q[0]; q[1] += d.q[1]; sd += d.sd; un += d.un; }
+  const out = [], q = [0, 0], rk = [0, 0]; let at = [0, 0, 0, 0, 0], sd = 0, un = 0;
+  for (const d of days) { for (const [n, ms, ...v] of d.pts) out.push([at[0] + n, ms, ...v.map((x, i) => at[i + 1] + x)]); if (d.pts.length) { const e = out.at(-1); at = [e[0], ...e.slice(2)]; } q[0] += d.q[0]; q[1] += d.q[1]; rk[0] += d.rk[0]; rk[1] += d.rk[1]; sd += d.sd; un += d.un; }
   const n = at[0], dev = (sum, sq) => n ? Math.sqrt(Math.max(0, sq / n - (sum / n) ** 2)) : 0;
-  return { from: out[0]?.[1] || null, pts: even(out, max).map(p => p.map((x, i) => i < 2 ? x : +x.toFixed(i < 4 ? 1 : 0))), dev: [dev(at[1] - at[2], q[0]), dev((at[3] - at[4]) / 1e6, q[1]) * 1e6], sd, un };
+  return { from: out[0]?.[1] || null, pts: even(out, max).map(p => p.map((x, i) => i < 2 ? x : +x.toFixed(i < 4 ? 1 : 0))), dev: [dev(at[1] - at[2], q[0]), dev((at[3] - at[4]) / 1e6, q[1]) * 1e6], rk, sd, un };
 }
 
 /* ── 상대별 누적 (전에 게임 컴퓨터의 opp-stats.mjs 가 내던 것과 같은 꼴) ── */
