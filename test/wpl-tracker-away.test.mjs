@@ -27,6 +27,7 @@ test('까닭과 덧붙는 말', () => {
   assert.equal(w({ why: 'none', act: undefined, jd: 70 }).why, '답이 안 나왔어요 · 판단 서버가 멈춰 있었어요'); assert.equal(w({ why: 'none', act: undefined, jd: 9 }).why, '답이 안 나왔어요');
   assert.equal(w({ why: 'stall', act: undefined, stall: 20400, skip: 3 }).why, '컴퓨터가 20초 멈췄어요 · 그동안 3판 지나감'); assert.equal(w({ stall: 6000, left: 1 }).why, '답은 나왔는데 버튼이 안 눌렸어요 · 컴퓨터가 6초 멈췄어요 · 올인할 판 · 비운 채 방이 닫힘');
   assert.equal(w({ why: 'gap', act: undefined, stall: 15000, own: 1 }).why, '기록이 끊긴 사이에 바뀌어 까닭을 몰라요'); assert.equal(w({ why: 'none', act: undefined, stall: 6000, own: 1 }).why, '답이 안 나왔어요');
+  assert.equal(w({ tap: 3, see: 717, act: '폴드' }).why, '버튼을 3번 눌렀는데 안 먹혔어요 · 접을 판'); assert.equal(w({ why: 'blind', see: 11500, tap: 1 }).why, '내 차례를 12초 늦게 알아챘어요 · 올인할 판'); assert.equal(w({ why: 'blind' }).why, '내 차례를 끝까지 못 알아챘어요 · 올인할 판'); assert.equal(w({ why: 'nobtn', act: '폴드' }).why, '내 차례인데 게임이 버튼을 안 켰어요 · 접을 판');
   assert.match(w({ why: 'self', act: undefined }).why, /횟수에는 안 넣어요/); assert.equal(w({ only: 1, ms: 0 }).ms, '안 비움'); assert.equal(w({ why: '새 까닭', act: undefined }).why, '까닭을 몰라요');
   assert.equal(w({ at: T(23, 5, 0, 27) }).at, '12.27 23:05');
 });
