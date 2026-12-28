@@ -1307,7 +1307,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   // 이 사람에게서 나오는 기대: 테이블 기대를 '누구와 주고받는 돈'으로 나눈 것 — 한 테이블의 상대를 모두 더하면 테이블 기대
   const POS_KO = { CO: '컷오프', BTN: '버튼', SB: '스몰', BB: '빅' }, ev1 = v => `<b class="num ${tone(v)}">${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}</b>`;
   const evsHtml = (o, t) => { const e = o.evs; if (!e) return t.evPending ? '<span class="xe mute">이 사람에게서 나올 기대를 계산 중이에요</span>' : '';
-    const d = e.ev - e.pool; return `<span class="xe">이 자리 기대 ${ev1(e.ev)} <small>${e.avg ? '기록이 적어 방 평균으로 계산' : Math.abs(d) < .3 ? '평균 상대와 비슷해요' : `평균 상대보다 <span class="num">${Math.abs(d).toFixed(1)}</span> ${d > 0 ? '좋아요' : '나빠요'}`}</small></span>`; };
+    const d = e.ev - e.pool; return `<span class="xe">이 자리 기대 ${ev1(e.ev)} <small>${e.avg ? `기록이 적어 ${e.avg === 2 ? '처음 보는 사람' : '방'} 평균으로 계산` : Math.abs(d) < .3 ? '평균 상대와 비슷해요' : `평균 상대보다 <span class="num">${Math.abs(d).toFixed(1)}</span> ${d > 0 ? '좋아요' : '나빠요'}`}</small></span>`; };
   const evsPos = o => { const B = o.evs?.by; if (!B?.length) return ''; const R = ['CO', 'BTN', 'SB', 'BB'].map(p => B.find(x => x[0] === p)).filter(Boolean);
     return `<table class="xt num"><caption>내 자리별로 이 사람에게서 나오는 기대 (100판당 bb)</caption><thead><tr>${R.map(x => `<th scope="col">내가 ${POS_KO[x[0]]}</th>`).join('')}</tr></thead><tbody><tr>${R.map(x => `<td>${ev1(x[2])}<small>상대 ${POS_KO[x[1]]}</small></td>`).join('')}</tr></tbody></table>`; };
 
