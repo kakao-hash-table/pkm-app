@@ -655,7 +655,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   $('#score').addEventListener('toggle', e => { const c = e.target.dataset?.sc; if (c && scOpen) scOpen[e.target.open ? 'add' : 'delete'](c); }, true);
   function drawScore() {
     const P = cfg.perCh || {}, by = cfg.minMixBy || {}; scOpen ||= new Set();
-    for (const [t, id, out, gap] of [['', '#mx0', '#mx-out', 2], [':2', '#mx1', '#mx-out1', 1]]) { const v = mxBase(t); $(id).textContent = scTxt(v); $(out).textContent = `앉은 뒤엔 ${scTxt(v - gap)} 밑으로 3판이나 2분 이어지면 나가요`;
+    for (const [t, id, out, gap] of [['', '#mx0', '#mx-out', 3], [':2', '#mx1', '#mx-out1', 2]]) { const v = mxBase(t); $(id).textContent = scTxt(v); $(out).textContent = `앉은 뒤엔 ${scTxt(v - gap)} 밑으로 3판이나 2분 이어지면 나가요`;
       for (const d of [-1, 1]) document.querySelector(`[data-mxk="${t}"][data-d="${d}"]`).disabled = d < 0 ? v <= MX_MIN : v >= MX_MAX; }
     const step = (k, name, who) => { const v = mxOf(k), own = k in by; return `<li class="${own ? '' : 'zero'}"><div class="n"><b>${name}</b><small>${own ? '따로 정함' : '위 기본값'}</small></div>
       <div class="step"><button type="button" data-mxk="${esc(k)}" data-d="-1" aria-label="${esc(who)} 입장 기준 낮추기"${v <= MX_MIN ? ' disabled' : ''}>−</button><output class="num" aria-label="${esc(who)} 입장 기준">${scTxt(v)}</output><button type="button" data-mxk="${esc(k)}" data-d="1" aria-label="${esc(who)} 입장 기준 높이기"${v >= MX_MAX ? ' disabled' : ''}>+</button></div></li>`; };
@@ -685,7 +685,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   function drawAlone() {
     const n = cfg.aloneMax || 0; $('#al-out').textContent = `${n}개`;
     for (const b of document.querySelectorAll('[data-al]')) { const off = +b.dataset.al < 0 ? n <= 0 : n >= 4; if (off && document.activeElement === b) document.querySelector(`[data-al="${-b.dataset.al}"]`).focus({ preventScroll: true }); b.disabled = off; }
-    $('#h-alone').textContent = n ? `들어갈 만한 방이 없을 때 빈 방을 ${n}개까지 열고 기다려요. 이보다 많아지면 2분쯤 뒤에 나가요` : '빈 방에는 새로 안 들어가요. 혼자 남은 방은 2분쯤 뒤에 나가요';
+    $('#h-alone').textContent = n ? `들어갈 만한 방이 없을 때 빈 방을 ${n}개까지 열고 기다려요. 이보다 많아지면 2분쯤 뒤에 나가요. 중수에서는 혼자 기다리지 않아요` : '빈 방에는 새로 안 들어가요. 혼자 남은 방은 2분쯤 뒤에 나가요';
   }
   let lv5Html = '';
   function drawLv5() {
