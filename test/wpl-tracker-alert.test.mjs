@@ -14,6 +14,7 @@ const run = (warn, cfg = {}, old = {}) => {
 
 test('쉬었다 하기 경고 두 가지는 무슨 일인지 제목만 봐도 갈린다', () => {
   const [a] = run([{ key: 'rest', text: '가' }]), [b] = run([{ key: 'norest', text: '나' }]);
+  assert.deepEqual(run([{ key: 'seat', text: '가' }, { key: 'play', text: '나' }, { key: 'lag', text: '다' }]).map(x => [x.title, x.meta[0]]), [['자리관리 매크로가 멈춰 있어요', '가'], ['플레이 매크로가 멈춰 있어요', '나'], ['게임이 자꾸 밀려요', '다']]);
   assert.deepEqual([a.title, a.meta[0]], ['WPL을 다시 켜지 못했어요', '가']); assert.deepEqual([b.title, b.meta[0]], ['WPL을 끄지 못해 이번엔 못 쉬었어요', '나']);
 });
 test('제목이 정해지지 않은 경고도 빠뜨리지 않고, 자동 운영이 꺼져 있으면 알리지 않는다', () => {
