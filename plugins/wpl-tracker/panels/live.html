@@ -106,7 +106,7 @@ input[type=time]{font:inherit;padding:8px 10px;border:1px solid var(--line);bord
 .per .n{flex:1;min-width:0}.per .n b{display:block}.per .n small{display:block;color:var(--mute);font-size:13px}
 .per li.no .n{opacity:.6}.per .step button{width:44px;height:44px;font-size:20px}.per .step output{min-width:48px;font-size:17px}
 .per li.zero .step output{color:var(--mute);font-weight:600;font-size:15px}
-.sc{border-bottom:1px solid var(--line)}.sc summary{display:flex;align-items:center;gap:10px;min-height:48px;cursor:pointer;list-style:none}.sc summary::-webkit-details-marker{display:none}.sc summary::after{content:'▾';color:var(--mute)}.sc[open] summary::after{content:'▴'}.sc summary b{flex:1}.sc .per{padding-left:14px}.sc .lnk{margin:0 0 8px 10px}
+.sc{border-bottom:1px solid var(--line)}.sc summary{display:flex;align-items:center;gap:10px;min-height:48px;cursor:pointer;list-style:none}.sc summary::-webkit-details-marker{display:none}.sc summary::after{content:'▾';color:var(--mute)}.sc[open] summary::after{content:'▴'}.sc summary b{flex:1}.sc .per{padding-left:14px}.aw{margin-top:8px;padding:0 10px;border:0;border-radius:12px;background:var(--card)}.aw summary span{font-size:12px}.aw summary b{font-size:15px}.aw summary b.bad{color:var(--warn)}.aw table{margin-bottom:10px}.aw th,.aw td.num{white-space:nowrap}.sc.aw .lnk{margin:0 0 6px -4px;min-height:44px}.sc .lnk{margin:0 0 8px 10px}
 .persum{margin:8px 0 0;font-size:14px;font-weight:600;max-width:none}
 .blb{display:flex;flex-wrap:wrap;gap:6px}.blb button{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:8px;min-height:44px;padding:0 12px;font:inherit;font-size:13px;cursor:pointer}
 .blb button[aria-pressed=true]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
@@ -231,6 +231,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <div style="grid-column:1/-1"><span class="mute">오늘의 피기·잭팟</span><b id="sk-pig" class="num">—</b></div>
     </div>
     <p class="mute small" id="sk-note" hidden></p>
+    <details class="sc aw" id="aw" hidden><summary><span class="mute">자리비움</span><b class="num" id="aw-n"></b></summary><div id="aw-b"></div></details>
     <div class="seg big" role="group" aria-label="내 테이블, 로비, 우편함"><button type="button" data-nv="tb" aria-pressed="true">내 테이블</button><button type="button" data-nv="lob" aria-pressed="false">로비</button><button type="button" data-nv="box" aria-pressed="false">우편함<span id="box-cnt" class="cnt num" hidden></span></button></div>
     <div id="v-tb">
     <h3>최근 올인 <span class="mute small">앉아 있는 방의 최근 5건</span></h3>
@@ -900,6 +901,18 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       read: l ? `${l.n < l.of ? '여기까지 읽음' : '끝까지 읽음'} ${boxDay(l.at, now)} · ${l.n}/${l.of}통` : '', end: l?.endAt ? `가장 빠른 우편 만료 ${boxDay(l.endAt, now)}` : '', unsure: !!l && !l.sure && l.gold > 0,
       took: t && now - t.at < 864e5 ? `${boxDay(t.at, now)}에 ${t.n}통${t.hand ? '이 줄었어요. 게임에서 받았거나 만료된 거예요' : '을 받았어요'}${t.gold ? ` · ${t.sure ? '' : '약 '}${won(t.gold)}` : ''}` : '' };
   };
+  /* 자리비움 (2026-12-28) — X: 컴퓨터마다 { a 자동 운영이 적은 것, run 지금 적고 있는지, who 이름 }, miss: 날짜·채널마다 [올인하기로 한 판, 못 누른 판](판 장부), hit: 고른 채널인지 */
+  const awayView = (X, miss, hit, now) => {
+    const key = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }, short = t => String(t).replace(/^AoF\s+/, ''), dur = ms => secs(Math.max(1, Math.round(ms / 1000)));
+    const A = X.filter(x => x.a), since = A.length ? Math.min(...A.map(x => x.a.since)) : null, T = key(now), WHY = { press: '답은 나왔는데 버튼이 안 눌렸어요', late: '답이 늦게 나왔어요', none: '답이 안 나왔어요', gap: '기록이 끊긴 사이에 바뀌어 까닭을 몰라요', self: '놓친 차례 없이 바뀌었어요. 직접 눌러도 이렇게 나오고, 횟수에는 안 넣어요' };
+    const sum = d => A.reduce((s, x) => { for (const [lv, v] of Object.entries(x.a.days?.[d] || {})) if (hit(lv)) v.forEach((n, i) => { s[i] += n; }); return s; }, [0, 0, 0, 0]), over = n => n ? ` · 시간만 넘김 ${n}번` : '';
+    const open = A.flatMap(x => x.run ? (x.a.open || []).filter(o => hit(short(o.t)) && now - o.at > 3000) : []).sort((a, b) => a.at - b.at)[0], t = sum(T), lost = d => miss?.[d] && Object.entries(miss[d]).filter(([lv]) => hit(lv)).reduce((s, [, v]) => s + v[1], 0);
+    const why = r => [r.why === 'stall' ? '' : WHY[r.why] || '까닭을 몰라요', r.stall > 4000 && !r.own ? `컴퓨터가 ${dur(r.stall)} 멈췄어요` : '', r.why === 'none' && r.jd > 40 ? '판단 서버가 멈춰 있었어요' : '', r.act ? `${r.act === '올인' ? '올인할' : '접을'} 판` : '', r.skip ? `그동안 ${r.skip}판 지나감` : '', r.left ? '비운 채 방이 닫힘' : ''].filter(Boolean).join(' · ');
+    return { bad: !!open, head: open ? `지금 ${short(open.t)} · ${dur(now - open.at)}째` : !A.length ? '아직 기록이 없어요' : t[0] ? `오늘 ${t[0]}번 · 모두 ${dur(t[1])}${over(t[3])}` : `오늘은 없어요${over(t[3])}`,
+      list: A.flatMap(x => (x.a.list || []).map(r => ({ ...r, who: x.who }))).filter(r => hit(short(r.t))).sort((a, b) => b.at - a.at).slice(0, 20).map(r => ({ at: boxDay(r.at, now), room: short(r.t), who: r.who || '', why: why(r), ms: r.only ? '안 비움' : dur(r.ms || 0) })),
+      days: [...new Set([...Object.keys(miss || {}), ...A.flatMap(x => Object.keys(x.a.days || {})), ...(A.length ? [T] : [])])].sort().reverse().slice(0, 14).map(d => { const on = since != null && d >= key(since), v = sum(d), m = lost(d); return [d === T ? '오늘' : `${+d.slice(5, 7)}.${+d.slice(8)}`, on ? `${v[0]}번` : '–', on && v[0] ? dur(v[1]) : '–', m == null ? '–' : `${m}판`]; }),
+      since: since == null ? '' : `자리비움은 ${boxDay(since, now)}부터 적었어요. `, off: A.length > 0 && !A.some(x => x.run) };
+  };
   const BOX = {}, boxes = () => pilots().map(({ h, p }) => { const o = BOX[h.host], j = p.status?.inbox?.job; if (o && (j && j.id !== o.prev || Date.now() - o.at > 120000)) delete BOX[h.host]; return { h, x: p.status?.inbox || null, v: boxView(p.status?.inbox || null, p.runner !== false, Date.now(), p.status?.at, BOX[h.host]) }; });
   const drawSince = () => { for (const el of document.querySelectorAll('#box [data-since]')) { const s = Math.max(0, Math.round((Date.now() - el.dataset.since) / 1000)); el.textContent = ` · ${s < 60 ? `${s}초` : s < 3600 ? `${Math.floor(s / 60)}분` : s < 86400 ? `${Math.floor(s / 3600)}시간` : `${Math.floor(s / 86400)}일`} 전 바뀜`; } };
   function drawBox() {
@@ -913,6 +926,14 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     put('#box-arr', A.map(a => `<tr><td class="num">${boxDay(a.at, Date.now())}</td><td class="num">+${a.n}통${a.who ? `<div class="mute small">${esc(a.who)}</div>` : ''}</td><td>${a.wins?.length ? a.wins.map(w => `<div>${esc(w.kind)} ${esc(String(w.table || '').replace(/^AoF\s+/, ''))} <b class="num">${won(w.amount)}</b></div>`).join('') : `<span class="mute">${a.gap ? '게임이 꺼진 동안 왔어요' : '맞는 당첨이 없어요'}</span>`}</td></tr>`).join(''));
     $('#box-tb').hidden = !A.length; $('#box-none').hidden = !!A.length; drawSince();
   }
+  function drawAway() {
+    const H = (D?.hosts || []).map(h => ({ h, a: h.pilot?.status?.away || h.away || null })), two = H.filter(x => x.a).length > 1, X = H.map(({ h, a }) => ({ a, run: !D.error && !!h.pilot && h.pilot.runner !== false, who: two ? h.label : '' })), v = awayView(X, D?.miss, inCh, Date.now());
+    $('#aw').hidden = !v.days.length; $('#aw-n').textContent = v.head; $('#aw-n').classList.toggle('bad', v.bad);
+    put('#aw-b', `${v.list.length ? `<table class="g boxt" aria-label="최근 자리비움"><thead><tr><th scope="col">시각</th><th scope="col">방과 까닭</th><th scope="col">비운 시간</th></tr></thead><tbody>${v.list.map(r => `<tr><td class="num">${r.at}</td><td>${esc(r.room)}${r.who ? ` <span class="mute small">${esc(r.who)}</span>` : ''}<div class="mute small">${esc(r.why)}</div></td><td class="num">${r.ms}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">아직 적힌 자리비움이 없어요. 생기면 시각과 까닭을 여기에 적어요</p>'}
+      <table class="g num" aria-label="날짜별 자리비움"><thead><tr><th scope="col">날짜</th><th scope="col">자리비움</th><th scope="col">비운 시간</th><th scope="col">놓친 올인</th></tr></thead><tbody>${v.days.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>
+      <p class="hint">내 차례 13초 안에 누르지 못하면 게임이 자리를 비운 것으로 바꿔요. ${v.since}${v.off ? D.error ? '지금은 게임 컴퓨터에 닿지 않아 마지막으로 받은 기록이에요. ' : '지금은 자동 운영이 꺼져 있어 안 적어요. ' : ''}놓친 올인은 올인하기로 했는데 못 누르고 접은 판이고, 판 기록에서 10분마다 세요</p><button type="button" class="lnk" data-aw>프로그램 점검 보기</button>`);
+  }
+  $('#aw-b').addEventListener('click', e => { if (!e.target.closest('[data-aw]')) return; $('[data-gv="check"]').click(); show('map', true); });
   $('#box').addEventListener('click', async e => {
     const b = e.target.closest('button[data-box]'); if (!b || b.getAttribute('aria-disabled') === 'true') return; const { host, box } = b.dataset;
     const o = BOX[host] = { prev: boxes().find(q => q.h.host === host)?.x?.job?.id, at: Date.now(), err: '' }; drawBox();
@@ -1049,7 +1070,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     { const n = tabs.length, s = k => tabs.reduce((a, t) => a + (t[k] || 0) * bbAmt(t.short), 0), v = s('sessBb'); $('#tb-sum').innerHTML = n ? `테이블 ${n}개 합계 <b class="${tone(v)}">${signed(v)}</b> <span class="mute small">실력 ${signed(s('sessSkill'))} · 운 ${signed(s('sessLuck'))}</span>` : ''; }
     $('#tables-empty').hidden = !!tabs.length; $('#tables-empty').textContent = ch !== '전체' && every.length ? `${ch} 채널에 앉은 테이블이 없어요` : '앉은 테이블이 없어요';
     if (nowView === 'lob') drawLob();
-    drawBox();
+    drawBox(); drawAway();
     // 최근 올인: 진행 중인 승부가 맨 위, 이어서 결과를 기다리는 것, 앉은 방의 끝난 승부 — 모두 5건
     const A = aiStep(every, D.moved || [], aiLive, Date.now()), ofCh = a => a.filter(x => inCh(x.table)), on = ofCh(A.on);
     const AL = [...on, ...ofCh(A.wait), ...ofCh(D.moved || [])].slice(0, Math.max(5, on.length)), ah = AL.map(x => alRow(x)).join('');
@@ -1695,7 +1716,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     $('#phase').innerHTML = D.error ? `<div>게임 컴퓨터 값을 읽지 못했어요</div><p class="why">${esc(D.detail || D.error)}</p>`
       : ps.length ? ps.map(({ h, p }) => `<div>${multi ? esc(h.label) + ' · ' : ''}${esc(PHASE(p, p.cfg || {}))}</div>${p.cfg?.on ? restLine(p.status?.rest, p.cfg) : ''}${p.status?.plan?.length && !(p.cfg?.on && p.status.rest && p.status.rest.phase !== 'run') ? `<p class="why num">${p.status.plan.map(x => `${esc(x.ch)} ${x.n}/${x.max}${!x.ok ? ' 보유 부족' : x.skip ? ` 자리 없어 ${Math.ceil(x.skip / 60)}분 건너뜀` : ''}`).join(' · ')}</p>` : ''}${(p.status?.warn || []).map(w => `<p class="why" role="alert"><span class="tag warn">확인 필요</span> ${esc(w.text)}</p>`).join('')}${p.status?.reason ? `<p class="why">${esc(p.status.reason)}</p>` : ''}${watchLine(p.status?.watch)}`).join('')
       : '<div>게임 컴퓨터에 자동 운영이 아직 없어요</div><p class="why">게임 컴퓨터의 aof 스크립트를 업데이트하면 켤 수 있어요</p>';
-    if (D.error) { if (tab === 'now') drawBox(); if (at('opp') && oppView === 'life') drawOpp(); drawCum(); if (at('ht')) drawHt(); drawHa(); drawMapTab(); if (tab === 'tr') drawTr(); drawWho(); if (!$('#tables').children.length) for (const k of ['#ai-empty', '#tables-empty']) { $(k).hidden = false; $(k).textContent = '게임 컴퓨터에 연결되면 보여요'; } return; }   // 누적은 이 Mac 의 판 장부라 게임이 꺼져 있어도 보임
+    if (D.error) { if (tab === 'now') { drawBox(); drawAway(); } if (at('opp') && oppView === 'life') drawOpp(); drawCum(); if (at('ht')) drawHt(); drawHa(); drawMapTab(); if (tab === 'tr') drawTr(); drawWho(); if (!$('#tables').children.length) for (const k of ['#ai-empty', '#tables-empty']) { $(k).hidden = false; $(k).textContent = '게임 컴퓨터에 연결되면 보여요'; } return; }   // 누적은 이 Mac 의 판 장부라 게임이 꺼져 있어도 보임
     ({ now: drawNow, hist: () => ({ rec: drawRec, tab: drawHt, all: drawHa, opp: drawOpp, str: drawStr })[histView](), tr: drawTr, set: drawSet, map: () => { drawMapTab(); } })[tab]();
     drawWho();
     if (tk) termFill();

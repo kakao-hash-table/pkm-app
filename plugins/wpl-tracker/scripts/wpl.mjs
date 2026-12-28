@@ -766,9 +766,11 @@ function noteLobby(s, now = Date.now()) {
 /* 실시간 패널(panels/실시간.html)에 넘기는 한 줄 — 목록(items)이 아니라 화면이 그릴 값만 가볍게 */
 // 실시간 패널 한 벌 — 지금(테이블·사람) · 기록(오늘 보유 그래프·등급별·최근 올인) · 상대(오늘 주고받은 사람). 휴대폰이 0.3초마다 받으니 작게
 const KINDF = path.join(CACHE, 'kinds.json');   // 봇·사람 추정(kinds.mjs) — 장부 갱신이 10분마다 새로 씀
+const MISSF = path.join(CACHE, 'miss-days.json');   // 날짜·채널마다 올인 답을 못 누른 판 — 장부 갱신이 10분마다 새로 씀
+const lastAway = h => { const s = readC(hostFile(h)).good, p = s?.pilot || s?.seat?.pilot; return p?.status?.away || null; };   // 게임 컴퓨터가 꺼졌을 때 보여 줄 마지막 자리비움 기록
 const ageKey = f => { try { return Math.round(fs.statSync(f).mtimeMs); } catch { return 0; } };
 function liveView(s) {
-  if (s.error) return { at: s.at, error: s.error, detail: s.detail || null, hosts: HOSTS.map(h => ({ host: h.host, label: h.label })) };
+  if (s.error) return { at: s.at, error: s.error, detail: s.detail || null, miss: readC(MISSF), hosts: HOSTS.map(h => ({ host: h.host, label: h.label, away: lastAway(h) })) };
   const r1 = x => Math.round(x * 10) / 10;
   const H = readC(HIST, []), key = acctKey(s), today = H.filter(p => p.total != null && dayOf(p.t) === dayOf(s.at) && (p.k || '') === key);
   const op = readC(OPP), day = LG.kstDay(Date.now()), DAY = dayData(op, day, null), O = DAY.opp || {};
@@ -785,7 +787,7 @@ function liveView(s) {
     at: s.at, gold: s.gold, down: s.down || [],
     today: { from: today[0]?.t || null, start: today[0]?.total ?? null, pts: thin(today, 120).map(p => [Date.parse(p.t), p.total]) },
     levels: Object.entries(DAY.lv || {}).filter(([, L]) => L.hands).sort(([, a], [, b]) => b.hands - a.hands).map(([name, L]) => ({ name, unit: L.un ? Math.round(L.amt / L.un) : null, hands: L.hands, bb: r1(L.bb), luck: r1(L.luck || 0), skill: r1(L.bb - (L.luck || 0) + rakeOf(L)), ci: r1(ci95(L.hands)), rake: r1(rakeOf(L)), took: r1(DAY.steal?.[name]?.s || 0), tookN: DAY.steal?.[name]?.sN || 0, gave: r1(DAY.steal?.[name]?.t || 0), gaveN: DAY.steal?.[name]?.tN || 0 })),
-    moved, opps, oppFrom: DAY.from || null,
+    moved, opps, oppFrom: DAY.from || null, miss: readC(MISSF),
     hist: `${FBC.m}|${fbReports().length}|${fbPending(s).map(p => p.table + p.left).join()}`, auto: ageKey(AUTO), map: ageKey(MAPF), kinds: ageKey(KINDF),
     lobby: lobbyView(s),
     prizes: prizeInfo(s).list.slice(0, 10).map(x => ({ at: clock(x.at), table: String(x.table || '').replace(/^AoF\s+/, ''), amount: x.amount, hands: x.hands ?? null, exact: !!x.exact })),

@@ -134,6 +134,15 @@ export function merge({ base = [], r = [], o = [], d = [], l = [], used = new Se
   rows.sort((p, q) => p.ms - q.ms || String(p.t).localeCompare(q.t)); rows.lost = lost;
   return rows;
 }
+/** 날짜·채널마다 [올인하기로 한 판, 그중 누르지 못하고 접은 판] — 실시간 탭 '자리비움'의 날짜별 표. 닫힌 날은 앞에 세어 둔 것을 그대로 씀 */
+export function missDays(L, old = {}, n = 14) {
+  const raw = new Set(L.rawDays()), out = {};
+  for (const d of L.days().slice(-n)) {
+    if (old[d] && !raw.has(d)) { out[d] = old[d]; continue; }
+    const by = out[d] = {}; for (const h of L.day(d)) if (h.dec?.action === '올인') { const a = by[h.lv] ||= [0, 0]; a[0]++; if (h.me?.[2] === '폴드') a[1]++; }
+  }
+  return out;
+}
 export function build(L, now = Date.now()) {
   const today = kstDay(now), done = [], lost = {}, used = new Set(), prev = d => kstDay(Date.parse(`${d}T12:00:00+09:00`) - DAY);
   for (const day of L.rawDays()) {
@@ -300,6 +309,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(file
   try {
     if (hosts.length) for (const r of await update(L, hosts, args.dir, { log: say, extra: (l, t) => { for (const v of l) fresh.push(v); for (const v of t) acts.push(v); } })) say(`${r.host} 원본 ${r.o} · 판단 ${r.d} · 실시간 ${r.l}${r.error ? ` · 오류: ${r.error}` : ''}`);
     for (const [day, n, lost, closed] of build(L)) say(`${day} 장부 ${n}판${lost ? ` · 못 이은 판단 ${lost}` : ''}${closed ? ' · 닫음' : ''}`);
+    try { const MF = path.join(DATA, '.cache', 'miss-days.json'); let old = {}; try { old = JSON.parse(fs.readFileSync(MF, 'utf8')); } catch {} writeAs(MF, JSON.stringify(missDays(L, old))); } catch (e) { say(`놓친 올인 못 셈: ${e.message}`); }
     try { const K = await import('./kinds.mjs'), KF = path.join(DATA, 'kinds-seen.json'), TF = path.join(DATA, '.cache', 'act-times.jsonl'); let A = {}; try { A = JSON.parse(fs.readFileSync(KF, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
       K.addTimes(TF, acts); if (fresh.length) { const at = K.clockOf(L.days().slice(-3).flatMap(d => L.day(d)).map(h => [+h.id, h.ms])); K.addHands(A, fresh.filter(v => v.lv).map(v => ({ ...v, ms: at(v.id) }))); writeAs(KF, JSON.stringify(K.trim(A))); }
       writeAs(path.join(DATA, '.cache', 'kinds.json'), JSON.stringify(K.kinds(A, K.readTimes(TF)))); } catch (e) { say(`봇·사람 추정 못 함: ${e.message}`); }
