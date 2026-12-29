@@ -61,6 +61,27 @@ import * as ST from '../plugins/wpl-tracker/scripts/settle.mjs';
 const C = t => t.split(' ').map(c => '23456789TJQKA'.indexOf(c[0]) * 4 + 'shdc'.indexOf(c[1]));
 test('족보 순서', () => { const v = ['As Ks Qs Js Ts 2d 3c', '9h 9d 9s 9c 2d 3c 4h', '9h 9d 9s 2c 2d 3c 4h', 'As 9s 7s 4s 2s Kd Kc', '5h 4d 3s 2c Ad Kc Kh', '9h 9d 9s Kc 2d 3c 4h', '9h 9d Ks Kc 2d 3c 4h', '9h 9d As Kc 2d 3c 4h', 'Ah Qd 9s 7c 5d 3c 2h'].map(t => ST.rank7(C(t))); assert.deepEqual([...v].sort((a, b) => b - a), v); });
 test('승률이 알려진 값과 같다', () => { for (const [a, b, w] of [['As Ah', 'Ks Kh', 0.826], ['As Ks', 'Qh Qd', 0.461]]) assert.ok(Math.abs(ST.share([C(a), C(b)], 3) - w) < 0.012); });
+test('건 돈이 10bb 가 아니거나 블라인드를 더 낸 판도 운을 채운다 — 이긴 판만 빠지면 운이 실제보다 나빠 보임', () => {
+  const m = { t: 'AoF 초보 [1]', ms: 5, lv: '초보', bb: 1e6 }, near = (a, b, d = 0.3) => assert.ok(Math.abs(a - b) < d, `${a} ≠ ${b}`), e = 0.826, AA = ['BTN', 'As Ah', '올인'], K = (pos, net) => ['갑', pos, '올인', 'Ks Kh', net];
+  near(ST.settle({ ...m, n: 3, net: 10.5, me: AA, o: [K('BB', 10), ['을', '', '폴드', '', 0.5]] }).lu[1], (1 - e) * 20.5);
+  near(ST.settle({ ...m, n: 2, net: 14 * 0.95, me: AA, o: [K('BB', 13.3)] }).lu[1], (1 - e) * 27.3);
+  near(ST.settle({ ...m, n: 2, net: -7.3, me: AA, o: [K('BB', -7.3)] }).lu[1], -e * 14.6 * 0.975);
+  const z = ST.settle({ ...m, n: 3, net: 10, me: AA, o: [K('BB', 9.5), ['을', 'SB', '폴드', '', 0.5]] }); near(z.lu[1], (1 - e) * 20); near(z.rake, e * 0.5, 0.01);
+  assert.equal(ST.settle({ ...m, n: 3, net: 4, me: AA, o: [K('BB', 4), ['을', 'SB', '폴드', '', 0]] }), null);
+  const R = [{ ...m, rn: 7, net: 9.5, lu: ['갑', 5, 0.7], n: 2, me: AA, o: [K('BB', 9.5)] }, { ...m, ms: 9, rn: 7, net: 20.25, lu: null, n: 4, me: AA, o: [K('BB', 10), ['을', 'SB', '올인', '7d 2c', 9.75], ['병', '', '폴드', '', 1]] }]; assert.equal(ST.fillLuck(R), 1); assert.ok(R[1].lx && R[1].lu[1] > 4 && R[1].lu[1] < 9, String(R[1].lu));
+});
+test('운의 폭: 순수한 운으로 굴리면 100일 중 95일이 들어온다(실력의 폭을 쓰면 셋 중 하나가 밖)', () => {
+  let seed = 11, out = 0, old = 0; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, days = 1500, n = 400, w = ST.luck95(n, '초보'), was = 3.5 * Math.sqrt(n);
+  for (let d = 0; d < days; d++) { let s = 0; for (let i = 0; i < n; i++) if (rnd() < 0.185) s += rnd() < 0.5 ? 10 : -10; if (Math.abs(s) > w) out++; if (Math.abs(s) > was) old++; }
+  assert.ok(out / days > 0.025 && out / days < 0.08, `폭 밖 ${out / days}`); assert.ok(old / days > 0.3, `옛 폭 밖 ${old / days}`);
+  const html = fs.readFileSync(new URL('../plugins/wpl-tracker/panels/live.html', import.meta.url), 'utf8'), a = html.indexOf('  const under ='), { under } = new Function(`${html.slice(a, html.indexOf('\n', a))}\nreturn { under };`)(); for (const [z, p] of [[-1.96, 0.025], [0, 0.5], [-2.24, 0.0125], [1.2816, 0.9]]) assert.ok(Math.abs(under(z) - p) < 5e-4, `${z} ${under(z)}`);
+});
+test('셋 이상 승부: 낮게 적힌 내 승률만 바로잡고 운 값은 그대로 둔다', () => {
+  const m = { t: 'AoF 초보 [1]', ms: 5, lv: '초보', bb: 1e6, n: 3, rn: 7, net: -10, me: ['BTN', 'Js Jh', '올인'], o: [['갑', 'SB', '올인', 'Th 5s', -5], ['을', 'BB', '올인', '9c 8c', -5]] }, e = ST.share([C('Js Jh'), C('Th 5s'), C('9c 8c')], 3), luck = -e * 29.25;
+  const bad = { ...m, lu: [['갑', '을'], luck, 0.376] }, good = { ...m, ms: 6, lu: [['갑', '을'], luck, +e.toFixed(3)] }, two = { ...m, ms: 7, n: 2, o: [m.o[0]], lu: ['갑', -14, 0.5] };
+  assert.equal(ST.fixShare(bad), true); assert.ok(Math.abs(bad.lu[2] - e) < 0.02); assert.equal(bad.lu[1], luck); assert.deepEqual(bad.lu[0], ['갑', '을']);
+  assert.equal(ST.fixShare(bad), false); assert.equal(ST.fixShare(good), false); assert.equal(ST.fixShare(two), false); assert.equal(two.lu[2], 0.5);
+});
 test('놓친 판의 운·레이크·블라인드를 채운다', () => {
   const m = { t: 'AoF 초보 [1]', ms: 5, lv: '초보', bb: 1e6, n: 2 }, z = ST.settle({ ...m, net: -10, me: ['SB', 'Qc Jh', '올인'], o: [['갑', 'BB', '올인', 'Ad 4s', -10]] });
   assert.ok(Math.abs(z.lu[1] + 8.46) < 0.25 && Math.abs(z.rake - 0.217) < 0.01);

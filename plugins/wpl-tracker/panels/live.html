@@ -63,7 +63,7 @@ details.ppl{margin-top:2px;font-size:13px}details.ppl summary{color:var(--mute);
 .tag.ev{white-space:nowrap}.tag.mix{white-space:nowrap;font-size:13px;font-weight:700;background:none;border:1px solid currentColor}.tag.mix.up{color:var(--up)}.tag.mix.down{color:var(--down)}.tables .side .tag.ev{margin-left:0}.tag.ev.up{color:var(--up)}.tag.ev.down{color:var(--down)}
 .tag.warn{background:none;border:1px solid var(--warn);color:var(--warn)}
 button.b{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;min-height:40px;padding:0 14px;font:inherit;cursor:pointer;flex:none}
-#st-time:focus{outline:none}#time-ask p{margin:8px 0 0;font-size:14px}#time-ask .acts{display:flex;gap:8px;margin-top:8px}#time-ask button{min-height:44px;font-weight:700}#time-ask .yes{border:0;background:var(--acc);color:#fff}:root[data-theme=dark] #time-ask .yes{color:#17171c}
+#st-time:focus,#st-bi:focus,#st-per:focus,.gask:focus{outline:none}#time-ask p{margin:8px 0 0;font-size:14px}#time-ask .acts{display:flex;gap:8px;margin-top:8px}#time-ask button{min-height:44px;font-weight:700}#time-ask .yes{border:0;background:var(--acc);color:#fff}:root[data-theme=dark] #time-ask .yes{color:#17171c}
 button.b:disabled{opacity:.5;cursor:default}
 .chart{background:var(--card);border-radius:12px;padding:12px}
 .chart svg{display:block;width:100%;height:140px}
@@ -75,7 +75,7 @@ button.b:disabled{opacity:.5;cursor:default}
 .chart .pick{font-size:13px;margin-top:6px;min-height:1.4em}.chart .ext{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;margin-top:2px}
 .cbar{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}.cbar b.v{display:block;font-size:22px;line-height:1.3}#cum .seg,#eq .seg{background:var(--line)}#cum .seg button,#eq .seg button{min-height:44px}#cum svg{height:220px;margin-top:8px}#cum svg text{font-size:11px;fill:var(--mute)}
 :root{--act:#6a4ce2;--skl:#c2560c}:root[data-theme=dark]{--act:#9887ef;--skl:#e76624}
-#eq .say{margin:12px 0 8px;font-size:15px;line-height:1.5;word-break:keep-all}#eq .pick{margin:0;min-height:0}.leg{display:flex;flex-wrap:wrap;gap:0 16px;font-size:14px}.leg i{display:inline-block;width:20px;margin-right:6px;vertical-align:4px;border-top:3px solid var(--act)}.leg .s i{border-top-style:dashed;border-top-color:var(--skl)}
+#sk-note{word-break:keep-all}#eq .say{margin:12px 0 8px;font-size:15px;line-height:1.5;word-break:keep-all}#eq .pick{margin:0;min-height:0}.leg{display:flex;flex-wrap:wrap;gap:0 16px;font-size:14px}.leg i{display:inline-block;width:20px;margin-right:6px;vertical-align:4px;border-top:3px solid var(--act)}.leg .s i{border-top-style:dashed;border-top-color:var(--skl)}
 #eq svg{height:210px;margin-top:6px}#eq svg line{stroke-dasharray:none}#eq svg .zero{stroke:var(--mute)}#eq svg text{font-size:11px;fill:var(--mute)}#eq polyline{stroke:var(--act);stroke-linejoin:round}#eq polyline.s{stroke:var(--skl);stroke-dasharray:7 4}#eq circle{fill:var(--act);stroke:var(--card);stroke-width:2}#eq circle.s{fill:var(--skl)}
 #cum .cd1{stroke:none}#cum .wick{stroke-dasharray:none;stroke-width:1}#cum .cu{fill:var(--up);stroke:var(--up)}#cum .cn{fill:var(--down);stroke:var(--down)}#cum .cs{fill:var(--mute);opacity:.18}
 .cnav{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:var(--mute);margin-top:4px}.cnav button{min-width:72px;min-height:44px}.cnav button:disabled{opacity:.35;cursor:default}
@@ -83,6 +83,7 @@ button.b:disabled{opacity:.5;cursor:default}
 table.g{width:100%;border-collapse:collapse;font-size:13px}
 table.g th,table.g td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;font-weight:400}
 table.g th{color:var(--mute)}table.g th:first-child,table.g td:first-child{text-align:left}
+#levels td:first-child{white-space:nowrap}
 table.g tr.pick td{font-weight:700}table.g tr.no td{color:var(--mute)}
 .hands li{border-bottom:1px solid var(--line);padding:8px 2px;font-size:14px}
 .hands .c{font-weight:700;letter-spacing:.5px}.hands .me{background:var(--card);border-radius:4px;padding:0 3px}
@@ -96,7 +97,7 @@ table.g tr.pick td{font-weight:700}table.g tr.no td{color:var(--mute)}
 .opp .body{padding:0 2px 12px;font-size:13px}.opp .body p{margin:4px 0}
 .field{padding:12px 0;border-bottom:1px solid var(--line)}
 .field>label,.field>.lab{display:block;font-weight:600;margin-bottom:6px}
-.hint{margin:6px 0 0;font-size:13px;color:var(--mute)}
+.hint{margin:6px 0 0;font-size:13px;color:var(--mute);word-break:keep-all;overflow-wrap:anywhere}
 .ds{margin:8px 0 0}.ds>div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-top:1px solid var(--line)}.ds dt{color:var(--mute);flex:none}.ds dd{margin:0;text-align:right;min-width:0}.ds7 td:first-child,.ds7 th:first-child{text-align:left;padding-left:0}#p-map h2{margin-top:20px}.ds small{display:block;font-size:13px;line-height:1.45}
 .st{margin:4px 0 0;font-size:13px;min-height:1em;color:var(--mute)}.st.bad{color:var(--warn)}
 .time{display:flex;align-items:center;gap:8px}
@@ -135,6 +136,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 .av small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:1.3}.av small+small{color:var(--mute);margin-top:-3px}
 .pinf{margin-top:8px;background:var(--card);border-radius:12px;padding:10px 12px;font-size:14px}.pinf p{margin:4px 0 0}.jd{margin:10px 0;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:14px}.jd div{display:flex;gap:10px;padding:3px 0}.jd dt{flex:0 0 58px;color:var(--mute);font-weight:600}.jd dd{margin:0}.ask .face .hands li{background:none;border-radius:0;padding:8px 0;margin:0}.face{margin:8px 0}.face p{margin:6px 0 0}.face dl,.pinf .face dl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:2px 0 6px}.face dt{font-size:12px;color:var(--mute)}.face dd{margin:0;font-weight:700}.face dd small{display:block;font-size:12px;font-weight:400}.face summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--acc);font-weight:600}.face summary::before{content:'▸';margin-right:6px}.face details[open] summary::before{content:'▾'}.pinf .opp{border:0}dl.plx,.pinf dl.plx{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.plx dt{font-size:12px;color:var(--mute)}.plx dd{margin:0;font-size:15px;font-weight:400}.plx small{display:block;font-size:12px}.pinf dl{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.pinf dt{font-size:12px;color:var(--mute)}.pinf dd{margin:0;font-weight:700}
 .ft{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}.ft .b{min-height:44px;font-weight:600;margin-left:auto}
+table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}table.bank th,table.bank td{vertical-align:top;padding:8px 4px}table.bank th{vertical-align:bottom}table.bank b{font-size:16px}table.bank small{display:block;color:var(--mute);font-size:12px;line-height:1.4}table.bank b,table.bank small span{white-space:nowrap}.gask p+p{margin-top:4px}#tog li{padding:8px 0;border-top:1px solid var(--line);font-size:14px}#tog li small{display:block;color:var(--mute);font-size:13px}#tog summary small{color:var(--mute);font-size:13px;text-align:right}#tog summary b{flex:none}#tog summary small{flex:1}
 .gask{margin-top:8px;background:var(--card);border-radius:12px;padding:12px;font-size:14px}.gask p{margin:0}.gask .two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.gask .b{min-height:44px;font-weight:700}.b.go{border:0;background:var(--acc);color:#fff}:root[data-theme=dark] .b.go{color:#17171c}:root:not([data-theme=dark]) .b.go{background:var(--down)}
 #lob-peek{margin:12px 0 0;background:var(--card);border-radius:12px;padding:12px;font-size:14px;display:flex;align-items:center;justify-content:space-between;gap:10px}#lob-peek[hidden]{display:none}#lob-peek b{display:block}#lob-peek .b{min-height:44px;flex:none;font-weight:600}
 #lob-go{margin:12px 0 0;background:var(--card);border-radius:12px;padding:12px}#lob-go .row b{display:block}#lob-go .b{min-height:44px}
@@ -340,7 +342,8 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   </section>
 
   <section id="p-set" role="tabpanel" aria-labelledby="tab-set" hidden>
-    <p class="hint">바꾸면 바로 게임 컴퓨터에 적용돼요. 운영 시간만 저장을 눌러야 적용돼요</p>
+    <p class="hint">바꾸면 바로 게임 컴퓨터에 적용돼요. 운영 시간, 입장·퇴장 BI, 새로 여는 채널은 저장을 눌러야 적용돼요</p>
+    <details class="sc" id="tog"><summary><b>켜고 끈 기록</b><small class="num" id="tog-last">불러오는 중…</small></summary><ul id="tog-list"></ul></details>
     <div class="field">
       <span class="lab" id="l-time">운영 시간</span>
       <div class="time" role="group" aria-labelledby="l-time">
@@ -356,6 +359,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <div class="time" style="margin-top:8px"><label for="rest-run">켜 두기</label> <select id="rest-run"><option value="60">1시간</option><option value="120">2시간</option><option value="180">3시간</option><option value="240">4시간</option><option value="360">6시간</option></select>
         <label for="rest-off">끄고 쉬기</label> <select id="rest-off"><option value="30">30분</option><option value="60">1시간</option><option value="90">1시간 30분</option><option value="120">2시간</option></select></div>
       <p class="hint" id="h-rest">시간이 되면 앉은 방에서 모두 나온 뒤 WPL을 끄고, 쉬고 나면 다시 켜서 로비 창 크기부터 맞춰요. 종료 창의 '자동 로그인'이 꺼져 있으면 끄지 않아요</p>
+      <p class="hint num" data-tg="restOn"></p>
       <p class="st" id="st-rest" aria-live="polite"></p>
     </div>
     <div class="field">
@@ -370,22 +374,21 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
         <button type="button" data-step="bi" data-d="1" aria-label="입장 BI 높이기">+</button>
       </div>
       <p class="hint">보유가 바이인 × 입장 BI 이상인 채널만 들어가요</p>
-      <p class="st" id="st-bi" aria-live="polite"></p>
-    </div>
-    <div class="field">
-      <span class="lab" id="l-exit"><button type="button" class="term" data-term="exit">퇴장 BI</button></span>
+      <span class="lab" id="l-exit" style="margin-top:16px"><button type="button" class="term" data-term="exit">퇴장 BI</button></span>
       <div class="step">
         <button type="button" data-step="exit" data-d="-1" aria-label="퇴장 BI 낮추기">−</button>
         <output id="exit" class="num" aria-labelledby="l-exit" aria-live="polite">—</output>
         <button type="button" data-step="exit" data-d="1" aria-label="퇴장 BI 높이기">+</button>
       </div>
       <p class="hint">보유가 바이인 × 퇴장 BI 아래로 내려가야 그 채널에서 나와 아래 채널로 옮겨요. 입장 BI보다 클 수 없어요</p>
-      <p class="st" id="st-exit" aria-live="polite"></p>
+      <div class="gask" id="bank-ask" tabindex="-1" role="group" aria-label="입장·퇴장 BI 저장하기 전에" hidden><div id="bank-t"></div><div class="two"><button type="button" class="b" id="bank-no">취소하기</button><button type="button" class="b go" id="bank-yes">저장하기</button></div></div>
+      <p class="st" id="st-bi" aria-live="polite" tabindex="-1"></p>
       <div class="auto" id="au-bank"></div>
     </div>
     <div class="field">
       <label class="chk"><input type="checkbox" id="jackpot" aria-describedby="h-jackpot"><span>잭팟 노리기</span></label>
       <p class="hint" id="h-jackpot">내 두 장으로 스트레이트 플러시가 나오면 받는 잭팟을 기대값에 넣어요. 이어지는 같은 무늬 패로 폴드하던 판 일부가 올인으로 바뀌어요 (피쉬 100판에 1~2판, 다른 방은 거의 그대로)</p>
+      <p class="hint num" data-tg="jackpot"></p>
       <p class="st" id="st-jackpot" aria-live="polite"></p>
     </div>
     <div class="field">
@@ -393,7 +396,8 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <p class="hint" style="margin:0 0 4px">위 채널부터 채우고, 자리가 없으면 아래 채널로 모자란 만큼 채워요. 0이면 안 가요</p>
       <ul class="per" id="per" aria-labelledby="l-per"></ul>
       <p class="persum" id="per-sum" aria-live="polite"></p>
-      <p class="st" id="st-per" aria-live="polite"></p>
+      <div class="gask" id="per-ask" tabindex="-1" role="group" aria-label="채널을 열기 전에" hidden><div id="per-t"></div><div class="two"><button type="button" class="b" id="per-no">취소하기</button><button type="button" class="b go" id="per-yes">저장하기</button></div></div>
+      <p class="st" id="st-per" aria-live="polite" tabindex="-1"></p>
       <div class="auto" id="au-rooms"></div>
     </div>
     <div class="field">
@@ -436,8 +440,10 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       <span class="lab" id="l-hu"><button type="button" class="term" data-term="hu">방에 둘뿐일 때</button></span>
       <label class="chk"><input type="checkbox" id="nash2" aria-describedby="h-nash2"><span>내시로 치기</span></label>
       <p class="hint" id="h-nash2">나까지 둘만 앉은 방에서는 상대가 누구든 내시로 쳐요</p>
+      <p class="hint num" data-tg="nash2"></p>
       <label class="chk"><input type="checkbox" id="hujoin" aria-describedby="h-hujoin"><span>한 명 있는 방에 들어가기</span></label>
       <p class="hint" id="h-hujoin">끄면 상대가 한 명뿐인 방에는 새로 안 들어가요. 이미 앉은 방은 그대로 쳐요</p>
+      <p class="hint num" data-tg="huJoin"></p>
       <ul class="per" aria-labelledby="l-hu"><li><div class="n"><b>이만큼 지나면 나가기</b><small>종합이 0 이상인 상대면 남아요</small></div><div class="step"><button type="button" data-hu="-1" aria-label="나가는 시간 줄이기">−</button><output class="num" id="hu-out" aria-label="1대1 방에서 나가는 시간" aria-live="polite"></output><button type="button" data-hu="1" aria-label="나가는 시간 늘리기">+</button></div></li></ul>
       <p class="hint">그 전에 사람이 더 들어오면 나가지 않아요. 0으로 내리면 시간 때문에 나가지 않아요</p>
       <p class="st" id="st-hu" aria-live="polite"></p>
@@ -507,7 +513,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   // 등급별 빅 블라인드 금액 — bb 옆에 금액을 같이 보여 줄 때 씀. 등급을 모르면(예: '중수'로 합친 기록) bb 만 보임
   const BBW = { 미니: 1e4, 피쉬: 2e5, 초보: 1e6, 중수1: 5e6, 중수2: 1e7, 프로: 2e7, 마스터: 1e8 };
   const bbAmt = s => BBW[String(s ?? '').match(/미니|피쉬|초보|중수1|중수2|프로|마스터/)?.[0]] || 0;
-  const unitOf = l => l.unit || bbAmt(l.name) || (l.name === '중수' ? BBW.중수1 : 0);   // 방별 표의 1bb 금액 — '중수'로 합쳐 적힌 기록은 중수1로 봄(중수2는 자동 운영에서 뺌)
+  const unitOf = l => l.unit || bbAmt(l.name) || (l.name === '중수' ? BBW.중수1 : 0);   // 방별 표의 1bb 금액. '중수'는 장부로 아직 못 나눈 몫
   const bbu = (n, u) => n == null || !u ? bb(n) : `${bb(n)} <span class="mute amt">${signed(n * u)}</span>`;
   const bbw = (n, lv) => { const u = bbAmt(lv); return n == null || !u ? bb(n) : `${bb(n)} <span class="mute amt">${signed(n * u)}</span>`; };
   // 테이블 기대값 (bb/100) — 판단 서버와 같은 계산, 사람 구성이 처음이면 VM 에서 20~45초 계산
@@ -528,6 +534,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   // pend: 아직 게임 컴퓨터에 들어간 것이 확인 안 된 항목 — 그동안은 새 값이 와도 화면 값을 덮지 않음. ver: 누를 때마다 늘어남. want: 저장된 때. 마지막으로 누른 것까지 확인돼야 풀림
   const COVER = [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['score', ['minMix', 'minMix1', 'minMixBy']], ['lv5', ['lv5Start']], ['hu', ['nash2', 'huMin', 'huJoin']], ['alone', ['aloneMax']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']], ['nash', ['nashList']], ['watch', ['watch']], ['jackpot', ['jackpot']], ['rest', ['restOn', 'restRun', 'restOff']]];
   const ver = {}, want = {}, chain = {}, pend = new Proxy({}, { set: (o, k, v) => { o[k] = v; ver[k] = (ver[k] || 0) + 1; delete want[k]; return true; } }), free = k => { delete pend[k]; delete want[k]; };
+  const DEV = (u => /Android|iPhone|iPod/i.test(u) ? 'phone' : /iPad/.test(u) || /Mac/.test(u) && navigator.maxTouchPoints > 1 ? 'pad' : /Mac/.test(u) ? 'mac' : /Windows/.test(u) ? 'win' : 'web')(navigator.userAgent);   // 켜고 끈 기록에 남길 기기
   const savedAt = r => ({ at: Math.max(0, ...Object.values(r.out?.hosts || {}).map(h => h?.pilot?.at || 0)), till: Date.now() + 8000 });
   const busyT = {}, acting = {}, openOpp = new Set();
 
@@ -583,7 +590,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     const ks = [...new Set([k, ...COVER.filter(([, f]) => f.some(x => x in patch)).map(x => x[0])])]; for (const x of ks) pend[x] = Date.now();
     const v = ks.map(x => ver[x]), mine = () => ks.filter((x, i) => ver[x] === v[i]);   // 보낸 뒤에 또 누른 항목은 그 저장이 끝날 때 풀림
     if (k === 'on') drawOn();
-    const go = Promise.all(ks.map(x => chain[x])).then(() => send(['set', JSON.stringify(over)])).then(r => {   // 같은 항목은 누른 순서대로 저장
+    const go = Promise.all(ks.map(x => chain[x])).then(() => send(['set', JSON.stringify(over), DEV])).then(r => {   // 같은 항목은 누른 순서대로 저장
       const m = mine();
       if (r.ok) { const w = savedAt(r); for (const x of m) want[x] = w; if (m.includes(k)) { stat(k, '저장됨'); setTimeout(() => { if ($(`#st-${k}`)?.textContent === '저장됨') stat(k, ''); }, 2000); } }
       else { stat(k, `저장하지 못했어요 — ${r.error}. 다시 바꿔 보세요`, true); m.forEach(free); draw(); }
@@ -624,19 +631,57 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     if (r.ok) want.time = savedAt(r); else free('time'); timeEnd();
   });
   const stepBI = (cur, d, max) => { const j = d > 0 ? BI.findIndex(x => x > cur) : BI.map(x => x < cur).lastIndexOf(true); const v = j < 0 ? null : BI[j]; return v != null && (max == null || v <= max) ? v : null; };
+  /* 자금 표 — 입장·퇴장 BI 를 바꾸거나 채널을 새로 열 때, 저장하기 전에 무엇이 열리고 퇴장선에 먼저 닿을 확률이 얼마인지 보여 줌. 막지는 않음 */
+  // 지금 보유에서 퇴장선(low)에 먼저 닿을 확률. high 는 그다음 채널이 열리는 금액, 없으면 언젠가 닿을 확률. per 100판당 bb, sd2 한 판 손익의 분산, unit 1bb 금액
+  const firstDown = (gold, low, high, per, sd2, unit) => { const b = (gold - low) / unit, t = per / 50 / sd2; if (b <= 0) return 1; if (high == null) return t > 0 ? Math.exp(-t * b) : 1; const a = (high - gold) / unit; return a <= 0 ? 0 : 1 - (Math.abs(t * (a + b)) < 1e-9 ? b / (a + b) : (1 - Math.exp(-t * b)) / (1 - Math.exp(-t * (a + b)))); };
+  const bankPlan = (cur, next, gold, buy, bank, sat = {}) => {   // 앉아 있는 채널(sat)은 퇴장선까지 계속 치고, 채널을 하나도 안 골랐으면 모두 봄 — 게임 쪽과 같은 규칙
+    const L = CH.filter(c => buy[c] > 0).sort((a, b) => buy[a] - buy[b]), any = x => Object.values(x.perCh || {}).some(v => v > 0), on = (c, x) => !any(x) || (x.perCh[c] || 0) > 0, open = (c, x) => on(c, x) && gold >= buy[c] * (sat[c] > 0 ? Math.min(x.bi, x.exitBi) : x.bi), up = x => L.find(u => on(u, x) && gold < buy[u] * x.bi);
+    const fresh = L.filter(c => open(c, next) && !open(c, cur)), top = L.filter(c => open(c, next)).at(-1);
+    return { fresh, shut: L.filter(c => open(c, cur) && !open(c, next)), soon: L.filter(c => on(c, next) && !on(c, cur) && !open(c, next)), rows: (fresh.length ? fresh : top ? [top] : []).map(c => {
+      const s = bank?.ch?.[c]?.sd2 > 0 ? bank.ch[c] : null, u = up(next), p = (x, per) => { const w = up(x); return firstDown(gold, buy[c] * x.exitBi, w ? buy[w] * x.bi : null, per, s.sd2, buy[c] / 10); };
+      return { ch: c, sit: buy[c] * next.bi, low: buy[c] * next.exitBi, up: u || null, high: u ? buy[u] * next.bi : null, s, p: s && p(next, s.per), best: s && p(next, s.per + s.ci), was: s && open(c, cur) && !fresh.length ? p(cur, s.per) : null }; }) };
+  };
+  const under = z => { const t = 1 / (1 + .2316419 * Math.abs(z)), p = .3989423 * Math.exp(-z * z / 2) * t * (.3193815 + t * (-.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - p : p; };   // 정규분포에서 z 아래일 확률
+  const pct = v => v > 0 && v < .005 ? '1% 미만' : v < 1 && v >= .995 ? '99% 넘음' : `${Math.round(v * 100)}%`, near = n => won(n >= 1e10 ? Math.round(n / 1e8) * 1e8 : n >= 1e8 ? Math.round(n / 1e7) * 1e7 : n);   // 보유는 0.1억까지만
+  const goldNow = () => pilots().map(({ p }) => p.status?.gold).find(v => v > 0) ?? Math.max(0, ...(D?.hosts || []).map(h => (h.gold || 0) + (h.chips || 0)));   // 자동 운영이 판단에 쓰는 보유(상태 gold)를 먼저
+  const satNow = () => (D?.tables || []).reduce((o, t) => { const c = String(t.short || '').split(' ')[0]; o[c] = (o[c] || 0) + 1; return o; }, {});
+  function bankHtml(next) {
+    const cur = { bi: cfg.bi || 100, exitBi: cfg.exitBi || 50, perCh: cfg.perCh || {} }, buy = buyins(), gold = goldNow(), B = AUTO.d?.bank, X = bankPlan(cur, next, gold, buy, B, satNow()), ch = [], fixed = pilots().map(({ p }) => p.cfg?.channel).find(Boolean), one = t => `<span>${t}</span>`;
+    if (next.bi !== cur.bi) ch.push(`입장 ${cur.bi} → ${next.bi}BI`); if (next.exitBi !== cur.exitBi) ch.push(`퇴장 ${cur.exitBi} → ${next.exitBi}BI`);
+    const head = `<p class="num" role="status">지금 보유 ${near(gold)}${ch.map(t => ` · <span style="white-space:nowrap">${t}</span>`).join('')}</p>`; if (fixed) return `${head}<p>지금은 ${esc(fixed)} 채널로 고정돼 있어 BI를 보지 않아요</p>`;
+    const from = L => L.map(c => `${esc(c)}(${won(buy[c] * next.bi)}부터)`).join(' · '), says = [X.fresh.length ? `<b>새로 열리는 채널: ${X.fresh.map(esc).join(' · ')}</b>` : '<b>새로 열리는 채널은 없어요</b>', ...(X.shut.length ? [`닫히는 채널: ${from(X.shut)}`] : []), ...(X.soon.length ? [`보유가 늘면 열려요: ${from(X.soon)}`] : [])];
+    const row = r => `<tr><td><b>${esc(r.ch)}</b><small>${one(`${won(r.sit)}부터`)} ${one('앉아요')}</small></td><td>${r.s ? `<b>${r.was != null && pct(r.was) !== pct(r.p) ? `${pct(r.was)} → ` : ''}${pct(r.p)}</b><small>${one(`아래 ${won(r.low)}`)} · ${one(r.high ? `위 ${won(r.high)}(${esc(r.up)})` : '위로 열 채널 없음')}</small><small>${one('오차만큼 잘 쳐도')} ${one(pct(r.best))}</small>` : '<b>모름</b><small>친 판이 없어 셀 수 없어요</small>'}</td><td>${r.s ? `<b class="${tone(r.s.per)}">${bb(r.s.per)}</b><small>${one(`±${r.s.ci}`)} · ${one(`${r.s.n.toLocaleString('ko-KR')}판`)}</small>` : '<b>—</b>'}</td></tr>`;
+    const foot = B ? '실력은 운을 빼고 레이크를 낸 값이에요. 확률은 지금 보유로 이 채널만 칠 때의 어림이에요' : AUTO.err ? '최근 성적을 못 불러왔어요. 저장은 할 수 있어요' : '최근 성적을 불러오는 중이에요';
+    return `${head}${says.map(t => `<p class="num">${t}</p>`).join('')}${X.rows.length ? `<table class="g bank num"><caption>저장하면 치게 될 채널</caption><thead><tr><th scope="col">채널</th><th scope="col">퇴장선에<br>먼저 닿을 확률</th><th scope="col">14일 실력<br>100판당</th></tr></thead><tbody>${X.rows.map(row).join('')}</tbody></table><p class="mute small" style="margin-top:8px">${foot}</p>` : '<p>이 값이면 지금 보유로 들어갈 채널이 없어요</p>'}`;
+  }
+  let bankEdit = null, perEdit = null, perVia = null;
+  function drawAsk() {
+    if (bankEdit && bankEdit.bi === cfg.bi && bankEdit.exitBi === cfg.exitBi) bankEdit = null;
+    $('#bank-ask').hidden = !bankEdit; $('#per-ask').hidden = !perEdit;
+    if (bankEdit) put('#bank-t', bankHtml({ ...bankEdit, perCh: cfg.perCh || {} })); if (perEdit) put('#per-t', bankHtml({ bi: cfg.bi || 100, exitBi: cfg.exitBi || 50, perCh: perEdit }));
+  }
+  const askEnd = (k, t) => { if (t) { stat(k, t); setTimeout(() => { if ($(`#st-${k}`).textContent === t) stat(k, ''); }, 2500); } draw(); $(`#st-${k}`).focus({ preventScroll: true }); };
+  $('#bank-no').addEventListener('click', () => { bankEdit = null; askEnd('bi', '바꾸지 않았어요'); }); $('#per-no').addEventListener('click', () => { perEdit = perVia = null; askEnd('per', '바꾸지 않았어요'); });
+  $('#bank-yes').addEventListener('click', () => { const e = bankEdit; if (!e) return; if (e.via) { bankEdit = null; askEnd('bi'); auGo(e.via); return; } const p = {}; if (e.bi !== cfg.bi) p.bi = e.bi; if (e.exitBi !== cfg.exitBi) p.exitBi = e.exitBi; bankEdit = null; save('bi', p); askEnd('bi'); });
+  $('#per-yes').addEventListener('click', () => { const e = perEdit, via = perVia; if (!e) return; perEdit = perVia = null; if (via) auGo(via); else save('per', { perCh: e }); askEnd('per'); });
+  // AI 추천의 [바꾸기]·[되돌리기]로 입장·퇴장 BI 를 바꾸거나 채널을 새로 열 때도 표부터 보여 줌
+  function askAuto(d) {
+    const r = d.aud && AUTO.d?.recs.find(x => x.id === d.aud), l = d.auu && AUTO.d?.log.find(x => x.id === d.auu), u = l?.undo, back = (k, v) => u?.keys?.[k]?.[0] ?? v;
+    if (d.k === 'bank' && (r?.patch || u?.keys)) { bankEdit = { bi: r ? r.patch.bi ?? cfg.bi : back('bi', cfg.bi), exitBi: r ? r.patch.exitBi ?? cfg.exitBi : back('exitBi', cfg.exitBi), via: { ...d } }; draw(); if (!bankEdit) return false; $('#bank-ask').focus(); return true; }
+    const P = d.k === 'rooms' && (r?.patch?.perCh || u?.ch && { ...cfg.perCh, [u.ch]: u.from }); if (!P || !Object.keys(P).some(c => P[c] > 0 && !(cfg.perCh?.[c] > 0))) return false;
+    perEdit = P; perVia = { ...d }; draw(); $('#per-ask').focus(); return true;
+  }
   document.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => {
-    const k = b.dataset.step, d = +b.dataset.d;
-    if (k === 'bi') { const v = stepBI(cfg.bi || 100, d); if (v == null) return; cfg.bi = v; const patch = { bi: v };
-      if ((cfg.exitBi || 0) > v) { cfg.exitBi = v; patch.exitBi = v; pend.exit = Date.now(); }   // 퇴장은 입장보다 클 수 없음 — 함께 내림
-      pend.bi = Date.now(); stat('bi', ''); later('bi', () => save('bi', patch), 450); }
-    else { const v = stepBI(cfg.exitBi || 50, d, cfg.bi); if (v == null) return; cfg.exitBi = v; pend.exit = Date.now(); stat('exit', ''); later('exit', () => save('exit', { exitBi: v }), 450); }
-    draw();
+    const d = +b.dataset.d, now = bankEdit || { bi: cfg.bi || 100, exitBi: cfg.exitBi || 50 }, v = b.dataset.step === 'bi' ? stepBI(now.bi, d) : stepBI(now.exitBi, d, now.bi); if (v == null) return;
+    bankEdit = b.dataset.step === 'bi' ? { bi: v, exitBi: Math.min(now.exitBi, v) } : { ...now, exitBi: v };   // 퇴장은 입장보다 클 수 없음 — 함께 내림
+    stat('bi', ''); draw();
   }));
   // 채널별 최대 방 — 버튼은 그려질 때마다 새로 생겨서 위임으로 받음
   $('#per').addEventListener('click', e => {
     const b = e.target.closest('button[data-ch]'); if (!b) return;
-    const c = b.dataset.ch, v = Math.min(12, Math.max(0, (cfg.perCh[c] || 0) + +b.dataset.d));
-    cfg.perCh = { ...cfg.perCh, [c]: v }; if (!v) delete cfg.perCh[c];
+    const c = b.dataset.ch, was = perEdit || cfg.perCh || {}, v = Math.min(12, Math.max(0, (was[c] || 0) + +b.dataset.d)), next = { ...was, [c]: v }; if (!v) delete next[c];
+    if (Object.keys(next).some(x => !(cfg.perCh?.[x] > 0))) { perEdit = next; perVia = null; stat('per', ''); draw(); return; }   // 새 채널을 여는 것은 표를 보고 저장
+    perEdit = perVia = null; cfg.perCh = next;
     pend.per = Date.now(); stat('per', ''); later('per', () => save('per', { perCh: cfg.perCh }), 450); draw();
   });
   // 입장 기준 = 종합 하나 (2026-12-23) — minMix(3·4명) · minMix1(1:1) · minMixBy { '중수1', '중수1:2' }. 기본값과 같아지면 따로 정한 것을 지움
@@ -855,14 +900,14 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     gold: ['보유', () => '<p class="fx">게임 잔고 + 앉은 테이블의 칩</p>'],
     today: ['오늘', () => '<p class="fx">지금 보유 − 오늘 처음 기록한 보유</p><p>잭팟·피기처럼 판 밖에서 받은 돈도 들어가서 오늘 결과와 다를 수 있어요</p>'],
     res: ['오늘 결과', () => '<p>오늘 친 판의 내 손익을 모두 더한 값이에요. 레이크는 이미 빠져 있어요</p><p class="fx">실력 + 운 − 레이크</p>'],
-    luck: ['운', () => '<p>올인 승부에서 보드가 얼마나 도와줬는지예요</p><p class="fx">실제로 딴 돈 − 승률대로라면 땄을 돈</p><p>예를 들어 승률 60%인 승부를 지면 운이 크게 마이너스예요. 좋은 패를 자주 받았는지는 여기에 안 들어가요</p>'],
+    luck: ['운', () => '<p>올인 승부에서 보드가 얼마나 도와줬는지예요</p><p class="fx">실제로 딴 돈 − 승률대로라면 땄을 돈</p><p>예를 들어 승률 60%인 승부를 지면 운이 크게 마이너스예요. 좋은 패를 자주 받았는지는 여기에 안 들어가요</p><p>운은 실력보다 훨씬 크게 출렁여요. 100번 중 95번은 이 폭 안에 들어와요</p><p class="fx">약 8.3bb × √판 수</p>'],
     skill: ['실력', () => '<p class="fx">결과 − 운 + 레이크</p><p>보드 운을 걷어 내고 레이크를 내기 전 몫이에요. 실제로 남는 몫은 여기서 레이크를 빼야 해요. 받은 패의 운은 남아 있어서 판이 적을 때는 크게 흔들려요</p>'],
     rake: ['레이크', () => '<p>게임이 팟에서 떼어 간 돈 중 내 몫이에요</p><p class="fx">1:1 승부: 팟 레이크 × 내 승률<br>그 밖: 내가 이긴 만큼 낸 레이크</p>'],
     back: ['예정 페이백', () => `<p>낸 레이크에서 큐브로 돌려받을 몫이에요</p><p class="fx">레이크 × ${(PAYBACK * 100).toFixed(1)}%</p><p>아직 받은 돈이 아니라서 오늘 결과에는 안 들어 있어요</p>`],
     took: ['뺏은 블라인드', () => '<p>나 혼자 올인하고 모두 접어서 번 블라인드의 합이에요</p>'],
     gave: ['내준 블라인드', () => '<p>내가 블라인드일 때 한 사람의 올인에 접어서 잃은 합이에요. 나쁜 패를 접은 것도 들어가니 마이너스가 정상이에요</p>'],
     eq: ['실제와 실력', () => '<p><b>실제</b>는 끝난 판에서 따거나 잃은 돈을 차례로 더한 선이고, <b>실력</b>은 거기서 운을 뺀 선이에요</p><p class="fx">두 선의 차이 = 운</p><p>실제가 위에 있으면 운이 좋았고, 아래에 있으면 나빴어요</p><p><b>둘 다 레이크를 뺀 값이에요.</b> 실제는 레이크를 떼고 받은 돈이고, 실력도 레이크를 뗀 팟에 승률을 곱해 계산해요. 실시간 탭 실력 칸의 "레이크 빼면"과 같아요</p><p>±는 100번 중 95번이 들어오는 폭이에요. 판이 쌓일수록 좁아져요. 피기·잭팟은 들어 있지 않아요</p><p>가장 긴 기간은 승부의 운을 거의 빠짐없이 재기 시작한 날부터예요</p>'],
-    ci: ['±', () => '<p>실력이 같아도 운만으로 이만큼은 오르내려요. 100번 중 95번은 이 폭 안에 들어와요</p><p class="fx">3.5bb × √판 수</p>'],
+    ci: ['±', () => '<p>실력 값의 오차예요. 똑같이 쳐도 좋은 패가 얼마나 오느냐에 따라 이만큼은 오르내려요. 100번 중 95번은 이 폭 안에 들어와요</p><p class="fx">3.5bb × √판 수</p>'],
     hu: ['방에 둘뿐일 때', () => `<p>3명 이상 앉은 방에서 앞이 접어 둘만 남은 판은 해당하지 않아요. 그 판은 스몰·빅 시작 단계를 써요</p><p class="fx num">스몰 올인 ${LV_W.sb[3]}% · 빅 콜 ${LV_W.bb[3]}%</p><p>중수에서 상대가 내 올인을 계속 받으면 약한 패 올인만 잠시 멈춰요. 시간은 같은 상대와 둘만 남은 때부터 세고, 상대가 바뀌면 처음부터 다시 세요</p>`],
     lv5: ['스몰·빅 시작 단계', () => `<p>${cfg.nash2 !== false ? '3·4명 방에서 앞이 다 접어 스몰과 빅만 남았을 때' : '스몰과 빅만 남았을 때'} 처음에 쓰는 폭이에요</p><p class="fx num">${['sb', 'bb'].map(k => `${LV_POS[k]}: ${[2, 3, 4, 5].map(v => `${v}단계 ${LV_W[k][v]}%`).join(' · ')}`).join('<br>')}</p><p>3단계가 내시 균형이에요. 상대가 치는 걸 보면서 여기서부터 저절로 오르내려요. 기록이 쌓인 상대는 그 사람 빈도로 계산한 값이 먼저라 이 값의 영향이 작아요</p>`],
     box: ['우편함', () => '<p>게임 우편함에 남은 우편 수예요. 자동 운영이 1초마다 읽어요</p><p>목록과 금액은 우편함을 열어야 게임이 보내 줘요. 그래서 [끝까지 읽기]나 [전부 받기]를 눌렀을 때만 바뀌어요</p><p>누르면 새 입장을 잠깐 멈추고, 로비에서 우편함을 열었다가 AoF 화면으로 돌아와요. 치고 있는 테이블은 그대로예요</p><p>최근 도착은 우편이 늘어난 때와, 그 무렵(15분 안)의 피기·잭팟 당첨을 이어 놓은 것이에요</p>'],
@@ -1005,13 +1050,13 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     $('#gold').textContent = won(total);
     const st = D.today?.start, delta = st != null && D.gold != null ? total - st : null;
     $('#today').textContent = delta == null ? '—' : signed(delta); $('#today').className = `num ${tone(delta)}`;
-    { const Lv = (D.levels || []).filter(l => inCh(l.name)).map(l => ({ ...l, skillNet: (l.skill || 0) - (l.rake || 0) })), n = Lv.reduce((a, l) => a + l.hands, 0), s = k => Lv.reduce((a, l) => a + (l[k] || 0), 0), allLv = Lv.every(l => unitOf(l)), sw = (k, m = 1) => { const v = bb(s(k) * m); return allLv ? `${signed(Lv.reduce((a, l) => a + (l[k] || 0) * unitOf(l), 0) * m)} <span class="mute small num">${v}</span>` : v; }, ci = Math.sqrt(Lv.reduce((a, l) => a + (l.ci || 0) ** 2, 0));
+    { const Lv = (D.levels || []).filter(l => l.name !== '헤즈업' && inCh(l.name)).map(l => ({ ...l, skillNet: (l.skill || 0) - (l.rake || 0) })), hu = ch === '전체' && (D.levels || []).find(l => l.name === '헤즈업'), n = Lv.reduce((a, l) => a + l.hands, 0), s = k => Lv.reduce((a, l) => a + (l[k] || 0), 0), allLv = Lv.every(l => unitOf(l)), sw = (k, m = 1) => { const v = bb(s(k) * m); return allLv ? `${signed(Lv.reduce((a, l) => a + (l[k] || 0) * unitOf(l), 0) * m)} <span class="mute small num">${v}</span>` : v; }, lci = Math.sqrt(Lv.reduce((a, l) => a + (l.lci || 0) ** 2, 0)), odd = lci && n >= 100 ? under(s('luck') / lci * 1.96) : 1;
       $('#sk').hidden = $('#sk2').hidden = !n; $('#sk-note').hidden = false; if (!n) $('#sk-note').textContent = ch === '전체' ? '오늘 끝난 판이 아직 없어요' : `오늘 ${ch}에서 끝난 판이 아직 없어요`;
       { const P = (D.prizes || []).filter(x => inCh(x.table)), J = (statOf('jp').data?.wins || []).filter(w => w.jackpot && inCh(w.lv) && String(w.d).slice(0, 10) === today()), sum = P.reduce((a, x) => a + x.amount, 0) + J.reduce((a, w) => a + w.jackpot, 0);
         $('#sk-pig').innerHTML = P.length + J.length ? `<span class="up">+${won(sum)}</span> <span class="mute small">피기 ${P.length}번${J.length ? ` · 잭팟 ${J.length}번` : ''}</span>` : '<span class="mute">아직 없어요</span>'; if (!statOf('jp').data && !statOf('jp').busy && !statOf('jp').err) setTimeout(() => fetchStats('jp'), 1500); }
       if (n) { $('#sk-rake').innerHTML = sw('rake', -1); $('#sk-back').innerHTML = sw('rake', PAYBACK); $('#sk-took').innerHTML = sw('took'); $('#sk-took-n').textContent = `${s('tookN').toLocaleString('ko-KR')}번`; $('#sk-gave').innerHTML = sw('gave'); $('#sk-gave-n').textContent = `${s('gaveN').toLocaleString('ko-KR')}번`; }
       if (n) { $('#sk-bb').innerHTML = sw('bb'); $('#sk-bb').className = `num ${tone(s('bb'))}`; $('#sk-n').textContent = `${n.toLocaleString('ko-KR')}판`; $('#sk-luck').innerHTML = sw('luck'); $('#sk-skill').innerHTML = sw('skill'); $('#sk-skill-n').innerHTML = `레이크 빼면 ${sw('skillNet')}`; $('#sk-skill').className = `num ${tone(s('skill'))}`;
-        $('#sk-note').textContent = `이름을 누르면 계산법이 보여요 · bb는 방마다 크기가 달라 금액으로 합쳐요${ci ? ` · 운만으로도 ±${Math.round(ci)}bb는 움직여요` : ''}`; } }
+        $('#sk-note').textContent = `이름을 누르면 계산법이 보여요 · bb는 방마다 크기가 달라 금액으로 합쳐요${lci ? ` · 운만으로도 ±${Math.round(lci)}bb는 움직여요` : ''}${odd <= .1 ? ` · 이만큼 나쁠 확률 ${pct(odd)}` : ''}${hu ? ` · 헤즈업 방 ${hu.hands}판 ${signed(hu.bb * unitOf(hu))}은 빼고 셌어요` : ''}`; } }
     { const m = pilots().map(({ p }) => p.status?.maxTables).find(x => x != null) ?? cfg.maxTables; $('#seated').textContent = `${tabs.length}${ch === '전체' && m && tabs.length <= m ? ` / ${m}` : ''}`; }
     // 지금 판 진행: 내 상태·핸드 + 아직 판에 남은 상대(올인·차례·공개된 핸드)
     const cardsH = cs => cs ? `<span class="cd">${cs.map(c => { const r = c[0] === 'T' ? '10' : c[0], su = { s: '♠', h: '♥', d: '♦', c: '♣' }[c[1]] || ''; return /[hd]/.test(c[1]) ? `<span class="r">${r}${su}</span>` : `${r}${su}`; }).join('')}</span>` : '';
@@ -1231,8 +1276,9 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
   const sorted = (list, v, h) => list.map(o => ({ o, v: v(o) || 0, h: h(o) || 0 })).sort((a, b) => SORTS[oppSort](a, b) || b.h - a.h).map(x => x.o);
   const PAYBACK = 228 * 40 / 50000;   // 큐브 페이백: 내 몫 레이크 5만당 228cp, 1cp당 40 → 레이크의 약 18.2% (결과에는 안 들어감)
   // 방(등급)별 오늘: 결과 = 운 + 실력 − 레이크. 뺏어온·내준 블라인드는 결과 안에 들어 있는 몫
+  const bbl = (v, l) => l.name === '헤즈업' ? signed(v * unitOf(l)) : bbu(v, unitOf(l));   // 헤즈업은 블라인드가 칩(200)이라 bb 가 뜻이 없음 — 금액만
   const lvTable = L => `<div class="scroll"><table class="g"><thead><tr><th scope="col">방</th><th scope="col">판</th><th scope="col">결과</th><th scope="col">운</th><th scope="col">실력</th><th scope="col">레이크</th><th scope="col">예정 페이백</th><th scope="col">뺏은 블라인드</th><th scope="col">내준 블라인드</th></tr></thead><tbody>${
-    L.map(l => `<tr><td>${esc(l.name)}</td><td class="num">${l.hands.toLocaleString('ko-KR')}</td><td class="num ${tone(l.bb)}">${bbu(l.bb, unitOf(l))}</td><td class="num">${bbu(l.luck, unitOf(l))}</td><td class="num ${tone(l.skill)}">${bbu(l.skill, unitOf(l))}${l.ci != null ? ` <span class="mute">±${Math.round(l.ci)}</span>` : ''}</td><td class="num">${bbu(-(l.rake || 0), unitOf(l))}</td><td class="num">${bbu((l.rake || 0) * PAYBACK, unitOf(l))}</td><td class="num">${bbu(l.took || 0, unitOf(l))} <span class="mute">${l.tookN || 0}번</span></td><td class="num">${bbu(l.gave || 0, unitOf(l))} <span class="mute">${l.gaveN || 0}번</span></td></tr>`).join('')}</tbody></table></div>`;
+    L.map(l => `<tr><td>${esc(l.name)}</td><td class="num">${l.hands.toLocaleString('ko-KR')}</td><td class="num ${tone(l.bb)}">${bbl(l.bb, l)}</td><td class="num">${bbl(l.luck, l)}</td><td class="num ${tone(l.skill)}">${bbl(l.skill, l)}${l.ci != null && l.name !== '헤즈업' ? ` <span class="mute">±${Math.round(l.ci)}</span>` : ''}</td><td class="num">${bbl(-(l.rake || 0), l)}</td><td class="num">${bbl((l.rake || 0) * PAYBACK, l)}</td><td class="num">${bbl(l.took || 0, l)} <span class="mute">${l.tookN || 0}번</span></td><td class="num">${bbl(l.gave || 0, l)} <span class="mute">${l.gaveN || 0}번</span></td></tr>`).join('')}</tbody></table></div>`;
   const blBtn = n => { const a = (cfg.blacklist || []).includes(n), o = (cfg.blacklist1v1 || []).includes(n);
     return `<span class="mute small">블랙리스트</span><span class="blb" role="group" aria-label="${esc(n)} 블랙리스트"><button type="button" data-bl="${esc(n)}" data-kind="all" aria-pressed="${a}">무조건 피하기</button><button type="button" data-bl="${esc(n)}" data-kind="1" aria-pressed="${o}">1:1만 피하기</button></span><span class="blb"><button type="button" data-nash="${esc(n)}" aria-pressed="${(cfg.nashList || []).includes(n)}">내시 표대로 상대</button></span>`; };
   const blTag = n => (cfg.blacklist || []).includes(n) ? '<span class="tag down">블랙리스트</span>' : '' + ((cfg.blacklist1v1 || []).includes(n) ? '<span class="tag">1:1 피함</span>' : '') + ((cfg.nashList || []).includes(n) ? '<span class="tag">내시 고정</span>' : '');
@@ -1395,16 +1441,23 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       : `<p class="empty">${kf ? '고른 조건에 맞는 상대가 오늘은 없어요' : q ? `오늘 친 상대 중에 ‘${esc(q)}’가 들어간 이름이 없어요` : '오늘 맞붙은 상대가 아직 없어요'}</p>`;
   }
 
+  /* 켜고 끈 기록 — 스위치 아래에 마지막 한 번, 위쪽에 접은 목록 */
+  const tgAt = t => { const d = new Date(t); return `${d.toDateString() === new Date().toDateString() ? '오늘' : `${d.getMonth() + 1}월 ${d.getDate()}일`} ${clock(t).slice(0, 5)}`; }, tgBy = w => w ? w === 'AI' ? 'AI 자동 조정' : esc(w) : '어디서인지는 기록이 없어요';
+  function drawTog() {
+    const L = AUTO.d?.tog; for (const el of document.querySelectorAll('[data-tg]')) { const x = L?.find(x => x.k === el.dataset.tg), t = x ? `마지막으로 ${x.to ? '켠' : '끈'} 때: ${tgAt(x.at)} · ${tgBy(x.where)}` : ''; if (el._h !== t) { el._h = t; el.innerHTML = t; el.hidden = !t; } }
+    put('#tog-last', !L ? AUTO.err ? '못 불러왔어요' : '불러오는 중…' : L.length ? `${tgAt(L[0].at)} · ${esc(L[0].name)} ${L[0].to ? '켬' : '끔'}` : '아직 바뀐 적이 없어요');
+    put('#tog-list', !L?.length ? `<li><small>이제부터 켜고 끌 때마다 시각과 기기를 여기에 남겨요</small></li>` : L.map(x => `<li><b>${esc(x.name)}</b> ${x.to ? '켬' : '끔'}<small class="num">${tgAt(x.at)} · ${tgBy(x.where)}</small></li>`).join(''));
+  }
   function drawSet() {
     drawLv5(); drawAlone();
     if (timeEdit || ![$('#from'), $('#to')].includes(document.activeElement)) drawTime();
-    $('#bi').textContent = cfg.bi ?? '—'; $('#exit').textContent = cfg.exitBi ?? '—'; if (!pend.jackpot) $('#jackpot').checked = cfg.jackpot === true;
+    drawAsk(); drawTog(); $('#bi').textContent = (bankEdit || cfg).bi ?? '—'; $('#exit').textContent = (bankEdit || cfg).exitBi ?? '—'; if (!pend.jackpot) $('#jackpot').checked = cfg.jackpot === true;
     if (!pend.rest) { $('#rest').checked = cfg.restOn === true; for (const [id, v] of [['#rest-run', cfg.restRun ?? 180], ['#rest-off', cfg.restOff ?? 60]]) { const s = $(id); if (![...s.options].some(o => +o.value === v)) s.add(new Option(mins(v * 6e4), v)); s.value = v; } }
     drawPeople(); drawAuto();
     const bi = buyins(), pg = pilots().map(({ p }) => p.status?.gold).find(v => v > 0), gold = pg ?? Math.max(0, ...(D?.hosts || []).map(h => (h.gold || 0) + (h.chips || 0))), n = cfg.bi || 100, x = cfg.exitBi || 50;   // 자동 운영이 판단에 쓰는 보유(상태 gold)를 먼저
     const fixed = pilots().map(({ p }) => p.cfg?.channel).find(Boolean), P = cfg.perCh || {}, plan = pilots().map(({ p }) => p.status?.plan).find(Boolean) || [];
     const sat = c => (D?.tables || []).filter(t => String(t.short || '').split(' ')[0] === c).length;
-    put('#per', [...CH].reverse().map(c => { const b = bi[c], v = P[c] || 0, can = b && gold >= b * n, k = sat(c);
+    put('#per', [...CH].reverse().map(c => { const b = bi[c], v = (perEdit || P)[c] || 0, can = b && gold >= b * n, k = sat(c);
       return `<li class="${can ? '' : 'no'}${v ? '' : ' zero'}"><div class="n"><b>${esc(c)}</b><small class="num">${b ? `입장 ${won(b * n)} · 퇴장 ${won(b * x)}` : '바이인 모름'}${can ? '' : ' · 보유 부족'}${k ? ` · 지금 ${k}방` : ''}</small></div>
         <div class="step"><button type="button" data-ch="${esc(c)}" data-d="-1" aria-label="${esc(c)} 최대 방 줄이기"${v ? '' : ' disabled'}>−</button><output class="num" aria-label="${esc(c)} 최대 방">${v ? `${v}방` : '안 감'}</output><button type="button" data-ch="${esc(c)}" data-d="1" aria-label="${esc(c)} 최대 방 늘리기"${v >= 12 ? ' disabled' : ''}>+</button></div></li>`; }).join(''));
     const on = [...CH].reverse().filter(c => P[c] > 0), go = on.filter(c => bi[c] && gold >= bi[c] * n);
@@ -1544,7 +1597,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
     else { const R = d.reports.filter(r => !c || r.table.startsWith(c)), W = (d.pending || []).filter(p => !p.few && (!c || p.table.startsWith(c))), A = R.slice(0, HT.n), day = x => x.day.slice(5).replace('-', '/'); more = R.length - A.length;
       const T = Object.entries(d.last?.by || {}).filter(([k]) => !c || k.startsWith(c)), s = i => T.reduce((a, [k, x]) => a + x[i] * bbAmt(k), 0), n = T.reduce((a, [, x]) => a + x[0], 0); $('#ht-sum').innerHTML = n ? `${day(d.last)} ${n}개 방 <b class="${tone(s(1))}">${signed(s(1))}</b> <span class="mute small">실력 ${signed(s(3))} · 운 ${signed(s(2))}</span>` : '';
       h = W.map(p => `<p class="empty">${esc(p.table)} ${p.hands}판 — 방금 나왔어요. 2~3분 뒤에 기록이 보여요</p>`).join('') + (A.length ? A.map(r => `<details class="d1" data-ht="${esc(r.id)}"${HT.open.has(r.id) ? ' open' : ''}><summary><div><b>${esc(r.table)}</b> <small class="num">${day(r)} ${esc(r.from)}~${esc(r.to)} · ${r.hands}판</small><small class="num">실력 <span class="${tone(r.skill)}">${bb(r.skill)}</span> · 운 ${bb(r.luck)}</small></div><span class="v num ${tone(r.bb)}">${bbw(r.bb, r.table)}</span></summary>
-        <div class="body"><p>${esc(r.verdict)} <span class="mute num">(운만으로도 ±${r.ci}bb)</span></p><p><span class="mute">나간 이유</span> ${esc(r.why || '기록이 없어요')}</p>${r.rake ? `<p class="num"><span class="mute">레이크</span> ${bbw(-r.rake, r.table)}</p>` : ''}
+        <div class="body"><p>${esc(r.verdict)} <span class="mute num">(실력은 ±${r.ci}bb까지 우연일 수 있어요)</span></p><p><span class="mute">나간 이유</span> ${esc(r.why || '기록이 없어요')}</p>${r.rake ? `<p class="num"><span class="mute">레이크</span> ${bbw(-r.rake, r.table)}</p>` : ''}
         ${r.vs?.length ? `<table class="vs num"><thead><tr><th scope="col">상대</th><th scope="col">결과</th><th scope="col">뺏은 블라인드</th><th scope="col">뺏긴 블라인드</th></tr></thead><tbody>${r.vs.map(([n, b, , k, g]) => `<tr><th scope="row">${nameBtn(n)}</th><td class="${tone(b)}">${bb(b)}</td><td>${bb(k)}</td><td>${bb(g)}</td></tr>`).join('')}</tbody></table>` : r.worst ? `<p>가장 많이 잃은 상대 ${nameBtn(r.worst[0])} <span class="num down">${bb(r.worst[1])}</span></p><p class="mute small">상대별 결과는 12월 26일부터 남겨요</p>` : ''}</div></details>`).join('') : `<p class="empty">${c ? `${esc(c)} 방 기록이 아직 없어요` : '방에서 10판 넘게 치고 나오면 여기에 남아요'}</p>`); }
     $('#ht-more').hidden = more <= 0; $('#ht-more').textContent = `${Math.min(30, more)}개 더 보기 (남은 ${more}개)`; if (h !== HT.html) { HT.html = h; $('#ht-list').innerHTML = h; }
   }
@@ -1625,11 +1678,12 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
       : `<dl class="ds">${H.map(x => `<div><dt>${esc(x.name)}</dt><dd>${x.ok === false ? '<span class="tag warn">이상</span>' : x.ok ? '정상' : '<span class="mute">아직 몰라요</span>'}<small class="mute num">${esc(x.text)}</small></dd></div>`).join('')}</dl>`);
   }
   $('#p-set').addEventListener('click', async e => {
-    const b = e.target.closest('[data-aum],[data-aud],[data-auu],[data-auall]'); if (!b) return; const d = b.dataset; if (d.auall != null) { AUTO.all = true; drawAuto(); return; }
+    const b = e.target.closest('[data-aum],[data-aud],[data-auu],[data-auall]'); if (!b) return; const d = b.dataset; if (d.auall != null) { AUTO.all = true; drawAuto(); return; } if (askAuto(d)) return; auGo(d); });
+  async function auGo(d) {
     const k = d.aum || d.k, id = d.aud || d.auu || `${k}|${d.v}|${Date.now()}`; if (AUTO.act.has(id)) return; AUTO.act.add(id); if (d.aum) for (const x of k === 'all' ? [...AU_KEYS, 'lab'] : [k]) AUTO.want[x] = d.v === '1'; AUTO.msg[k] = null; drawAuto();
-    const go = AUTO.q = (AUTO.q || Promise.resolve()).then(() => send(d.aum ? ['auto-set', k, d.v] : [d.aud ? 'auto-do' : 'auto-undo', d.aud || d.auu])), r = await go; AUTO.act.delete(id); if (d.aum && ![...AUTO.act].some(x => /\|[01]\|/.test(x))) AUTO.want = {};
+    const go = AUTO.q = (AUTO.q || Promise.resolve()).then(() => send(d.aum ? ['auto-set', k, d.v, DEV] : [d.aud ? 'auto-do' : 'auto-undo', d.aud || d.auu, DEV])), r = await go; AUTO.act.delete(id); if (d.aum && ![...AUTO.act].some(x => /\|[01]\|/.test(x))) AUTO.want = {};
     if (r.ok) { AUTO.d = r.out; AUTO.msg[k] = { t: d.aum ? '저장했어요' : d.aud ? '바꿨어요' : '되돌렸어요' }; } else AUTO.msg[k] = { t: `못 했어요 — ${r.error}`, bad: true }; drawAuto(); drawPeople();
-  });
+  }
 
   /* 사람별 설정 — 찾기·넣기·빼기. 뺀 것은 바로 되돌릴 수 있음 */
   const PK = { blacklist1v1: ['1:1 피하기', '나와 이 사람 둘만 남을 때만 피해요. 다른 사람이 같이 있으면 그대로 쳐요'], nashList: ['내시표', '이 사람이 걸린 판은 상대 맞춤 없이 내시 표 그대로 쳐요'], blacklist: ['무조건 피하기', '이 사람이 있는 방은 앉지 않고, 들어오면 이번 판 끝나고 나가요'] };

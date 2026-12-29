@@ -199,7 +199,7 @@ const even = (a, max) => { const step = (a.at(-1)?.[0] || 0) / max; let next = 0
 export function dayLine(rows, max = 60) {
   const pts = [], q = [0, 0], rk = [0, 0], lv = {}, v = [0, 0, 0, 0]; let sd = 0, un = 0;
   for (const h of rows.filter(h => h.lv !== '헤즈업' && Number.isFinite(h.net * h.bb)).sort((x, y) => x.ms - y.ms)) {
-    const lu = h.lu || (h.lu === undefined && h.lk) || null, k = lu ? lu[1] : 0, r = h.rake ?? h.lk?.[2] ?? 0, o = lv[String(h.lv).replace(/\d+$/, '')] ||= [0, 0, 0, 0];
+    const lu = h.lu || (h.lu === undefined && h.lk) || null, k = lu ? lu[1] : 0, r = h.rake ?? h.lk?.[2] ?? 0, o = lv[h.lv] ||= [0, 0, 0, 0];
     if (h.me?.[2] === '올인' && (h.o || h.o2 || []).some(p => p[2] === '올인')) { sd++; if (!lu) un++; }
     [h.net, k, h.net * h.bb, k * h.bb].forEach((x, i) => { v[i] += x; }); q[0] += (h.net - k) ** 2; q[1] += ((h.net - k) * h.bb / 1e6) ** 2; rk[0] += r; rk[1] += r * h.bb; o[0]++; o[1] += h.net; o[2] += k; o[3] += r; pts.push([pts.length + 1, h.ms, ...v]);
   }
