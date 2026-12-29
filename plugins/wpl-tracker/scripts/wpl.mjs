@@ -888,7 +888,7 @@ async function ctl() {
     if (cmd === 'auto-tick') {
       if (!(now - Date.parse(snap.at) < 180000)) return { ok: false, error: '게임 컴퓨터 값이 오래됐어요' };
       AU.sample(st, autoSample(snap, cfg, now));
-      const key = `4|${cfg.minMix}|${cfg.minMix1}|${JSON.stringify(cfg.minMixBy || {})}|${JSON.stringify(cfg.perCh || {})}|${cfg.huMin}`; if (st.bins?.key !== key || now - st.bins.at > 36e5) { const L = LG.open(DATA), R = L.days().slice(-14).flatMap(d => L.day(d)); st.bins = { key, at: now, v: AU.gateBins(R.filter(h => h.ms >= AU.MIX_SINCE), cfg), st: AU.stats(R, cfg) }; st.bankAt = 0; }
+      const key = `5|${cfg.minMix}|${cfg.minMix1}|${JSON.stringify(cfg.minMixBy || {})}|${JSON.stringify(cfg.perCh || {})}|${cfg.huMin}`; if (st.bins?.key !== key || now - st.bins.at > 36e5) { const L = LG.open(DATA), R = L.days().slice(-14).flatMap(d => L.day(d)); st.bins = { key, at: now, v: AU.gateBins(R.filter(h => h.ms >= AU.MIX_SINCE), cfg), st: AU.stats(R, cfg) }; st.bankAt = 0; }
       if (!st.bankAt) { const b = b64(JSON.stringify(AU.bankOf(st.bins.st, now))), rs = await Promise.all(HOSTS.map(h => one(h, ['bank', b], `scripts\\pilot-ctl.mjs bank ${b}`))); if (rs.some(r => r?.ok)) st.bankAt = now; }   // 설정 미리보기용. 못 보내면 다음 차례에 다시
       const facts = fbReports().flatMap(r => Object.entries(r.facts || {}).map(([name, f]) => ({ name, ...f }))), { recs, act } = AU.plan(st, cfg, { bins: st.bins.v, facts, stats: st.bins.st, gold: goldOf(snap) }, now);
       st.recs = recs; st.at = now; st.note = { gate: ['g4', 'g2'].map(k => st.bins.v[k]).map(x => Math.min(x.above.n, x.below.n)), need: AU.LIM.bin, on: st.hist.at(-1).on };

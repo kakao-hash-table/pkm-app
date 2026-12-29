@@ -94,12 +94,16 @@ export function recGate(S, cfg, bins) {
 }
 // 종합의 식과 눈금이 바뀐 때 (2026-12-26 20:30) — 그 전에 적힌 종합은 눈금이 달라 섞지 않음
 export const MIX_SINCE = Date.parse('2026-12-26T20:30:00+09:00');
+// 방마다 종합의 뜻이 바뀐 때 (2026-12-30): 초보 3·4명 방은 기대 그대로, 중수2·프로는 레이크를 그 방 비율로 뺌
+//   초보는 그 전 판에도 기대가 적혀 있어 지금 눈금으로 읽고, 중수2·프로는 그 전 값이 낮게 적혀 섞지 않음
+export const ROOM_SINCE = Date.parse('2026-12-30T01:17:00+09:00');
+export const mixNow = h => !(h.ms < ROOM_SINCE) ? h.mix : /중수2|프로/.test(h.lv || '') ? null : h.lv === '초보' && h.n > 2 && h.tev != null ? Math.max(-6, Math.min(14, h.tev)) : h.mix;
 /** 장부 줄 → 지금 기준 위아래 한 칸의 성적. 판마다 적힌 종합(mix)이 있는 판만 */
 export function gateBins(rows, cfg) {
   const z = () => ({ above: [0, 0, 0], below: [0, 0, 0] }), T = { g4: z(), g2: z() }, C = {}, put = (x, v) => { x[0]++; x[1] += v; x[2] += v * v; };
-  for (const h of rows) { if (h.mix == null || h.net == null || !(h.n >= 2) || Math.abs(h.net) > 60) continue;
+  for (const h of rows) { const mix = mixNow(h); if (mix == null || h.net == null || !(h.n >= 2) || Math.abs(h.net) > 60) continue;
     const k = h.n === 2 ? 'g2' : 'g4', g = k === 'g2' ? cfg.minMix1 : cfg.minMix; if (g == null) continue;
-    const side = g => h.mix >= g && h.mix < g + 1 ? 'above' : h.mix < g && h.mix >= g - 1 ? 'below' : null, v = h.net - (h.lu?.[1] || 0), w = side(g); if (w) put(T[k][w], v);
+    const side = g => mix >= g && mix < g + 1 ? 'above' : mix < g && mix >= g - 1 ? 'below' : null, v = h.net - (h.lu?.[1] || 0), w = side(g); if (w) put(T[k][w], v);
     if (h.lv) { const c = h.lv + (k === 'g2' ? ':2' : ''), x = side((cfg.minMixBy || {})[c] ?? g); if (x) put((C[c] ||= z())[x], v); } }
   const f = ([n, s, q]) => { if (!n) return { n: 0, per: 0, ci: 0 }; const m = s / n; return { n, per: +(m * 100).toFixed(1), ci: +(196 * Math.sqrt(Math.max(0, q / n - m * m) / n)).toFixed(1) }; };
   const all = o => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, { above: f(x.above), below: f(x.below) }])); return { ...all(T), by: all(C) };

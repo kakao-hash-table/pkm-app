@@ -12,6 +12,11 @@ b=A.gateBins(mk(1.5,3,.3,2000),cfg);assert.equal(A.recGate(S,cfg,b)[0].patch.min
 b=A.gateBins(mk(1.5,3,.3,1000),cfg);assert.equal(A.recGate(S,cfg,b).length,0);
 b=A.gateBins(mk(2.5,3,-.3,2000),{...cfg,minMix:5});assert.equal(A.recGate(S,{...cfg,minMix:5},b).length,0);
 b=A.gateBins(mk(2.5,3,-.3,2000).map(h=>({...h,lv:'프로'})),{...cfg,minMix:9,minMixBy:{프로:2}});{const c={...cfg,minMix:9,minMixBy:{프로:2}},g=A.recGate(S,c,b);assert.deepEqual(g[0].patch,{minMixBy:{프로:3}});assert.deepEqual(A.undoOf({kind:'gate',undo:g[0].undo},{...c,minMixBy:{프로:3}}).minMixBy,{프로:2});}
+// 종합의 뜻이 바뀐 방(2026-12-30): 그 전 초보 3·4명은 적힌 기대로, 중수2·프로는 섞지 않음
+{const T=A.ROOM_SINCE,row=(o)=>({mix:2.5,tev:9,n:3,net:1,...o});assert.ok(Number.isFinite(T));
+assert.equal(A.mixNow(row({ms:T-1,lv:'초보'})),9);assert.equal(A.mixNow(row({ms:T-1,lv:'초보',tev:40})),14);assert.equal(A.mixNow(row({ms:T-1,lv:'초보',tev:null})),2.5);assert.equal(A.mixNow(row({ms:T-1,lv:'초보',n:2})),2.5);
+for(const lv of ['중수2','프로'])assert.equal(A.mixNow(row({ms:T-1,lv})),null);for(const lv of ['중수1','피쉬'])assert.equal(A.mixNow(row({ms:T-1,lv})),2.5);for(const lv of ['초보','중수2','프로'])assert.equal(A.mixNow(row({ms:T,lv})),2.5);
+const g=A.gateBins([row({ms:T-1,lv:'초보',tev:2.4}),row({ms:T-1,lv:'초보',tev:1.2}),row({ms:T-1,lv:'프로'}),row({ms:T+1,lv:'프로'})],cfg);assert.deepEqual([g.g4.above.n,g.g4.below.n,g.by.초보.above.n,g.by.프로.above.n],[2,1,1,1]);}
 const F=[{name:'가',ev:-3,hands:200},{name:'나',ev:-3,hands:50},{name:'x',ev:-9,hands:900},{name:'손',ev:5,hands:900}];
 let p=A.plan(S,cfg,{facts:F,stats:{bi:40,ch:{}},gold:500e8},now);assert.deepEqual(p.recs.map(x=>x.id),['rooms|초보|4','people|add|가']);assert.equal(p.act.length,0);
 S.mode.rooms=S.mode.people=true;p=A.plan(S,cfg,{facts:F,stats:{bi:40,ch:{}},gold:500e8},now);assert.equal(p.act.length,2);for(const x of p.act)A.noteDone(S,x,'auto',now);
