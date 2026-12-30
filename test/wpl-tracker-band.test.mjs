@@ -65,6 +65,20 @@ test('로비 사람 동그라미: 나에게 주는 기대를 부호·색·읽히
   assert.match(a, /<i class="num up" aria-hidden="true">\+3\.3<\/i>/); assert.match(a, /aria-label="상대123 정보, 나에게 주는 기대 \+3\.3"/); assert.match(b, /<i class="num down" aria-hidden="true">−0\.4<\/i>/);
   assert.match(c, /<i aria-hidden="true">…<\/i>/); assert.match(d, /class="av bad"[^>]*aria-label="나쁜 정보"><i aria-hidden="true">나쁜<\/i>/); assert.match(text(d), /블랙리스트$/);
 });
+test('로비 사람별 기대가 게임에서 화면까지 그대로 닿는다: 로비 방은 명단에 붙은 값, 내가 앉은 방은 그 방 기대를 나눈 값', () => {
+  const js = fs.readFileSync(new URL('../plugins/wpl-tracker/scripts/wpl.mjs', import.meta.url), 'utf8'), i = js.indexOf('function lobbyView(s) {'), j = js.indexOf('\n}\n', i); assert.ok(i > 0 && j > i);
+  const lobbyView = new Function('typeBadge', `${js.slice(i, j + 2)}\nreturn lobbyView;`)(() => null), P = (name, seat, o = {}) => ({ name, seat, hands: 40, ...o });
+  const V = lobbyView({ tables: [{ name: 'AoF 초보 [2] · 본계', opps: [{ name: '갑' }, { name: '을' }, { name: '병' }], ev: { ev: 2.1, vs: { 갑: { ev: 1.26 }, 을: { ev: -0.44 } } } }], lobbies: [{ host: 'h', channel: 'AoF 초보', groups: [], tables: [
+    { name: 'AoF 초보 [1]', players: 3, max: 4, people: [P('가', 0, { ev: 3.2 }), P('나', 1, { ev: -0.7 }), P('다', 3, { ev: 0 })] },
+    { name: 'AoF 초보 [2]', players: 4, max: 4, people: [P('갑', 0, { ev: 9 }), P('을', 1), P('병', 2, { ev: 0.5 }), P('나자신', 3)] },
+    { name: 'AoF 초보 [3]', players: 4, max: 4, people: [P('라', 0, { evp: true }), P('마', 1, { ev: 1.04 }), P('바', 2), P('사', 3, { ev: null, evp: true })] },
+  ] }] }), row = no => V.tables.find(r => r.name === `초보 [${no}]`).people, pick = L => L.map(p => [p.name, p.ev ?? null, !!p.evp]);
+  assert.deepEqual(pick(row(1)), [['가', 3.2, false], ['나', -0.7, false], ['다', 0, false]], '0 도 값이다(없음과 다름)');
+  assert.deepEqual(pick(row(2)), [['갑', 1.3, false], ['을', -0.4, false], ['병', 0.5, false]], '내 방: 방 기대를 나눈 값이 먼저, 없으면 로비 명단 값');
+  assert.deepEqual(pick(row(3)), [['라', null, true], ['마', 1, false], ['바', null, false], ['사', null, true]], '계산 중은 evp, 아무것도 없으면 둘 다 없음');
+  const W = lobbyView({ tables: [{ name: 'AoF 초보 [2] · 본계', opps: [{ name: '갑' }], ev: { pending: true } }], lobbies: [{ host: 'h', channel: 'AoF 초보', groups: [], tables: [{ name: 'AoF 초보 [2]', players: 2, max: 4, people: [P('갑', 0)] }] }] });
+  assert.deepEqual(pick(W.tables[0].people), [['갑', null, true]], '내 방 기대가 계산 중이면 사람도 계산 중');
+});
 const bd = 'Ah Kd 7c 4s 2h', hand = o => ({ n: 3, lv: '초보', bb: 1e6, t: 'AoF 초보 [3]', ms: t0, bd, ...o });
 test('그 판에서 상대마다 번 값: 접으면 블라인드, 혼자 올인하면 블라인드를 가져감, 승부는 패로 가림', () => {
   assert.deepEqual(ST.othersNet(hand({ me: ['BTN', '9c 8c', '폴드'], o: [['가', 'SB', '폴드'], ['나', 'BB', '블라인드']], net: 0 })), { 가: -.5, 나: .5 });

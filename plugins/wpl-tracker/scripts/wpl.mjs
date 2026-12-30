@@ -774,15 +774,17 @@ function lobbyView(s) {
   const mine = new Map((s.tables || []).map(t => [String(t.name).replace(/ · [^·]+$/, ''), t]));
   const info = p => ({ ...(p.lf ? { lf: p.lf, ps: p.ps, ...(p.real ? { real: p.real } : {}) } : {}), ...(p.solid ? { solid: true } : {}) });   // 영구기록과 점수에 주는 영향
   const badgeOf = p => p.type === '균형형' ? '균형형' : p.type ? (typeBadge(p.type) || null) : null;
+  // 그 사람이 나에게 주는 기대(100판당 bb, 레이크 뒤 — 게임 쪽 sharesOf 가 사람마다 붙임). 계산 중이면 evp. 화면이 프로필 동그라미에 적음
+  const share = (v, wait) => v != null && Number.isFinite(+v) ? { ev: Math.round(v * 10) / 10 } : wait ? { evp: true } : {};
   // 로비 메모리의 블라인드·바이인·칩은 화면 금액의 100배(초보 1억 = 100만) — 칩/bb 비율은 그대로라 bb 계산엔 영향 없음
   const bbOf = n => (L.groups || []).find(g => n.startsWith(g.name + ' ') || n === g.name)?.bb || 0;
   return {
     host: L.host, label: L.label, channel: short(L.channel), manual: L.manual ? { ...L.manual, short: short(L.manual.table) } : null,
     groups: (L.groups || []).map(g => ({ name: short(g.name), bb: g.bb / 100, buyin: g.buyin / 100, tables: g.tables, players: g.players, seats: g.seats })),
     tables: (L.tables || []).map(r => {
-      const t = mine.get(r.name);
-      const people = t ? (t.opps || (t.opponents || []).map(name => ({ name }))).map(o => ({ name: o.name, hands: o.hands || 0, badge: o.style === '균형형' ? '균형형' : typeBadge(o.type) || null, ...info(o) }))
-        : (r.people || []).map(p => ({ name: p.name, hands: p.hands || 0, badge: badgeOf(p), seat: p.seat, ...info(p), ...(bbOf(r.name) && p.chip ? { bb: Math.round(p.chip / bbOf(r.name) * 10) / 10 } : {}) }));
+      const t = mine.get(r.name), seen = new Map((r.people || []).map(p => [p.name, p]));   // 내가 앉은 방은 그 방 기대를 사람별로 나눈 값(t.ev.vs)이 먼저, 없으면 로비 명단에 붙은 값
+      const people = t ? (t.opps || (t.opponents || []).map(name => ({ name }))).map(o => ({ name: o.name, hands: o.hands || 0, badge: o.style === '균형형' ? '균형형' : typeBadge(o.type) || null, ...info(o), ...share(t.ev?.vs?.[o.name]?.ev ?? seen.get(o.name)?.ev, t.ev?.pending || seen.get(o.name)?.evp) }))
+        : (r.people || []).map(p => ({ name: p.name, hands: p.hands || 0, badge: badgeOf(p), seat: p.seat, ...info(p), ...(bbOf(r.name) && p.chip ? { bb: Math.round(p.chip / bbOf(r.name) * 10) / 10 } : {}), ...share(p.ev, p.evp) }));
       const score = t ? t.score || null : r.score || null;   // { v, unknown } | { pending } 바뀐 명단을 다시 읽는 중
       return { name: short(r.name), no: r.no, players: r.players, max: r.max || 4, watch: r.watch || 0, mine: !!t, last: !!r.last, score, mix: (t ? t.mix : r.mix) ?? null, gate: t ? null : r.gate || null, seats: t ? null : r.ev?.seats || null, ...(t?.ev ? { ev: { ...(t.ev.ev != null ? { ev: t.ev.ev } : {}), ...(t.ev.pending ? { pending: true } : {}) } } : {}), id: r.name,
         seen: t ? 'now' : r.seenAt || null, people: t || r.people ? people : null };
