@@ -9,7 +9,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { fillLuck, missedOf, unsteal } from './settle.mjs';
+import { fillLuck, missedOf, othersNet, unsteal } from './settle.mjs';
 
 const DAY = 864e5, KST = 9 * 36e5, KINDS = ['r', 'o', 'd', 'l'];
 export const kstDay = ms => new Date(ms + KST).toISOString().slice(0, 10);
@@ -187,6 +187,19 @@ export function faced(rows) {
   return out;
 }
 
+/* ── 내가 그 사람에게 실제로 친 비율: 스몰에서 먼저 올인한 횟수(그 사람이 빅)·그 사람의 스몰 올인에 빅에서 콜한 횟수 → { 이름: { push: [올인, 판], call: [콜, 판] } }
+ *  단계 폭(범위표)과 실제는 다를 수 있어 화면에는 실제를 크게 보여 줌 (2026-12-30 사용자 지적: '좁게'라고 써 있는데 실제는 넓게 침) ── */
+export function mineVs(rows) {
+  const out = {};
+  for (const x of rows) {
+    const d = x.dec, s = d?.sh || []; if (!d?.pos || !d.action) continue;
+    const k = d.pos === 'SB' && !s.length ? 'push' : d.pos === 'BB' && s.length === 1 && s[0] === 'SB' ? 'call' : null; if (!k) continue;
+    const who = (x.o || x.o2 || []).find(p => p[1] === (k === 'push' ? 'BB' : 'SB'))?.[0]; if (!who) continue;
+    const c = (out[who] ||= {})[k] ||= [0, 0]; c[1]++; if (d.action !== '폴드') c[0]++;
+  }
+  return out;
+}
+
 /* ── 누적 봉: 헤즈업 채널을 뺀 판 결과 + 받은 피기(원). 하루치를 한 시간씩 묶되 값은 그날 0시를 0으로 둔 것 ── */
 export const HOUR = 36e5;
 /** rows = 그날 장부, prizes = [[시각, 원], …] → [[시(ms), 시작, 최고, 최저, 끝, 판, 판 결과, 피기], …] */
@@ -209,22 +222,52 @@ export function joinBars(days) {
 /* ── 실제와 실력: 판마다 실제 손익과 운을 이어 더한 선(헤즈업 채널 제외). 하루치는 그날 0시를 0으로 둔 것 ── */
 /** 점을 판 수 간격이 고르게 줄임. 마지막 점은 남김 */
 const even = (a, max) => { const step = (a.at(-1)?.[0] || 0) / max; let next = 0; return a.filter((p, i) => i === a.length - 1 || (p[0] >= next && ((next = p[0] + step), true))); };
-/** 그날 장부 → { pts: [[판, 시각, 실제 bb, 운 bb, 실제 원, 운 원], …], q: 운 뺀 값의 제곱합 [bb, 100만 원], sd: 승부, un: 운을 못 잰 승부, lv: { 등급: [판, bb, 운] } } */
-export function dayLine(rows, max = 60) {
-  const pts = [], q = [0, 0], rk = [0, 0], lv = {}, v = [0, 0, 0, 0]; let sd = 0, un = 0;
-  for (const h of rows.filter(h => h.lv !== '헤즈업' && Number.isFinite(h.net * h.bb)).sort((x, y) => x.ms - y.ms)) {
-    const lu = h.lu || (h.lu === undefined && h.lk) || null, k = lu ? lu[1] : 0, r = h.rake ?? h.lk?.[2] ?? 0, o = lv[h.lv] ||= [0, 0, 0, 0];
+/** 한 판의 운이 흔들릴 수 있던 크기(분산, bb²). 승률 e 로 걸린 폭 S 를 다투면 운은 이기면 (1−e)S, 지면 −eS 라 분산이 e(1−e)S² — 나온 운 k 로 적으면 이긴 판 k²·e/(1−e), 진 판 k²·(1−e)/e.
+    승률을 모르는 옛 기록은 반반으로 봄(k²). 운이 0 이거나 승률이 0·1 이면 0 */
+export const luckVar = h => { const lu = h.lu || (h.lu === undefined && h.lk) || null, k = lu ? lu[1] : 0, e = h.lu && typeof h.lu[2] === 'number' ? h.lu[2] : null; return !k ? 0 : e == null ? k * k : e <= 0 || e >= 1 ? 0 : k * k * (k > 0 ? e / (1 - e) : (1 - e) / e); };
+const DEC2 = i => i < 4 || i === 6;   // 점의 칸 가운데 bb 로 적는 것(소수 둘째 자리까지). 나머지는 원
+const lineOf = (rows, max) => {
+  const pts = [], q = [0, 0], rk = [0, 0], v = [0, 0, 0, 0, 0, 0]; let sd = 0, un = 0;
+  for (const h of rows) {
+    const lu = h.lu || (h.lu === undefined && h.lk) || null, k = lu ? lu[1] : 0, r = h.rake ?? h.lk?.[2] ?? 0, kv = luckVar(h);
     if (h.me?.[2] === '올인' && (h.o || h.o2 || []).some(p => p[2] === '올인')) { sd++; if (!lu) un++; }
-    [h.net, k, h.net * h.bb, k * h.bb].forEach((x, i) => { v[i] += x; }); q[0] += (h.net - k) ** 2; q[1] += ((h.net - k) * h.bb / 1e6) ** 2; rk[0] += r; rk[1] += r * h.bb; o[0]++; o[1] += h.net; o[2] += k; o[3] += r; pts.push([pts.length + 1, h.ms, ...v]);
+    [h.net, k, h.net * h.bb, k * h.bb, kv, kv * (h.bb / 1e4) ** 2].forEach((x, i) => { v[i] += x; }); q[0] += (h.net - k) ** 2; q[1] += ((h.net - k) * h.bb / 1e6) ** 2; rk[0] += r; rk[1] += r * h.bb; pts.push([pts.length + 1, h.ms, ...v]);
   }
-  return { pts: even(pts, max).map(p => p.map((x, i) => i < 2 ? x : +x.toFixed(i < 4 ? 2 : 0))), q, rk, sd, un, lv };
+  return { pts: even(pts, max).map(p => p.map((x, i) => i < 2 ? x : +x.toFixed(DEC2(i) ? 2 : 0))), q, rk, sd, un };
+};
+/** 그날 장부 → { pts: [[판, 시각, 실제 bb, 운 bb, 실제 원, 운 원, 운의 분산 bb², 운의 분산 (만 원)²], …], q: 운 뺀 값의 제곱합 [bb, 100만 원], sd: 승부, un: 운을 못 잰 승부, lv: { 등급: [판, bb, 운, 레이크] }, by: { 등급: 그 등급 판만으로 같은 꼴 } } */
+export function dayLine(rows, max = 60) {
+  const all = rows.filter(h => h.lv !== '헤즈업' && Number.isFinite(h.net * h.bb)).sort((x, y) => x.ms - y.ms), lv = {}, by = {};
+  for (const h of all) { const o = lv[h.lv] ||= [0, 0, 0, 0], lu = h.lu || (h.lu === undefined && h.lk) || null; o[0]++; o[1] += h.net; o[2] += lu ? lu[1] : 0; o[3] += h.rake ?? h.lk?.[2] ?? 0; (by[h.lv] ||= []).push(h); }
+  for (const k of Object.keys(by)) by[k] = lineOf(by[k], Math.max(20, max >> 1));
+  return { ...lineOf(all, max), lv, by };
+}
+/** 운 점검 — 내가 올인해 한 사람과 붙은 승부를 내 승률 구간(35% 밑 · 35~50 · 50~65 · 65% 위)으로 나눠 [승부, 기대 승수, 실제 승수(비기면 ½), 운 bb, 운의 분산, 승수의 분산]. 날끼리 더하면 됨 → { 등급: [구간 4개] } */
+export const LUCK_BINS = [.35, .5, .65];
+export function luckCheck(rows) {
+  const out = {};
+  for (const h of rows) { const e = h.lu && !Array.isArray(h.lu[0]) && typeof h.lu[2] === 'number' ? h.lu[2] : null; if (e == null || !(e > 0 && e < 1) || h.lv === '헤즈업' || h.me?.[2] !== '올인') continue;
+    const b = (out[h.lv] ||= LUCK_BINS.concat(1).map(() => [0, 0, 0, 0, 0, 0]))[LUCK_BINS.findIndex(x => e < x) < 0 ? LUCK_BINS.length : LUCK_BINS.findIndex(x => e < x)];
+    b[0]++; b[1] += e; b[2] += h.net > 1 ? 1 : h.net < -1 ? 0 : .5; b[3] += h.lu[1]; b[4] += luckVar(h); b[5] += e * (1 - e); }
+  for (const k of Object.keys(out)) out[k] = out[k].map(b => b.map(x => +x.toFixed(3)));
+  return out;
+}
+export const joinChecks = days => { const out = {}; for (const d of days) for (const [lv, B] of Object.entries(d || {})) { const o = out[lv] ||= B.map(() => [0, 0, 0, 0, 0, 0]); B.forEach((b, i) => b.forEach((x, j) => { o[i][j] += x; })); } return out; };
+/** 만난 방 — 상대마다 방별로 [같이 친 판, 내가 그 사람과 주고받은 값, 그 사람이 그 방에서 번 값(내가 앉아 있던 판만), 번 값을 센 판]. 가장 최근에 만난 방부터 → { 이름: [{ t, lv, unit, hands, vs, own, ownN, to }] } */
+export function metRooms(rows, { hero = null } = {}) {
+  const O = {};
+  for (const h of rows) { if ((hero && h.a !== hero) || !h.t) continue; const opp = h.o || h.o2 || []; let nets; try { nets = h.o ? othersNet(h) : null; } catch { nets = null; }
+    for (const [name, , , , v] of opp) { const r = ((O[name] ||= {})[h.t] ||= { t: h.t, lv: h.lv, unit: h.bb, hands: 0, vs: 0, own: 0, ownN: 0, to: 0 });
+      r.hands++; r.vs += (h.vs?.[name] ?? v) || 0; r.to = Math.max(r.to, h.ms); const x = nets?.[name]; if (x != null) { r.own += x; r.ownN++; } } }
+  for (const k of Object.keys(O)) O[k] = Object.values(O[k]).sort((a, b) => b.to - a.to).map(r => ({ ...r, vs: +r.vs.toFixed(2), own: +r.own.toFixed(2) }));
+  return O;
 }
 /** 날마다 0에서 시작한 선을 이어 붙임 → { from, pts, dev: 한 판의 흔들림(표준편차) [bb, 원], rk: 낸 레이크 [bb, 원](손익에서 이미 빠져 있음), sd, un } */
 export function joinLines(days, max = 240) {
-  const out = [], q = [0, 0], rk = [0, 0]; let at = [0, 0, 0, 0, 0], sd = 0, un = 0;
-  for (const d of days) { for (const [n, ms, ...v] of d.pts) out.push([at[0] + n, ms, ...v.map((x, i) => at[i + 1] + x)]); if (d.pts.length) { const e = out.at(-1); at = [e[0], ...e.slice(2)]; } q[0] += d.q[0]; q[1] += d.q[1]; rk[0] += d.rk[0]; rk[1] += d.rk[1]; sd += d.sd; un += d.un; }
-  const n = at[0], dev = (sum, sq) => n ? Math.sqrt(Math.max(0, sq / n - (sum / n) ** 2)) : 0;
-  return { from: out[0]?.[1] || null, pts: even(out, max).map(p => p.map((x, i) => i < 2 ? x : +x.toFixed(i < 4 ? 1 : 0))), dev: [dev(at[1] - at[2], q[0]), dev((at[3] - at[4]) / 1e6, q[1]) * 1e6], rk, sd, un };
+  const out = [], q = [0, 0], rk = [0, 0]; let at = [0], sd = 0, un = 0;
+  for (const d of days) { for (const [n, ms, ...v] of d.pts) out.push([at[0] + n, ms, ...v.map((x, i) => (at[i + 1] || 0) + x)]); if (d.pts.length) { const e = out.at(-1); at = [e[0], ...e.slice(2)]; } q[0] += d.q[0]; q[1] += d.q[1]; rk[0] += d.rk[0]; rk[1] += d.rk[1]; sd += d.sd; un += d.un; }
+  const n = at[0], g = i => at[i] || 0, dev = (sum, sq) => n ? Math.sqrt(Math.max(0, sq / n - (sum / n) ** 2)) : 0;
+  return { from: out[0]?.[1] || null, pts: even(out, max).map(p => p.map((x, i) => i < 2 ? x : +x.toFixed(DEC2(i) ? 1 : 0))), dev: [dev(g(1) - g(2), q[0]), dev((g(3) - g(4)) / 1e6, q[1]) * 1e6], rk, sd, un };
 }
 
 /* ── 상대별 누적 (전에 게임 컴퓨터의 opp-stats.mjs 가 내던 것과 같은 꼴) ── */

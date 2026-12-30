@@ -7,7 +7,7 @@ const t0 = Date.parse('2026-01-05T10:00:00+09:00'), h = (min, net, luck, o = {})
 
 test('하루 선: 시각 순서로 실제와 운을 더하고, 헤즈업 채널은 뺀다. 낸 레이크도 함께 더한다', () => {
   const d = LG.dayLine([h(3, -10, -4, { rake: .25 }), h(1, 5, 2, { rake: .5 }), h(2, 1.5, null), h(4, 9e5, 9e5, { lv: '헤즈업', rake: 9 }), h(5, 2, null, { lv: '중수1', bb: 5e6, rake: .125 })]);
-  assert.deepEqual(d.pts.map(p => p.map((x, i) => i === 1 ? (x - t0) / 6e4 : x)), [[1, 1, 5, 2, 5e6, 2e6], [2, 2, 6.5, 2, 6.5e6, 2e6], [3, 3, -3.5, -2, -3.5e6, -2e6], [4, 5, -1.5, -2, 6.5e6, -2e6]]);
+  assert.deepEqual(d.pts.map(p => p.map((x, i) => i === 1 ? (x - t0) / 6e4 : x)), [[1, 1, 5, 2, 5e6, 2e6, 4, 4e4], [2, 2, 6.5, 2, 6.5e6, 2e6, 4, 4e4], [3, 3, -3.5, -2, -3.5e6, -2e6, 20, 2e5], [4, 5, -1.5, -2, 6.5e6, -2e6, 20, 2e5]]);   // 끝의 두 칸은 운의 분산(bb², (만 원)²) — 승률 반반이면 운의 제곱
   assert.deepEqual([d.sd, d.un, d.lv, d.rk], [2, 0, { 초보: [3, -3.5, -2, .75], 중수1: [1, 2, 0, .125] }, [.875, 1.375e6]]);
 });
 test('운을 못 잰 승부는 따로 세고, 옛 기록(lk)의 운과 레이크도 쓴다', () => {
@@ -23,12 +23,12 @@ test('날 잇기: 앞날의 끝에서 이어지고, 점이 많으면 판 수 간
 
 const html = fs.readFileSync(new URL('../plugins/wpl-tracker/panels/live.html', import.meta.url), 'utf8');
 const cut = (from, to) => { const i = html.indexOf(from), j = html.indexOf(to, i); assert.ok(i > 0 && j > i, `${from} 이 있어야 함`); return html.slice(i, j + to.length); };
-const { eqView, eqSay } = new Function(`${cut('const won = n =>', '`; };')}\n${cut('const signed = n =>', '\n')}${cut('const bb = n =>', '\n')}${cut('const tone = n =>', '\n')}${cut('const eqView =', '\n  };')}\n${cut('const eqNum =', '\n')}${cut('const eqSay =', '\n  };')}\nreturn { eqView, eqSay };`)();
+const { eqView, eqSay } = new Function(`${cut('const won = n =>', '`; };')}\n${cut('const signed = n =>', '\n')}${cut('const bb = n =>', '\n')}${cut('const tone = n =>', '\n')}${cut('const qnorm =', '\n')}${cut('const LUCK_P =', '\n')}${cut('const eqView =', '\n  };')}\n${cut('const eqNum =', '\n')}${cut('const eqSay =', '\n  };')}\nreturn { eqView, eqSay };`)();
 const L = LG.joinLines([LG.dayLine([...Array(400)].map((_, i) => h(i, i % 2 ? 2 : -1, null)).concat([h(500, 20, 12, { rake: 2 })]))]), HAD = { 초보: [401, 220, 12, 2] }, text = s => s.replace(/<[^>]*>/g, '');
 
 test('끝 점은 위쪽 칸의 지금 값이다: 장부 뒤에 친 판을 한 점 더 잇는다. 레이크도 같이', () => {
   const now = [{ name: '초보', hands: 411, bb: 210, luck: 5, rake: 2.5, unit: 1e6 }, { name: '중수', hands: 4, bb: 3, luck: 1, rake: .5, unit: 5e6 }], v = eqView(L, HAD, now, 'bb', t0 + 6e7);
-  assert.deepEqual([v.n, v.act, v.skl, v.luck, v.P[0].slice(0, 1).concat(v.P[0].slice(2)), v.P.at(-1)[1]], [415, 213, 207, 6, [0, 0, 0], t0 + 6e7]);
+  assert.deepEqual([v.n, v.act, v.skl, v.luck, v.P[0].slice(0, 1).concat(v.P[0].slice(2)), v.P.at(-1)[1]], [415, 213, 207, 6, [0, 0, 0, 0], t0 + 6e7]);
   const w = eqView(L, HAD, now, 'won', t0); assert.deepEqual([w.act, w.luck, v.rake, w.rake], [225e6, 10e6, 3, 5e6]);
 });
 test('칸이 장부보다 뒤처졌거나 비어 있으면 장부 값 그대로, 둘 다 없으면 그리지 않는다', () => {

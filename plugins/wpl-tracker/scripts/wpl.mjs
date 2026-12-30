@@ -470,14 +470,15 @@ const widths = () => {
   return c.bb ? c : null;
 };
 /** → { sb: 상대 스몰 올인 { f, avg, n }, bb: 상대 빅 콜, call: 내 빅 콜 { w, nash, why }, push: 내 스몰 올인 } */
-const planOf = (o, { level, players }, cfg, W) => {
+const planOf = (o, { level, players }, cfg, W, F) => {
   if (!o.lv5) return null;
+  const act = F?.full ? F.mine?.[o.name] || {} : null;   // 내가 이 사람에게 실제로 친 [횟수, 판] (모든 채널). 아직 세는 중이면 null
   const spot = k => { const x = (o.read?.spots || []).find(s => s[0] === k); return x && x[4] > 0 ? { f: x[1], avg: x[2], n: x[4] } : null; }, sb = spot('SB'), bb = spot('SB→BB');
   const two = players === 2, SB = W?.sb?.[two ? 2 : 4] || LV_SB, BB = W?.bb || LV_BB, auto = o.style === '균형형' ? '균형형' : W?.who?.[/^중수/.test(level || '') ? '중수' : level]?.[o.name], fix = (cfg?.nashList || []).includes(o.name), nash = fix || !!auto || two && cfg?.nash2 !== false, nw = fix ? '내시로 고정한 상대' : auto ? '내시대로 치는 상대라 내시' : '방에 둘뿐이라 내시';
   const [sl, sy, ss] = o.lv5.sb, [bl, by] = o.lv5.bb, R = W?.opt?.[/^중수/.test(level || '') ? '중수' : level]?.[bl];
   let cw = BB[bl], cy = by === '시작' ? '시작 폭' : by;
   if (R && sb && sb.n >= W.min) { const x = Math.max(0, Math.min(R.length - 1, (sb.f - W.p0) / W.step)), i = Math.floor(x), v = Math.round(R[i] + (x - i) * ((R[i + 1] ?? R[i]) - R[i])); if (v !== cw) { cw = v; cy = '이 사람 비율에 맞춤'; } }
-  return { sb, bb, call: nash ? { w: BB[3], nash: BB[3], why: nw } : { w: cw ?? null, nash: BB[3], why: cy }, push: nash ? { w: SB[3], nash: SB[3], why: nw } : { w: SB[sl] ?? null, nash: SB[3], why: sy === '시작' ? '시작 폭' : sy === '계단' ? `${ss}번 이어서 접음` : sy } };
+  return { sb, bb, call: { ...(nash ? { w: BB[3], nash: BB[3], why: nw } : { w: cw ?? null, nash: BB[3], why: cy }), act: act && (act.call || [0, 0]) }, push: { ...(nash ? { w: SB[3], nash: SB[3], why: nw } : { w: SB[sl] ?? null, nash: SB[3], why: sy === '시작' ? '시작 폭' : sy === '계단' ? `${ss}번 이어서 접음` : sy }), act: act && (act.push || [0, 0]) } };
 };
 /* 자료 상태 — 장부에 쌓인 판을 날마다 세어 두고(파일이 그대로면 다시 안 읽음), 판단 서버가 읽은 마지막 판 번호를 시각으로 바꿈 */
 const COUNT_F = path.join(CACHE, 'count.json');
@@ -501,14 +502,27 @@ const facedAll = () => {
   if (Date.now() - facedAt < (facedSum?.full ? 60000 : 1000)) return facedSum; facedAt = Date.now();
   try {
     const L = LG.open(DATA), C = facedC ||= readC(FACED_F, {}), days = L.days(), size = d => { for (const r of [path.join(L.RAW, 'day'), L.OLD]) try { const s = fs.statSync(path.join(r, `${d}.jsonl.gz`)); return `${s.size}:${Math.round(s.mtimeMs)}`; } catch {} return ''; };
-    const todo = days.filter(d => C[d]?.k !== size(d)); for (const d of todo.slice(-2)) C[d] = { k: size(d), v: LG.faced(L.day(d)) };
+    const todo = days.filter(d => C[d]?.k !== size(d) || !C[d].m); for (const d of todo.slice(-2)) { const rows = L.day(d); C[d] = { k: size(d), v: LG.faced(rows), m: LG.mineVs(rows) }; }
     for (const d of Object.keys(C)) if (!days.includes(d)) delete C[d];
     if (todo.length) writeC(FACED_F, C);
-    if (todo.length || !facedSum) { const by = {}; for (const { v } of Object.values(C)) for (const [n, m] of Object.entries(v)) for (const [k, [a, b]] of Object.entries(m)) { const z = (by[n] ||= {})[k] ||= [0, 0]; z[0] += a; z[1] += b; } facedSum = { by, full: todo.length <= 2 }; }
+    if (todo.length || !facedSum) { const by = {}, mine = {}, add = (O, V) => { for (const [n, m] of Object.entries(V || {})) for (const [k, [a, b]] of Object.entries(m)) { const z = (O[n] ||= {})[k] ||= [0, 0]; z[0] += a; z[1] += b; } }; for (const { v, m } of Object.values(C)) { add(by, v); add(mine, m); } facedSum = { by, mine, full: todo.length <= 2 }; }
   } catch {}
   return facedSum;
 };
 /** → [{ pos, f, avg, n, call: { w, k, n, nash, far }|null, by: [[내 자리, 받음, 답한 판, 내시]] }] · far = 내시와의 차이가 우연으로 보기 어려울 때 1·-1 */
+/* 오늘 만난 방 — 상대마다 방별 [방, 같이 친 판, 그 사람과의 내 손익, 그 사람이 그 방에서 번 값, 번 값을 센 판, 마지막 판 시각]. 오늘 장부 파일이 그대로면 다시 안 셈. label = 계정(없으면 모든 계정) */
+const MET_F = path.join(CACHE, 'panel-met.json'); let metC = null;
+const metToday = (label = null) => {
+  try {
+    const L = LG.open(DATA), day = LG.kstDay(Date.now()), k = [path.join(L.RAW, 'day'), L.OLD].map(r => { try { const s = fs.statSync(path.join(r, `${day}.jsonl.gz`)); return `${s.size}:${Math.round(s.mtimeMs)}`; } catch { return ''; } }).join('|'), id = label ?? '';
+    metC ||= readC(MET_F, {}); if (metC.k !== `2|${day}|${k}`) metC = { k: `2|${day}|${k}`, m: {} };   // 앞의 2 = 계산이 바뀌면 올려 옛 캐시를 버림
+    if (!metC.m[id]) { const M = LG.metRooms(L.day(day), { hero: label }); metC.m[id] = Object.fromEntries(Object.entries(M).map(([n, R]) => [n, R.map(r => [r.t.replace(/^AoF\s+/, ''), r.hands, r.vs, r.own, r.ownN, r.to])])); writeC(MET_F, metC); }
+    return metC.m[id];
+  } catch { return {}; }
+};
+const MET_TOP = 4;   // 목록 항목에는 판이 많은 방 네 곳까지(한 화면에 다른 줄과 함께 보이게). 실시간 패널의 표는 더 길게 보여 줌
+const metLines = R => { if (!R?.length) return []; const top = R.slice().sort((a, b) => b[1] - a[1]).slice(0, MET_TOP);
+  return [`오늘 만난 방 ${R.length}곳${R.length > top.length ? ` · 판이 많은 ${top.length}곳만` : ''} — 방 · 같이 친 판 · 이 사람과 내 손익 · 이 사람이 그 방에서 번 값`, ...top.map(r => `${r[0]} · ${r[1].toLocaleString('ko-KR')}판 · 나와 ${bbs(r[2])} · 이 사람 ${r[4] ? bbs(r[3]) : '모름'}${r[4] && r[4] < r[1] ? ` (${r[1] - r[4]}판은 패가 안 보여 뺌)` : ''}`)]; };
 const opensOf = (o, players, F) => ['CO', 'BTN'].filter(p => players > (p === 'CO' ? 3 : 2)).map(pos => {
   const x = (o.read?.spots || []).find(s => s[0] === pos), m = F?.full && F.by[o.name] || {}, by = ['BTN', 'SB', 'BB'].filter(q => m[`${pos}→${q}`]).map(q => [q, ...m[`${pos}→${q}`], NASH_CALL[`${pos}→${q}`]]);
   const n = by.reduce((a, b) => a + b[2], 0), k = by.reduce((a, b) => a + b[1], 0), nash = n ? by.reduce((a, b) => a + b[2] * b[3], 0) / n : 0, q = nash / 100, z = n ? (k / n - q) / Math.sqrt(q * (1 - q) / n) : 0;
@@ -682,7 +696,7 @@ if (mode === 'opps') {
   const HF = HOSTS.map(h => readJ(ohFile(h)));
   const histOf = label => Object.assign({}, ...HF.map(f => label == null ? f.all || (f.by ? {} : f) : f.by?.[label] || (f.heroes?.length === 1 && f.heroes[0] === label ? f.all : {})));
   const build = (D, tables, tab, idp, label, max) => {
-    const T = tab ? { tab } : {}, HIST_OPP = histOf(label), where = {}, O = D.opp || {};
+    const T = tab ? { tab } : {}, HIST_OPP = histOf(label), where = {}, O = D.opp || {}, MET = metToday(label);
     for (const t of tables) for (const o of t.opps || t.opponents.map(name => ({ name }))) (where[o.name] ||= { tables: [], o }).tables.push(t.name.replace(/^AoF\s+\S+\s*/, '').replace(label != null ? / · [^·]+$/ : /$^/, ''));
     const rows = Object.entries(O).filter(([name, o]) => o.net !== 0 || where[name]).sort(([, a], [, b]) => Math.abs(b.net) - Math.abs(a.net)).slice(0, max);
     const items = rows.map(([name, o]) => {
@@ -694,7 +708,7 @@ if (mode === 'opps') {
           return [tile('결과', o.bb, `${o.hands}판`, sc), ...(o.sd ? [tile('운', lk, `올인 ${o.sd}판`, sc), tile('레이크', -rk, '둘이 올인한 판', sc)] : []), tile('레이크 전 실력', sk, perCi(sk, o.hands), sc),
             ...(stl != null ? [tile('스틸', stl, `뺏음${o.sOkN || 0} 뺏김${o.sByN || 0}`, sc)] : [])]; })(),
         meta: [
-          now ? `지금 같은 테이블: ${now.tables.join(', ')}` : '지금 같은 테이블에 없음', ...(HIST_OPP[name] ? [`장부 누적 ${bbs(HIST_OPP[name].bb)} · ${HIST_OPP[name].hands.toLocaleString('ko-KR')}판 (${String(HIST_OPP[name].to).slice(5, 10)}까지 · '상대 기록'에서 자세히)`] : [])] };
+          now ? `지금 같은 테이블: ${now.tables.join(', ')}` : '지금 같은 테이블에 없음', ...(HIST_OPP[name] ? [`장부 누적 ${bbs(HIST_OPP[name].bb)} · ${HIST_OPP[name].hands.toLocaleString('ko-KR')}판 (${String(HIST_OPP[name].to).slice(5, 10)}까지 · '상대 기록'에서 자세히)`] : []), ...metLines(MET[name])] };
     });
     if (!rows.length) return tab ? [{ id: `${idp}_요약`, ...T, title: '오늘 쌓인 판이 없어요', meta: ['이 계정으로 판이 끝나면 여기에 쌓여요'] }] : [];
     const tot = Object.values(O).reduce((a, o) => a + o.net, 0), big = Math.max(1, ...rows.slice(0, 12).map(([, o]) => Math.abs(o.net)));
@@ -827,7 +841,7 @@ function liveView(s) {
       headsUp: !!t.headsUp, chips: t.money?.chips ?? null, net: t.recent?.net ?? null, bb: t.recent?.bb ?? null, hands: t.recent?.hands ?? 0,
       opponents: (t.opponents || []).slice(0, 8),
       live: t.live || null,
-      vs: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), lv: lvShort(o.lv5), ...howOf(o), plan: planOf(o, t, cfgOf(s), widths()), opens: opensOf(o, t.players, facedAll()), evs: t.ev?.vs?.[o.name] || null, res: SX?.opp?.[o.name] || null, life: (o.lf || o.life)?.ats != null ? { ats: (o.lf || o.life).ats, fta: (o.lf || o.life).fta } : null, lines: personDetail(o, null).lines.slice(0, 6) })),
+      vs: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), lv: lvShort(o.lv5), ...howOf(o), plan: planOf(o, t, cfgOf(s), widths(), facedAll()), opens: opensOf(o, t.players, facedAll()), evs: t.ev?.vs?.[o.name] || null, res: SX?.opp?.[o.name] || null, life: (o.lf || o.life)?.ats != null ? { ats: (o.lf || o.life).ats, fta: (o.lf || o.life).fta } : null, lines: personDetail(o, null).lines.slice(0, 6) })),
       ...(() => { const x = SX; return x ? { series: thin(x.series, 40), sessBb: r1(x.bb), sessHands: x.hands, sessLuck: x.luck != null ? r1(x.luck) : null, sessSkill: x.luck != null ? r1(x.bb - x.luck + (x.rake || 0)) : null, people: (t.opps || (t.opponents || []).map(name => ({ name }))).slice(0, 8).map(o => ({ name: o.name, hands: o.hands || 0, badge: badgeOf(o), net: Math.round((x.vs || {})[o.name] || 0), ...(z => z?.allin != null ? { ai: Math.round(z.allin), aiN: z.hand || 0 } : {})(o.lf || o.life) })) } : {}; })() }; }),
   };
 }
@@ -939,6 +953,11 @@ async function ctl() {
     try { for (const h of LG.open(DATA).day(day)) for (const n of Object.keys(h.vs || {})) if (!(last[n] > h.ms)) last[n] = h.ms; } catch {}
     return { ok: true, at: Date.now(), list: Object.entries(O).filter(([, o]) => o.hands).map(([name, o]) => ({ name, net: Math.round(o.net), bb: r1(o.bb), hands: o.hands, luck: r1(o.luck || 0), skill: r1(o.bb - (o.luck || 0) + rakeOf(o)), last: Math.max(last[name] || 0, Date.parse(o.last) || 0) })) };
   }
+  if (cmd === 'opprooms') {   // 상대 › 오늘 — 펼친 사람을 오늘 어느 방에서 만났는지: [방, 같이 친 판, 나와 주고받은 값, 그 사람이 그 방에서 번 값, 번 값을 센 판, 마지막 판 시각] (2026-12-30 사용자 요청)
+    let names; try { names = JSON.parse(String(a1 || '[]')); } catch { names = null; }
+    if (!Array.isArray(names)) return { ok: false, error: '이름 목록을 읽지 못했어요' };
+    const M = metToday(null); return { ok: true, at: Date.now(), rooms: Object.fromEntries(names.slice(0, 20).map(n => [String(n), M[n] || []])) };
+  }
   if (cmd === 'lobbyseen') return { ok: true, seen: readJ(LOBSEEN)[String(a1 || '')] || null };   // 읽어 둔 그 채널 명단(보기 전용)
   if (cmd === 'kinds') { const m = readJ(KINDF).m || {}; return { ok: true, m: Object.fromEntries(Object.entries(m).map(([n, x]) => [n, x.k ? [x.k, ...x.why] : [null, ...x.why.slice(0, 1), ...x.why.slice(1).filter(w => /엇갈려/.test(w))]])) }; }   // 상대마다 [봇·사람 추정, 근거…]
   if (cmd === 'oppface') {   // 결정할 때 볼 것 — 나와 1:1 에서의 빈도·결과, 영구기록, 최근 나와 올인 붙은 핸드
@@ -951,6 +970,7 @@ async function ctl() {
     if (!Array.isArray(names)) return { ok: false, error: '이름 목록을 읽지 못했어요' };
     return { ok: true, ...oppPL(names.filter(n => typeof n === 'string').slice(0, 60)) };
   }
+  if (cmd === 'cumch') return { ok: true, ...await cumBars(String(a1 || '')) };   // 기록 탭 — 고른 채널의 실제와 실력 선
   if (cmd === 'cum') return { ok: true, ...await cumBars() };   // 기록 탭 — 지금까지 누적(판 결과 + 피기) 봉
   if (cmd === 'jp' || cmd === 'opphist') return { ok: true, ...await statsFor(cmd, pos.includes('force'), pos.includes('all')) };
   if (cmd === 'trades' || cmd === 'trade-add' || cmd === 'trade-del') return trades(cmd, a1);
@@ -1038,26 +1058,30 @@ function oppPL(names) {
 /* 지금까지 누적: 판 장부(모든 계정, 헤즈업 채널 제외) + 내가 받은 피기(잭팟 제외). 실제와 실력 선(line)도 같은 장부에서 냄. 바뀐 날만 다시 셈.
    피기는 게임 컴퓨터의 두 기록(수집된 판 jp-index.json, 판단 서버가 적은 prizes.live.jsonl)을 판 번호로 합침 — 그 컴퓨터는 읽기만 */
 const PIG_JS = `const fs=require('fs'),g=[],k={};let from=null;try{const I=JSON.parse(fs.readFileSync('../../HandHistory/jp-index.json','utf8'));for(const [f,r] of Object.entries(I)){if(!r.k)continue;k[r.d]=(k[r.d]||0)+1;if(r.pw>0&&r.lv!=='헤즈업')g.push([+f.slice(0,-5),r.d,r.pw])}}catch{}const had=new Set(g.map(x=>x[0]));for(const l of fs.readFileSync('prizes.live.jsonl','utf8').split('\\n')){let x;try{x=JSON.parse(l)}catch{continue}from=from||x.at;const id=+x.hand;if(x.kind!=='피기'||!(x.amount>0)||!id||had.has(id)||/^AoF 헤즈업/.test(x.table||''))continue;had.add(id);g.push([id,x.at,x.amount])}console.log(JSON.stringify({g,k,from}))`;
-async function cumBars() {
+// ch 를 주면 그 채널의 선만 돌려줌 — 채널 선까지 한 번에 실으면 명령 출력 한도(20만 자)를 넘어 화면이 통째로 비었음(2026-12-30)
+async function cumBars(ch = null) {
   const PF = path.join(CACHE, 'piggy.json'), CF = path.join(CACHE, 'panel-cum.json'); let pig = readJ(PF), stale = null;
-  if (!(Date.now() - pig.at < 300000)) {
+  if (!ch && !(Date.now() - pig.at < 300000)) {
     let got = null; for (const h of HOSTS) { const r = await vmRun(h.host, `-e "eval(Buffer.from('${b64(PIG_JS)}','base64').toString())"`); if (r.error) { stale = r.error; continue; } try { const d = JSON.parse(r.out.split('\n').pop()); if (Array.isArray(d.g)) { got = d; break; } } catch { stale = '피기 기록을 읽지 못했어요'; } }
     if (got) { stale = null; pig = { at: Date.now(), ...got }; try { writeC(PF, pig); } catch {} }
   }
-  const L = LG.open(DATA), old = readJ(CF), was = old.v === 3 ? old.days || {} : {}, days = {}, now = LG.kstDay(Date.now()), G = pig.g || [], live = Date.parse(pig.from || '') || Infinity;
+  const L = LG.open(DATA), old = readJ(CF), was = old.v === 4 ? old.days || {} : {}, days = {}, now = LG.kstDay(Date.now()), G = pig.g || [], live = Date.parse(pig.from || '') || Infinity;
   const dayOf = x => x[1].length === 10 ? x[1] : LG.kstDay(Date.parse(x[1])), sig = f => { try { const s = fs.statSync(f); return `${s.size}:${Math.round(s.mtimeMs)}`; } catch { return ''; } };
   for (const day of L.days()) {
     const mine = G.filter(x => dayOf(x) === day), key = [sig(path.join(L.RAW, 'day', `${day}.jsonl.gz`)) || sig(path.join(L.OLD, `${day}.jsonl.gz`)), mine.length, Math.round(mine.reduce((a, x) => a + x[2], 0)), pig.from || '', ...(day === now ? ['방'] : [])].join('|');   // '방': 오늘 선의 방별 합을 중수1·중수2로 나눠 셈
     if (was[day]?.key === key) { days[day] = was[day]; continue; }
     const rows = L.day(day), at = new Map(mine.length ? rows.filter(h => h.id).map(h => [h.id, h.ms]) : []);
-    days[day] = { key, line: LG.dayLine(rows, day === now ? 240 : 60), bars: LG.hourBars(rows, mine.map(([id, d, w]) => [at.get(id) || (d.length === 10 ? Date.parse(`${d}T12:00:00+09:00`) : Date.parse(d)), w])), last: rows.at(-1)?.ms || 0, old: rows.filter(h => h.lv !== '헤즈업' && h.ms < live).length };
+    days[day] = { key, line: LG.dayLine(rows, day === now ? 240 : 60), chk: LG.luckCheck(rows), bars: LG.hourBars(rows, mine.map(([id, d, w]) => [at.get(id) || (d.length === 10 ? Date.parse(`${d}T12:00:00+09:00`) : Date.parse(d)), w])), last: rows.at(-1)?.ms || 0, old: rows.filter(h => h.lv !== '헤즈업' && h.ms < live).length };
   }
-  if (Object.keys(days).some(d => days[d] !== was[d])) try { writeC(CF, { v: 3, days }); } catch {}
+  if (Object.keys(days).some(d => days[d] !== was[d])) try { writeC(CF, { v: 4, days }); } catch {}
   const list = Object.keys(days).sort(), gap = pig.g ? list.map(d => [d, days[d].old - (pig.k?.[d] || 0)]).filter(([, n]) => n > 0) : [];
   // 실제와 실력 선: 운을 못 잰 승부가 5% 넘는 날(12/11까지)은 실력 선이 틀어지므로 그 뒤부터만
   let k = list.length; while (k && days[list[k - 1]].line.un <= days[list[k - 1]].line.sd * .05) k--;
-  const good = list.slice(k), ago = LG.kstDay(Date.now() - 6 * 864e5), join = f => LG.joinLines(good.filter(f).map(d => days[d].line));
-  return { at: Date.now(), line: { lv: days[now]?.line.lv || {}, today: join(d => d === now), week: join(d => d >= ago), all: join(() => true) }, bars: LG.joinBars(list.map(d => days[d].bars)), last: Math.max(0, ...list.map(d => days[d].last)), gap: gap.length ? { n: gap.reduce((a, [, n]) => a + n, 0), from: gap[0][0], to: gap.at(-1)[0] } : null, noPig: !pig.g, pigAt: pig.at || null, stale };
+  // 채널별 선과 운 점검(chk)도 같은 세 기간으로. 채널 선은 점을 절반만 싣고, 고른 채널 것만 따로 보냄(chs = 선이 있는 채널 이름)
+  const good = list.slice(k), ago = LG.kstDay(Date.now() - 6 * 864e5), RANGE = { today: d => d === now, week: d => d >= ago, all: () => true }, join = (f, lv) => LG.joinLines(good.filter(f).map(d => lv ? days[d].line.by?.[lv] : days[d].line).filter(Boolean), lv ? 120 : 240);
+  const three = g => Object.fromEntries(Object.entries(RANGE).map(([k, f]) => [k, g(f)])), lvs = [...new Set(good.flatMap(d => Object.keys(days[d].line.by || {})))];
+  if (ch) return { at: Date.now(), ch, line: lvs.includes(ch) ? three(f => join(f, ch)) : null };
+  return { at: Date.now(), line: { lv: days[now]?.line.lv || {}, ...three(f => join(f)), chs: lvs, chk: three(f => LG.joinChecks(good.filter(f).map(d => days[d].chk))) }, bars: LG.joinBars(list.map(d => days[d].bars)), last: Math.max(0, ...list.map(d => days[d].last)), gap: gap.length ? { n: gap.reduce((a, [, n]) => a + n, 0), from: gap[0][0], to: gap.at(-1)[0] } : null, noPig: !pig.g, pigAt: pig.at || null, stale };
 }
 const writeC = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); const t = `${f}.${process.pid}.tmp`; fs.writeFileSync(t, JSON.stringify(o)); fs.renameSync(t, f); };
 async function statsFor(kind, force, everyone) {
