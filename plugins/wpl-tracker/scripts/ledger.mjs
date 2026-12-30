@@ -161,6 +161,20 @@ export function refill(L) {
   return out;
 }
 
+/* ── 스몰·빅만 남은 판에서 내가 실제로 올인·콜한 횟수 ── */
+/** rows → { 초보: { m: { sb: [판, 올인], bb: [판, 콜] }, h: { … } }, 중수: …, 프로: … } — 내 판단(dec) 기준.
+ *  m = 3·4명 방에서 앞이 다 접은 판, h = 둘뿐인 방. sb = 내가 스몰이고 앞에 올인이 없던 판, bb = 내가 빅이고 스몰 한 명만 올인한 판.
+ *  채널 묶음은 게임 코드처럼 끝 숫자를 뗌(중수1·중수2 → 중수). 설정의 '스몰·빅 시작 단계'가 단계 폭 옆에 이 실제 비율을 보여 줌 */
+export function blindSpots(rows) {
+  const out = {};
+  for (const x of rows) {
+    const d = x.dec; if (!d?.action || !(x.n >= 2)) continue; const s = Array.isArray(d.sh) ? d.sh : [];
+    const k = d.pos === 'SB' && !s.length ? 'sb' : d.pos === 'BB' && s.length === 1 && s[0] === 'SB' ? 'bb' : null, g = String(x.lv || '').replace(/\d+$/, ''); if (!k || !g) continue;
+    const c = ((out[g] ||= {})[x.n > 2 ? 'm' : 'h'] ||= { sb: [0, 0], bb: [0, 0] })[k]; c[0]++; if (d.action !== '폴드') c[1]++;
+  }
+  return out;
+}
+
 /* ── 컷오프·버튼 혼자 올인에 내가 받은 횟수 ── */
 /** rows → { 상대: { 'CO→BB': [받음, 답한 판], … } } — 올인한 사람이 그 한 명뿐이고 누군지 아는 판만 */
 export function faced(rows) {

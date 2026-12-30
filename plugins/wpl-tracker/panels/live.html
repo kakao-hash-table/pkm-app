@@ -24,6 +24,17 @@ h3{font-size:15px;margin:22px 0 8px;display:flex;gap:8px;align-items:baseline}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .phase{margin:10px 0 0;font-weight:600}.phase div+div{margin-top:2px}
 .why{margin:2px 0 0;font-size:13px;color:var(--mute);font-weight:400}
+.nb{white-space:nowrap}
+.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ph+.ph{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.ph-h{display:flex;align-items:center;gap:10px}.ph-h small{display:block;font-size:12px;color:var(--mute)}.ph-h b{display:block;font-size:16px;line-height:1.35;word-break:keep-all}
+.ph-i{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--bg);color:var(--mute);flex:none}.ph-i .ic{width:20px;height:20px}.ph-i.k-play,.ph-i.k-in{color:var(--on)}.ph-i.k-warn{color:var(--warn)}
+.ph-ch{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:4px;font-weight:400}.ph-ch li{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;min-height:24px;font-size:14px}
+.ph-ch b{width:3.2em;font-weight:600}.ph-ch .num{min-width:2.4em;font-weight:600}.ph-ch li.off b,.ph-ch li.off .num{color:var(--mute)}
+.ph-ch .m{display:flex;gap:2px;height:8px;flex:none}.ph-ch .m i{flex:1;border-radius:2px;background:var(--mute);opacity:.3}.ph-ch .m i.on{background:var(--acc);opacity:1}
+.ph-ch .m.one{border-radius:4px;overflow:hidden;gap:0;background:color-mix(in srgb,var(--mute) 30%,transparent)}.ph-ch .m.one i{flex:none}
+.ph-ch .s{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--mute)}.ph-ch .s .ic{width:15px;height:15px;color:var(--warn)}
+.ph-now{display:flex;align-items:flex-start;gap:6px;margin-top:10px}.ph-now .ic{width:16px;height:16px;margin-top:1px}
 .conn{margin:8px 0 0;font-size:13px;color:var(--mute)}.conn.bad{color:var(--warn)}
 .tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;margin:14px 0 4px;background:var(--card);border-radius:12px;padding:4px;position:sticky;top:0;z-index:2}
 .tabs button{border:0;background:none;color:var(--mute);font:inherit;font-weight:600;min-height:40px;border-radius:9px;cursor:pointer;padding:0 2px;white-space:nowrap}
@@ -718,6 +729,16 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
   // 1:1 시작 단계 (2026-12-23) — lv5Start { 초보: { sb, bb }, … }. sb 스몰 올인 · bb 빅 콜, 2~5. 폭은 게임 컴퓨터 exploit.mjs 의 단계 범위
   const LV_DEF = { 초보: 4, 중수: 3, 프로: 3 }, LV_NAME = { 초보: '초보', 중수: '중수1·2', 프로: '프로' }, LV_W = { sb: { 2: 71, 3: 59, 4: 50, 5: 42 }, bb: { 2: 30, 3: 35, 4: 39, 5: 42 } }, LV_POS = { sb: '스몰 올인', bb: '빅 콜' };
   const lvOf5 = (l, k) => (cfg.lv5Start || {})[l]?.[k] ?? LV_DEF[l];
+  // 실제 비율 (2026-12-30): 단계 폭은 그 단계가 고르는 패의 폭일 뿐, 계산한 이득이 작은 판은 기본 범위표대로 쳐서 실제와 다름(화면은 50%인데 실제는 63%였음)
+  //   → 요즘 판에서 실제로 올인·콜한 비율을 함께 보여 줌. AUTO.d.spots = 날짜별 { 묶음: { m|h: { sb|bb: [판, 올인] } } }, 요즘 날부터 (m 3·4명 방, h 둘뿐인 방). 지금 전략을 쓰기 시작한 뒤의 날만 옴
+  //   며칠 치를 쓸지는 고정하지 않고 계산함: 요즘 날부터 더하다가 ① 95% 오차가 이웃 단계 폭 차이의 절반보다 작아지면(어느 단계 폭에 가까운지 가릴 수 있으면) 멈추고,
+  //   ② 더 옛 날의 비율이 지금까지 모은 것과 95% 수준에서 다르면(치는 법이 바뀐 것) 그 날부터는 안 섞음. 12-25(전략이 바뀌기 전)까지 더하면 프로 스몰이 63%가 아니라 56%로 나왔음
+  const lvGap = k => { const w = Object.values(LV_W[k]).sort((a, b) => a - b); return Math.min(...w.slice(1).map((x, i) => x - w[i])) / 200; };
+  const lvErr = (n, c) => { const q = (c + 2) / (n + 4); return 1.96 * Math.sqrt(q * (1 - q) / (n + 4)); };   // 95% 오차(애그레스티–쿨)
+  const lvSame = (n1, c1, n2, c2) => { const q = (c1 + c2) / (n1 + n2), se = Math.sqrt(q * (1 - q) * (1 / n1 + 1 / n2)); return !(se > 0) || Math.abs(c1 / n1 - c2 / n2) <= 1.96 * se; };   // 두 비율을 같다고 볼 만한가(두 비율 검정)
+  const lvReal = (days, l, k, rooms) => { let n = 0, c = 0, from = null; for (const [day, v] of days || []) { let a = 0, b = 0; for (const r of rooms) { const x = v?.[l]?.[r]?.[k]; if (x) { a += x[0]; b += x[1]; } } if (!a) continue; if (n && !lvSame(n, c, a, b)) break; n += a; c += b; from = day; if (lvErr(n, c) <= lvGap(k)) break; } return n ? { n, c, from, p: c / n, e: lvErr(n, c) } : null; };
+  const kstToday = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
+  const lvRealTxt = (r, now = kstToday()) => r ? `실제 ${Math.round(r.p * 100)}% ±${Math.max(1, Math.round(r.e * 100))}%p · ${r.from === now ? '오늘' : `${r.from.slice(5).replace('-', '/')}부터`} ${r.n.toLocaleString('ko-KR')}판` : '';
   const lvSave = v => { cfg.lv5Start = v; pend.lv5 = Date.now(); stat('lv5', ''); later('lv5', () => save('lv5', { lv5Start: cfg.lv5Start }), 600); draw(); };
   $('#lv5').addEventListener('click', e => { const b = e.target.closest('button[data-lv]'); if (!b) return; const { lv, k } = b.dataset, v = Math.min(5, Math.max(2, lvOf5(lv, k) + +b.dataset.d)); lvSave({ ...(cfg.lv5Start || {}), [lv]: { sb: lvOf5(lv, 'sb'), bb: lvOf5(lv, 'bb'), [k]: v } }); });
   $('#lv5-def').addEventListener('click', () => { lvSave({}); $('#lv5 button:not(:disabled)')?.focus({ preventScroll: true }); });
@@ -736,9 +757,10 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
   function drawLv5() {
     const two = cfg.nash2 !== false, hm = cfg.huMin ?? 3; $('#nash2').checked = two; $('#hujoin').checked = cfg.huJoin !== false; $('#hu-out').textContent = hm ? `${hm}분` : '안 나감';
     for (const b of document.querySelectorAll('[data-hu]')) { const off = +b.dataset.hu < 0 ? hm <= 0 : hm >= 60; if (off && document.activeElement === b) document.querySelector(`[data-hu="${-b.dataset.hu}"]`).focus({ preventScroll: true }); b.disabled = off; }
-    $('#h-lv5').textContent = `${two ? '3·4명 방에서 앞이 다 접어 스몰과 빅만 남았을 때' : '스몰과 빅만 남았을 때'} 처음에 쓰는 폭이에요. 높일수록 올인은 좁게, 콜은 넓게 해요`;
+    $('#h-lv5').textContent = `${two ? '3·4명 방에서 앞이 다 접어 스몰과 빅만 남았을 때' : '스몰과 빅만 남았을 때'} 처음에 쓰는 폭이에요. 높일수록 올인은 좁게, 콜은 넓게 해요. 계산한 이득이 작은 판은 기본 범위표대로 쳐서 실제 비율은 단계 폭과 달라요`;
     const html = Object.keys(LV_DEF).flatMap(l => ['sb', 'bb'].map(k => { const v = lvOf5(l, k), w = `${LV_NAME[l]} ${LV_POS[k]}`, bt = (d, off, t, x) => `<button type="button" data-lv="${l}" data-k="${k}" data-d="${d}" aria-label="${w} 시작 단계 ${x}"${off ? ' disabled' : ''}>${t}</button>`;
-      return `<li><div class="n"><b>${w}</b><small class="num">손패의 ${LV_W[k][v]}%${v === LV_DEF[l] ? '' : ` · 처음 값 ${LV_DEF[l]}`}</small></div><div class="step">${bt(-1, v <= 2, '−', '낮추기')}<output class="num" aria-label="${w} 시작 단계" aria-live="polite">${v}</output>${bt(1, v >= 5, '+', '높이기')}</div></li>`; })).join('');
+      const real = lvRealTxt(lvReal(AUTO.d?.spots, l, k, two ? ['m'] : ['m', 'h']));
+      return `<li><div class="n"><b>${w}</b><small class="num">단계 폭 ${LV_W[k][v]}%${v === LV_DEF[l] ? '' : ` · 처음 값 ${LV_DEF[l]}`}</small>${real ? `<small class="num">${real.split(' · ').map(x => `<span class="nb">${x}</span>`).join(' · ')}</small>` : ''}</div><div class="step">${bt(-1, v <= 2, '−', '낮추기')}<output class="num" aria-label="${w} 시작 단계" aria-live="polite">${v}</output>${bt(1, v >= 5, '+', '높이기')}</div></li>`; })).join('');
     if (html !== lv5Html) { const a = document.activeElement, f = a?.closest?.('#lv5') && a.dataset; lv5Html = html; $('#lv5').innerHTML = html; if (f) [...$('#lv5').querySelectorAll('button')].filter(x => x.dataset.lv === f.lv && x.dataset.k === f.k && !x.disabled).sort((x, y) => (y.dataset.d === f.d) - (x.dataset.d === f.d))[0]?.focus({ preventScroll: true }); }
     $('#lv5-def').hidden = Object.keys(LV_DEF).every(l => ['sb', 'bb'].every(k => lvOf5(l, k) === LV_DEF[l]));
   }
@@ -909,7 +931,7 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
     eq: ['실제와 실력', () => '<p><b>실제</b>는 끝난 판에서 따거나 잃은 돈을 차례로 더한 선이고, <b>실력</b>은 거기서 운을 뺀 선이에요</p><p class="fx">두 선의 차이 = 운</p><p>실제가 위에 있으면 운이 좋았고, 아래에 있으면 나빴어요</p><p><b>둘 다 레이크를 뺀 값이에요.</b> 실제는 레이크를 떼고 받은 돈이고, 실력도 레이크를 뗀 팟에 승률을 곱해 계산해요. 실시간 탭 실력 칸의 "레이크 빼면"과 같아요</p><p>±는 100번 중 95번이 들어오는 폭이에요. 판이 쌓일수록 좁아져요. 피기·잭팟은 들어 있지 않아요</p><p>가장 긴 기간은 승부의 운을 거의 빠짐없이 재기 시작한 날부터예요</p>'],
     ci: ['±', () => '<p>실력 값의 오차예요. 똑같이 쳐도 좋은 패가 얼마나 오느냐에 따라 이만큼은 오르내려요. 100번 중 95번은 이 폭 안에 들어와요</p><p class="fx">3.5bb × √판 수</p>'],
     hu: ['방에 둘뿐일 때', () => `<p>3명 이상 앉은 방에서 앞이 접어 둘만 남은 판은 해당하지 않아요. 그 판은 스몰·빅 시작 단계를 써요</p><p class="fx num">스몰 올인 ${LV_W.sb[3]}% · 빅 콜 ${LV_W.bb[3]}%</p><p>중수에서 상대가 내 올인을 계속 받으면 약한 패 올인만 잠시 멈춰요. 시간은 같은 상대와 둘만 남은 때부터 세고, 상대가 바뀌면 처음부터 다시 세요</p>`],
-    lv5: ['스몰·빅 시작 단계', () => `<p>${cfg.nash2 !== false ? '3·4명 방에서 앞이 다 접어 스몰과 빅만 남았을 때' : '스몰과 빅만 남았을 때'} 처음에 쓰는 폭이에요</p><p class="fx num">${['sb', 'bb'].map(k => `${LV_POS[k]}: ${[2, 3, 4, 5].map(v => `${v}단계 ${LV_W[k][v]}%`).join(' · ')}`).join('<br>')}</p><p>3단계가 내시 균형이에요. 상대가 치는 걸 보면서 여기서부터 저절로 오르내려요. 기록이 쌓인 상대는 그 사람 빈도로 계산한 값이 먼저라 이 값의 영향이 작아요</p>`],
+    lv5: ['스몰·빅 시작 단계', () => `<p>${cfg.nash2 !== false ? '3·4명 방에서 앞이 다 접어 스몰과 빅만 남았을 때' : '스몰과 빅만 남았을 때'} 처음에 쓰는 폭이에요</p><p class="fx num">${['sb', 'bb'].map(k => `${LV_POS[k]}: ${[2, 3, 4, 5].map(v => `${v}단계 ${LV_W[k][v]}%`).join(' · ')}`).join('<br>')}</p><p>3단계가 내시 균형이에요. 상대가 치는 걸 보면서 여기서부터 저절로 오르내려요. 기록이 쌓인 상대는 그 사람 빈도로 계산한 값이 먼저라 이 값의 영향이 작아요</p><p>단계가 기본 범위표와 다르게 말해도, 그렇게 쳐서 얻는 이득이 작게 계산되면 기본 범위표대로 쳐요. 그래서 실제로 올인·콜한 비율이 단계 폭과 달라요. 줄마다 적힌 '실제'는 지금 전략을 쓰기 시작한 뒤의 요즘 판에서 센 값이고 ± 뒤는 95% 오차예요</p>`],
     box: ['우편함', () => '<p>게임 우편함에 남은 우편 수예요. 자동 운영이 1초마다 읽어요</p><p>목록과 금액은 우편함을 열어야 게임이 보내 줘요. 그래서 [끝까지 읽기]나 [전부 받기]를 눌렀을 때만 바뀌어요</p><p>누르면 새 입장을 잠깐 멈추고, 로비에서 우편함을 열었다가 AoF 화면으로 돌아와요. 치고 있는 테이블은 그대로예요</p><p>최근 도착은 우편이 늘어난 때와, 그 무렵(15분 안)의 피기·잭팟 당첨을 이어 놓은 것이에요</p>'],
     bi: ['입장 BI', () => `<p>채널 바이인의 몇 배를 갖고 있어야 들어가는지예요</p><p class="fx">보유 ≥ 바이인 × ${cfg.bi}</p>`],
     exit: ['퇴장 BI', () => `<p>보유가 이 아래로 내려가면 그 채널을 떠나요</p><p class="fx">보유 &lt; 바이인 × ${cfg.exitBi}</p>`],
@@ -1008,6 +1030,30 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
       default: return st.phase ? `${st.phase} · ${seated}/${max}방` : '대기 중';
     }
   };
+  // 자동 운영 상태 블록 — 상태 아이콘 · 채널별 앉은 방 막대 · 지금 하는 일 (2026-12-30 사용자 요청: 한 줄로 이어 쓴 글이 읽기 어려웠음)
+  //   아이콘과 막대는 꾸밈이라 읽지 않고(aria-hidden) 뜻은 옆의 글이 말함. 색만으로 알리는 것은 없음
+  const IC = {
+    wait: '<path d="M6 3h12M6 21h12M7 3v3a5 5 0 0 0 2.2 4.1L12 12l2.8-1.9A5 5 0 0 0 17 6V3M7 21v-3a5 5 0 0 1 2.2-4.1L12 12l2.8 1.9A5 5 0 0 1 17 18v3"/>',
+    in: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M3 12h11M10 8l4 4-4 4"/>',
+    play: '<rect x="4" y="7" width="11" height="14" rx="2"/><path d="M9 3h9a2 2 0 0 1 2 2v11"/>',
+    out: '<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M21 12H10M17 8l4 4-4 4"/>',
+    off: '<path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    rest: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+    warn: '<path d="M12 4l9 16H3zM12 10v4M12 17v.5"/>',
+    pause: '<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>',
+    coin: '<path d="M4 7h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 7V6a2 2 0 0 1 2-2h10M16 13h.5"/>',
+    now: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  };
+  const ic = k => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[k] || IC.now}</svg>`;
+  const phaseKind = (p, c) => { const st = p.status || {}, r = c.on ? st.rest : null; return r?.phase === 'leave' ? 'out' : r?.phase === 'quit' ? 'off' : r?.phase === 'rest' ? 'rest' : r?.phase === 'start' ? (/주세요/.test(r.why || '') ? 'warn' : 'off') : ({ off: 'off', outside: 'clock', joining: 'in', full: 'play', leaving: 'out', nochannel: 'warn', idle: 'wait' })[st.phase] || 'wait'; };
+  const METER = { w: 88, gap: 2, min: 5 };   // 막대 너비·칸 사이·칸 최소 너비(px). 방 하나가 한 칸이고, 최대 방이 많아 칸이 min 보다 좁아지면 이어진 막대로 그림
+  const meter = (n, max) => { const seg = (METER.w - METER.gap * (max - 1)) / max >= METER.min; return `<span class="m${seg ? '' : ' one'}" style="width:${METER.w}px" aria-hidden="true">${seg ? Array.from({ length: max }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('') : `<i class="on" style="width:${Math.min(100, Math.round(n / max * 100))}%"></i>`}</span>`; };
+  const planRows = plan => `<ul class="ph-ch" aria-label="채널별 앉은 방">${plan.map(x => { const n = Math.max(0, Math.round(+x.n || 0)), max = Math.max(1, Math.round(+x.max || 0)), why = !x.ok ? ['coin', '보유 부족'] : x.skip ? ['pause', `자리 없어 ${Math.ceil(x.skip / 60)}분 건너뜀`] : null;
+    return `<li${why ? ' class="off"' : ''}><b>${esc(x.ch)}</b>${meter(n, max)}<span class="num">${n}/${max}</span>${why ? `<span class="s">${ic(why[0])}${why[1]}</span>` : ''}</li>`; }).join('')}</ul>`;
+  const phaseHead = (k, text, who) => `<div class="ph-h"><span class="ph-i k-${k}">${ic(k)}</span><div>${who ? `<small>${esc(who)}</small>` : ''}<b>${esc(text)}</b></div></div>`;
+  const phaseBlock = ({ h, p }, multi) => { const c = p.cfg || {}, st = p.status || {};
+    return `<div class="ph">${phaseHead(phaseKind(p, c), PHASE(p, c), multi ? h.label : '')}${c.on ? restLine(st.rest, c) : ''}${st.plan?.length && !(c.on && st.rest && st.rest.phase !== 'run') ? planRows(st.plan) : ''}${(st.warn || []).map(w => `<p class="why" role="alert"><span class="tag warn">확인 필요</span> ${esc(w.text)}</p>`).join('')}${st.reason ? `<p class="why ph-now">${ic('now')}<span>${esc(st.reason)}</span></p>` : ''}${watchLine(st.watch)}</div>`; };
   const spark = (a, w = 72, h = 28, what = '이 방 누적') => {
     if (!a || a.length < 2) return '';
     const lo = Math.min(0, ...a), hi = Math.max(0, ...a), sp = hi - lo || 1, y = v => (h - 2 - (v - lo) / sp * (h - 4)).toFixed(1);
@@ -1636,7 +1682,7 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
   /* AI 자동 조정 — 항목마다 직접(추천만)·자동. 규칙과 범위는 scripts/auto.mjs */
   const AUTO = { d: null, v: null, busy: false, err: '', act: new Set(), want: {}, q: null, msg: {}, all: false, html: {} };
   const AU_LIM = { rooms: '채널마다 8방까지, 한 시간에 1방씩 늘려요. 14일 동안 뚜렷이 잃은 채널은 줄이거나 닫고, 보유가 늘면 위 채널을 2방부터 열어요', gate: '3·4명 0~+5, 1:1 −3~+2 안에서 하루에 한 번 1씩만 바꿔요', people: '하루 5명까지 넣고, AI가 넣은 사람만 빼요', avoid: '1,000판 넘게 치고 뚜렷이 잃은 사람만 하루 1명 넣어요. AI가 넣은 사람은 한 달 뒤에 빼고 다시 봐요', hu: '한 명 있는 방에 들어갈지와 나가는 시간(5~30분)을 하루에 한 번 봐요. 내시로 칠지는 전략 시험이 사람별로 정해요', alone: '1~3방 안에서 한 시간에 1방씩 바꿔요', bank: '20~100BI 안에서 하루에 5씩, 다 잃을 확률이 5% 아래가 되는 쪽으로 바꿔요. 퇴장은 입장의 절반이에요. 보유가 퇴장 BI 아래로 내려가면 그 채널에서 나와요' }, AU_KEYS = ['rooms', 'gate', 'people', 'avoid', 'hu', 'alone', 'bank'];
-  async function loadAuto() { if (AUTO.busy || AUTO.act.size || AUTO.d && AUTO.v === (D?.auto ?? '')) return; AUTO.busy = true; const v = D?.auto ?? '', r = await send(['auto']); AUTO.busy = false; if (AUTO.act.size) return; AUTO.v = v; if (r.ok) { AUTO.d = r.out; AUTO.err = ''; } else AUTO.err = r.error; if (tab === 'set') { drawAuto(); drawPeople(); } drawHealth(); drawWho(); }
+  async function loadAuto() { if (AUTO.busy || AUTO.act.size || AUTO.d && AUTO.v === (D?.auto ?? '')) return; AUTO.busy = true; const v = D?.auto ?? '', r = await send(['auto']); AUTO.busy = false; if (AUTO.act.size) return; AUTO.v = v; if (r.ok) { AUTO.d = r.out; AUTO.err = ''; } else AUTO.err = r.error; if (tab === 'set') { drawAuto(); drawPeople(); drawLv5(); } drawHealth(); drawWho(); }
   function drawAuto() {
     if (tab !== 'set') return; loadAuto(); const d = AUTO.d; drawLab(d); drawAll(d);
     for (const k of AU_KEYS) { const el = $(`#au-${k}`); let h;
@@ -1767,9 +1813,9 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
     }
     drawOn(); loadKinds();
     const multi = (D.hosts || []).length > 1;
-    $('#phase').innerHTML = D.error ? `<div>게임 컴퓨터 값을 읽지 못했어요</div><p class="why">${esc(D.detail || D.error)}</p>`
-      : ps.length ? ps.map(({ h, p }) => `<div>${multi ? esc(h.label) + ' · ' : ''}${esc(PHASE(p, p.cfg || {}))}</div>${p.cfg?.on ? restLine(p.status?.rest, p.cfg) : ''}${p.status?.plan?.length && !(p.cfg?.on && p.status.rest && p.status.rest.phase !== 'run') ? `<p class="why num">${p.status.plan.map(x => `${esc(x.ch)} ${x.n}/${x.max}${!x.ok ? ' 보유 부족' : x.skip ? ` 자리 없어 ${Math.ceil(x.skip / 60)}분 건너뜀` : ''}`).join(' · ')}</p>` : ''}${(p.status?.warn || []).map(w => `<p class="why" role="alert"><span class="tag warn">확인 필요</span> ${esc(w.text)}</p>`).join('')}${p.status?.reason ? `<p class="why">${esc(p.status.reason)}</p>` : ''}${watchLine(p.status?.watch)}`).join('')
-      : '<div>게임 컴퓨터에 자동 운영이 아직 없어요</div><p class="why">게임 컴퓨터의 aof 스크립트를 업데이트하면 켤 수 있어요</p>';
+    put('#phase', D.error ? `<div class="ph">${phaseHead('warn', '게임 컴퓨터 값을 읽지 못했어요')}<p class="why">${esc(D.detail || D.error)}</p></div>`
+      : ps.length ? ps.map(x => phaseBlock(x, multi)).join('')
+      : `<div class="ph">${phaseHead('off', '게임 컴퓨터에 자동 운영이 아직 없어요')}<p class="why">게임 컴퓨터의 aof 스크립트를 업데이트하면 켤 수 있어요</p></div>`);
     if (D.error) { if (tab === 'now') { drawBox(); drawAway(); } if (at('opp') && oppView === 'life') drawOpp(); drawCum(); if (at('ht')) drawHt(); drawHa(); drawMapTab(); if (tab === 'tr') drawTr(); drawWho(); if (!$('#tables').children.length) for (const k of ['#ai-empty', '#tables-empty']) { $(k).hidden = false; $(k).textContent = '게임 컴퓨터에 연결되면 보여요'; } return; }   // 누적은 이 Mac 의 판 장부라 게임이 꺼져 있어도 보임
     ({ now: drawNow, hist: () => ({ rec: drawRec, tab: drawHt, all: drawHa, opp: drawOpp, str: drawStr })[histView](), tr: drawTr, set: drawSet, map: () => { drawMapTab(); } })[tab]();
     drawWho();

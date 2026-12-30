@@ -303,7 +303,21 @@ const TOGF = path.join(DATA, '켜고끈기록.json');
 const noteTog = f => { try { const o = readKeep(TOGF, {}); if (!o) return; const S = TG.load(o); if (f(S)) writeKeep(TOGF, S); } catch {} };
 /* AI 자동 조정 — 규칙은 auto.mjs. 이음이가 10분마다 auto-tick 을 띄움. 모두 '직접'이면 추천만 적어 둠 */
 const goldOf = s => Object.values(s?.pilots || {}).find(p => p?.cfg)?.status?.gold ?? null;
-const autoView = (S, snap = readJ(SNAP), cfg = cfgOf(snap)) => ({ ok: true, at: S.at, bank: S.bins?.st ? AU.bankOf(S.bins.st, S.bins.at) : null, tog: TG.view(TG.load(readKeep(TOGF, {}))), ladder: cfg ? { gold: goldOf(snap), rows: AU.ladder(cfg, S.bins?.st, goldOf(snap)) } : null, find: findState(), lab: LAB.view(LAB.load(S.lab)), mode: S.mode, recs: S.recs, note: S.note, own: S.own, ownA: S.ownA, log: S.log.slice(-40).reverse() });
+/* 스몰·빅만 남은 판에서 실제로 올인·콜한 횟수 — 날짜별, 요즘 날부터. 설정의 '스몰·빅 시작 단계'가 단계 폭 옆에 실제 비율로 보여 줌
+   지금 전략(eras.mjs 의 마지막 항목)을 쓰기 시작한 뒤의 판만 셈 — 그 앞은 지금 치는 법이 아님. 그 안에서 며칠 치를 쓸지는 화면이 오차를 계산해 정함.
+   날짜 파일이 그대로면 다시 안 세고, 전략 시작 시각이 바뀌면 처음부터 다시 셈 */
+const SPOT_F = path.join(CACHE, 'blind-spots.json');
+function blindDays() {
+  try {
+    const L = LG.open(DATA), at = ER.ERAS.at(-1).at, from = LG.kstDay(at), days = L.days().filter(d => d >= from), old = readC(SPOT_F, {}), C = old.at === at ? old : { at, d: {} };
+    const sig = d => { for (const r of [path.join(L.RAW, 'day'), L.OLD]) try { const s = fs.statSync(path.join(r, `${d}.jsonl.gz`)); return `${s.size}:${Math.round(s.mtimeMs)}`; } catch {} return ''; };
+    let ch = C !== old; for (const d of days) { const k = sig(d); if (!k || C.d[d]?.k !== k) { C.d[d] = { k, v: LG.blindSpots(d === from ? L.day(d).filter(x => x.ms >= at) : L.day(d)) }; ch = true; } }
+    for (const d of Object.keys(C.d)) if (!days.includes(d)) { delete C.d[d]; ch = true; }
+    if (ch) writeC(SPOT_F, C);
+    return days.reverse().map(d => [d, C.d[d].v]);
+  } catch { return null; }
+}
+const autoView = (S, snap = readJ(SNAP), cfg = cfgOf(snap)) => ({ ok: true, at: S.at, spots: blindDays(), bank: S.bins?.st ? AU.bankOf(S.bins.st, S.bins.at) : null, tog: TG.view(TG.load(readKeep(TOGF, {}))), ladder: cfg ? { gold: goldOf(snap), rows: AU.ladder(cfg, S.bins?.st, goldOf(snap)) } : null, find: findState(), lab: LAB.view(LAB.load(S.lab)), mode: S.mode, recs: S.recs, note: S.note, own: S.own, ownA: S.ownA, log: S.log.slice(-40).reverse() });
 /* 새 전략 찾기 — 무거운 계산은 이 Mac 의 백테스트 폴더가 함. 점검.json 의 run(그 프로그램 경로)이 있을 때만 몇 시간마다 부름. 결과는 find.json */
 const FIND = path.join(CACHE, 'find.json'), FINDCFG = path.join(DATA, '점검.json'), FINDLOG = path.join(CACHE, 'find.log'), FINDMAP = path.join(CACHE, 'find-map.json'), ERAC = path.join(CACHE, 'panel-era.json');
 const LOADF = path.join(CACHE, 'load.jsonl'), JOBF = path.join(CACHE, 'jobs.jsonl');   // 이음이가 남기는 맥 부담과 전략 찾기의 시작·끝
