@@ -36,6 +36,9 @@ h3{font-size:15px;margin:22px 0 8px;display:flex;gap:8px;align-items:baseline}
 .ph-ch .s{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--mute)}.ph-ch .s .ic{width:15px;height:15px;color:var(--warn)}
 .ph-now{display:flex;align-items:flex-start;gap:6px;margin-top:10px}.ph-now .ic{width:16px;height:16px;margin-top:1px}
 .conn{margin:8px 0 0;font-size:13px;color:var(--mute)}.conn.bad{color:var(--warn)}
+.hero-ft{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px;min-height:44px;margin-top:6px}.hero-ft .conn{margin:0}
+#goff{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}#goff.wide{flex-basis:100%}#goff>.b{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:14px;font-weight:600}#goff .gask{flex-basis:100%;margin:8px 0 0;background:var(--bg);word-break:keep-all}#goff .gask p+p{margin-top:6px}
+#goff-st{min-height:0;word-break:keep-all;overflow-wrap:anywhere}#goff-st:empty{margin:0}
 .tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;margin:14px 0 4px;background:var(--card);border-radius:12px;padding:4px;position:sticky;top:0;z-index:2}
 .tabs button{border:0;background:none;color:var(--mute);font:inherit;font-weight:600;min-height:40px;border-radius:9px;cursor:pointer;padding:0 2px;white-space:nowrap}
 .tabs .cnt{display:inline-block;min-width:18px;margin-left:3px;padding:0 4px;border-radius:9px;background:var(--acc);color:#fff;font-size:12px;line-height:18px;text-align:center}:root[data-theme=dark] .tabs .cnt{color:#17171c}
@@ -213,7 +216,8 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
     </div>
     <div id="phase" class="phase" aria-live="polite">불러오는 중…</div>
     <p class="st" id="st-on" aria-live="polite"></p>
-    <p id="conn" class="conn" role="status">게임 컴퓨터에 연결하는 중…</p>
+    <div class="hero-ft"><p id="conn" class="conn" role="status">게임 컴퓨터에 연결하는 중…</p><div id="goff"></div></div>
+    <p class="st" id="goff-st" role="status"></p>
   </section>
 
   <div class="tabs" role="tablist" aria-label="보기">
@@ -1009,6 +1013,39 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
     const o = BOX[host] = { prev: boxes().find(q => q.h.host === host)?.x?.job?.id, at: Date.now(), err: '' }; drawBox();
     const r = await send(['inbox', host, box]); if (!r.ok) o.err = String(r.error).replace(`${host}: `, ''); drawBox(); setTimeout(drawBox, 41000);
   });
+  /* WPL 끄기 버튼 (2026-12-31 사용자: 자동 로그인을 체크하고 끄는 버튼) — 누르면 게임 컴퓨터의 감시자가 방을 비우고, 종료 창의 자동 로그인을 체크한 뒤 끔.
+       자동 운영이 켜져 있으면 잠시 뒤 저절로 다시 켜지므로 '껐다 켜기', 꺼져 있으면 '끄기'라고 말함. 방을 비우는 동안에는 그만둘 수 있음
+     c 설정 · st 자동 운영 상태 · v 게임 컴퓨터가 알려 준 끄기 상태(pilot-ctl gameoff, 모르면 null) · o { q 묻는 중, busy 보내는 중, did 여기서 그만둠, err 못 보낸 까닭 } → { btn, stop, q, say [글, 나쁨] } */
+  const goffView = (c, st, v, o, now) => {
+    const r = c.on ? st.rest : null, going = !!(v?.on || v?.wait) || o.busy === 'ask', say = (t, bad = false) => [t, bad]; if (!v || (!going && r && r.phase !== 'run')) return { say: say('') };
+    if (going) return { stop: v.phase !== 'quit' || !v.on, say: say(o.busy === 'stop' ? '그만두는 중' : !v.on ? 'WPL을 끄라고 알리는 중' : v.phase === 'quit' ? '자동 로그인을 체크하고 WPL을 끄는 중' : `방이 다 비면 WPL을 꺼요. ${clockOf(v.until)}까지 안 비면 그만둬요`) };
+    const n = st.seated || 0, name = c.on ? '껐다 켜기' : '끄기', a = v.asked;
+    return { btn: `WPL ${name}`, q: !o.q ? null : c.on
+        ? { t: 'WPL을 껐다 켤까요?', d: [`${n ? `앉은 ${n}방은 이번 판이 끝나면 나와요. ` : ''}방이 다 비면 자동 로그인을 체크하고 끈 뒤, ${st.phase === 'outside' ? `${c.from}에` : `${mins(v.back)} 뒤에`} 다시 켜요`, '꺼 두려면 자동 운영을 먼저 꺼 주세요'], go: name }
+        : { t: 'WPL을 끌까요?', d: [`${n ? `앉은 ${n}방에서 다 나오면 ` : ''}자동 로그인을 체크하고 꺼요. 자동 운영을 켜면 WPL도 다시 켜져요`, '직접 앉은 테이블이 있으면 끄지 않아요. 먼저 나와 주세요'], go: name },
+      say: o.err ? say(`WPL을 끄지 못했어요 — ${o.err}`, true) : v.lost ? say('게임 컴퓨터가 알아듣지 못했어요. 다시 눌러 주세요', true) : !a || a.ok ? say('') : a.stop ? say(o.did ? '그만뒀어요. WPL은 켜져 있어요' : '') : say(`${boxDay(a.at, now)}에 WPL을 끄지 못했어요 — ${a.why}`, true) };
+  };
+  // 상태를 묻는 때: 화면을 열었을 때 한 번(모르면 1분마다 다시), 끄는 동안은 4초마다(감시자가 2초에 한 걸음씩 나아감). 게임이 꺼졌거나 켜는 중이면 위의 상태 글이 말하므로 묻지 않음
+  const GOFF = {}, GOFF_MS = 4000, GOFF_NEW = 60000;
+  async function goffSend(host, k) {
+    const o = GOFF[host] ||= {}, id = o.id = (o.id || 0) + 1; o.at = Date.now(); if (k !== 'state') { Object.assign(o, { busy: k, q: false, err: '', did: k === 'stop' }); drawGoff(); }
+    const r = await send(['gameoff', host, k]), v = r.out?.hosts?.[host]?.off; if (o.id !== id) return; o.busy = ''; if (v) o.v = v;
+    if (!r.ok && k !== 'state') { o.err = String(r.error).replace(`${host}: `, ''); return goffSend(host, 'state'); }   // 답이 늦어 못 보낸 줄 알았어도 이미 끄는 중일 수 있어 한 번 물어봄
+    drawGoff();
+  }
+  function drawGoff() {
+    const now = Date.now(), L = D?.error ? [] : pilots(), multi = (D?.hosts || []).length > 1, H = [], S = []; if (D?.error) for (const k in GOFF) Object.assign(GOFF[k], { v: null, at: 0, q: false, err: '' });
+    L.forEach(({ h, p }, i) => {
+      const c = p.cfg || {}, st = p.status || {}, o = GOFF[h.host] ||= {}, going = o.v?.on || o.v?.wait, ph = c.on ? st.rest?.phase : ''; if (going) o.err = '';
+      if (ph === 'rest' || ph === 'start') Object.assign(o, { v: null, at: 0, q: false, err: '' }); else if (!o.busy && now - (o.at || 0) >= (going ? GOFF_MS : o.v ? Infinity : GOFF_NEW)) goffSend(h.host, 'state');
+      const V = goffView(c, st, o.v, o, now), nm = multi ? `${h.label} ` : '', who = esc(nm), b = (k, t, go) => `<button type="button" class="b${go ? ' go' : ''}" data-goff="${k}" data-host="${esc(h.host)}"${o.busy ? ' aria-disabled="true"' : ''}>${t}</button>`;
+      if (V.q) H.push(`<div class="gask" role="group" aria-labelledby="goff-t${i}" aria-describedby="goff-d${i}"><p id="goff-t${i}"><b>${who}${V.q.t}</b></p><div id="goff-d${i}">${V.q.d.map(x => `<p class="small">${esc(x)}</p>`).join('')}</div><div class="two">${b('no', '닫기')}${b('ask', V.q.go, 1)}</div></div>`);
+      else if (V.btn) H.push(b('q', `${ic('off')}${who}${V.btn}`)); else if (V.stop) H.push(b('stop', `${who}그만두기`));
+      if (V.say[0]) S.push([`${nm}${V.say[0]}`, V.say[1]]);
+    });
+    put('#goff', H.join('')); $('#goff').classList.toggle('wide', H.some(x => x.includes('gask'))); const el = $('#goff-st'), t = S.map(x => x[0]).join(' · '); if (el.textContent !== t) el.textContent = t; el.classList.toggle('bad', S.some(x => x[1]));
+  }
+  $('#goff').addEventListener('click', e => { const b = e.target.closest('button[data-goff]'); if (!b || b.getAttribute('aria-disabled') === 'true') return; const { goff: k, host } = b.dataset; if (k === 'q' || k === 'no') { Object.assign(GOFF[host], { q: k === 'q', err: '' }); drawGoff(); } else goffSend(host, k); });
   const restLine = (r, c) => {
     if (!r) return ''; const L = [], now = Date.now();
     if (r.phase === 'run' && c.restOn && r.at) L.push(`${mins(r.at + (c.restRun ?? 180) * 6e4 - now)} 뒤에 방을 비우고 ${mins((c.restOff ?? 60) * 6e4)} 쉬어요`);
@@ -1018,8 +1055,9 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
   };
   const PHASE = (p, c) => {
     const st = p.status || {}, seated = st.seated ?? 0, max = st.maxTables ?? c.maxTables ?? cfg.maxTables, r = c.on ? st.rest : null;
-    if (r?.phase === 'leave') return seated ? `쉬기 전에 방 비우는 중 · ${seated}방 남음` : '쉬기 전에 빈 방인지 확인하는 중';
+    if (r?.phase === 'leave') return `${r.ask ? 'WPL을 끄려고' : '쉬기 전에'} ${seated ? `방 비우는 중 · ${seated}방 남음` : '빈 방인지 확인하는 중'}`;
     if (r?.phase === 'quit') return 'WPL을 끄는 중';
+    if (r?.phase === 'rest' && r.back) return `WPL을 껐어요 · ${r.until > Date.now() ? `${clockOf(r.until)}에` : '곧'} 다시 켜요`;
     if (r?.phase === 'rest') return r.until > Date.now() ? `쉬는 중 · ${clockOf(r.until)}에 WPL을 다시 켜요 (${mins(r.until - Date.now())} 남음)` : '쉬는 시간이 끝났어요 · WPL을 곧 켜요';
     if (r?.phase === 'start') return /주세요/.test(r.why || '') ? 'WPL을 다시 켜지 못했어요' : r.stuck || r.why ? `WPL을 닫고 다시 켜는 중 · ${(r.stuck || 0) + 1}번째` : `WPL을 켜는 중 · ${secs(Math.max(0, Math.round((Date.now() - r.at) / 1000)))}째`;
     switch (st.phase) {
@@ -1049,14 +1087,14 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
     now: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
   };
   const ic = k => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[k] || IC.now}</svg>`;
-  const phaseKind = (p, c) => { const st = p.status || {}, r = c.on ? st.rest : null; return r?.phase === 'leave' ? 'out' : r?.phase === 'quit' ? 'off' : r?.phase === 'rest' ? 'rest' : r?.phase === 'start' ? (/주세요/.test(r.why || '') ? 'warn' : 'off') : ({ off: 'off', outside: 'clock', joining: 'in', full: 'play', leaving: 'out', nochannel: 'warn', idle: 'wait' })[st.phase] || 'wait'; };
+  const phaseKind = (p, c) => { const st = p.status || {}, r = c.on ? st.rest : null; return r?.phase === 'leave' ? 'out' : r?.phase === 'quit' ? 'off' : r?.phase === 'rest' ? (r.back ? 'off' : 'rest') : r?.phase === 'start' ? (/주세요/.test(r.why || '') ? 'warn' : 'off') : ({ off: 'off', outside: 'clock', joining: 'in', full: 'play', leaving: 'out', nochannel: 'warn', idle: 'wait' })[st.phase] || 'wait'; };
   const METER = { w: 88, gap: 2, min: 5 };   // 막대 너비·칸 사이·칸 최소 너비(px). 방 하나가 한 칸이고, 최대 방이 많아 칸이 min 보다 좁아지면 이어진 막대로 그림
   const meter = (n, max) => { const seg = (METER.w - METER.gap * (max - 1)) / max >= METER.min; return `<span class="m${seg ? '' : ' one'}" style="width:${METER.w}px" aria-hidden="true">${seg ? Array.from({ length: max }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('') : `<i class="on" style="width:${Math.min(100, Math.round(n / max * 100))}%"></i>`}</span>`; };
   const planRows = plan => `<ul class="ph-ch" aria-label="채널별 앉은 방">${plan.map(x => { const n = Math.max(0, Math.round(+x.n || 0)), max = Math.max(1, Math.round(+x.max || 0)), why = !x.ok ? ['coin', '보유 부족'] : x.skip ? ['pause', `자리 없어 ${Math.ceil(x.skip / 60)}분 건너뜀`] : null;
     return `<li${why ? ' class="off"' : ''}><b>${esc(x.ch)}</b>${meter(n, max)}<span class="num">${n}/${max}</span>${why ? `<span class="s">${ic(why[0])}${why[1]}</span>` : ''}</li>`; }).join('')}</ul>`;
   const phaseHead = (k, text, who) => `<div class="ph-h"><span class="ph-i k-${k}">${ic(k)}</span><div>${who ? `<small>${esc(who)}</small>` : ''}<b>${esc(text)}</b></div></div>`;
   const phaseBlock = ({ h, p }, multi) => { const c = p.cfg || {}, st = p.status || {};
-    return `<div class="ph">${phaseHead(phaseKind(p, c), PHASE(p, c), multi ? h.label : '')}${c.on ? restLine(st.rest, c) : ''}${st.plan?.length && !(c.on && st.rest && st.rest.phase !== 'run') ? planRows(st.plan) : ''}${(st.warn || []).map(w => `<p class="why" role="alert"><span class="tag warn">확인 필요</span> ${esc(w.text)}</p>`).join('')}${st.reason ? `<p class="why ph-now">${ic('now')}<span>${esc(st.reason)}</span></p>` : ''}${watchLine(st.watch)}</div>`; };
+    return `<div class="ph">${phaseHead(phaseKind(p, c), PHASE(p, c), multi ? h.label : '')}${c.on ? restLine(st.rest, c) : ''}${st.plan?.length && !(c.on && st.rest && st.rest.phase !== 'run') ? planRows(st.plan) : ''}${(st.warn || []).map(w => `<p class="why" role="alert"><span class="tag warn">확인 필요</span> ${esc(w.text)}</p>`).join('')}${st.reason ? `<p class="why ph-now">${ic('now')}<span>${esc(c.on && (st.rest?.ask || st.rest?.back) ? st.reason.replace(/^쉬는 시간/, 'WPL 끄기') : st.reason)}</span></p>` : ''}${watchLine(st.watch)}</div>`; };
   const spark = (a, w = 72, h = 28, what = '이 방 누적') => {
     if (!a || a.length < 2) return '';
     const lo = Math.min(0, ...a), hi = Math.max(0, ...a), sp = hi - lo || 1, y = v => (h - 2 - (v - lo) / sp * (h - 4)).toFixed(1);
@@ -1840,9 +1878,11 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
     }
     drawOn(); loadKinds();
     const multi = (D.hosts || []).length > 1;
-    put('#phase', D.error ? `<div class="ph">${phaseHead('warn', '게임 컴퓨터 값을 읽지 못했어요')}<p class="why">${esc(D.detail || D.error)}</p></div>`
+    put('#phase', D.error === 'wpl-off' ? `<div class="ph">${phaseHead('off', 'WPL이 꺼져 있어요')}<p class="why">자동 운영이 켜져 있으면 WPL을 저절로 다시 켜요</p></div>`
+      : D.error ? `<div class="ph">${phaseHead('warn', '게임 컴퓨터 값을 읽지 못했어요')}<p class="why">${esc(D.detail || D.error)}</p></div>`
       : ps.length ? ps.map(x => phaseBlock(x, multi)).join('')
       : `<div class="ph">${phaseHead('off', '게임 컴퓨터에 자동 운영이 아직 없어요')}<p class="why">게임 컴퓨터의 aof 스크립트를 업데이트하면 켤 수 있어요</p></div>`);
+    drawGoff();
     if (D.error) { if (tab === 'now') { drawBox(); drawAway(); } if (at('opp') && oppView === 'life') drawOpp(); drawCum(); if (at('ht')) drawHt(); drawHa(); drawMapTab(); if (tab === 'tr') drawTr(); drawWho(); if (!$('#tables').children.length) for (const k of ['#ai-empty', '#tables-empty']) { $(k).hidden = false; $(k).textContent = '게임 컴퓨터에 연결되면 보여요'; } return; }   // 누적은 이 Mac 의 판 장부라 게임이 꺼져 있어도 보임
     ({ now: drawNow, hist: () => ({ rec: drawRec, tab: drawHt, all: drawHa, opp: drawOpp, str: drawStr })[histView](), tr: drawTr, set: drawSet, map: () => { drawMapTab(); } })[tab]();
     drawWho();

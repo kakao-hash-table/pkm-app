@@ -852,7 +852,7 @@ function liveView(s) {
 async function ctl() {
   const pos = process.argv.slice(3).filter(a => !a.startsWith('--')), [cmd, a1, a2, a3] = pos;
   const OFF = /Host is down|No route|timed out|Connection refused|Could not resolve/i;
-  // 한 대에 명령 하나: 열린 실시간 연결(실시간 패널을 보는 동안 늘 있음)로 보내 VM 이 같은 프로세스 안에서 처리 — 없거나 2.5초 안에 답이 없으면 ssh 로
+  // 한 대에 명령 하나: 열린 실시간 연결(실시간 패널을 보는 동안 늘 있음)로 보내 VM 이 같은 프로세스 안에서 처리 — 없거나 2.5초 안에 답이 없으면 ssh 로. sshCmd 가 없으면 실시간 연결로만(몇 초마다 묻는 것 때문에 게임 컴퓨터에 프로그램을 자꾸 띄우지 않게)
   const one = async (h, args, sshCmd) => {
     // 꺼진 컴퓨터는 기다리지 않음 — 1분 안에 꺼짐을 봤거나, 실시간 연결의 마지막 소식이 2분 안의 '접속 못 함'이면 바로 꺼짐으로(전엔 접속 시도 8초를 기다려 버튼이 8~13초 걸림)
     const offF = path.join(CTL, `off.${h.host}`), mt = f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
@@ -875,6 +875,7 @@ async function ctl() {
         try { fs.rmSync(path.join(CTL, `${id}.req`), { force: true }); } catch {}
       }
     } catch {}
+    if (!sshCmd) return { ok: false, error: '실시간 연결이 없어요' };
     const r = await vmRun(h.host, sshCmd);
     if (r.error && OFF.test(r.error)) { try { fs.mkdirSync(CTL, { recursive: true }); fs.writeFileSync(offF, ''); } catch {} return { ok: false, off: true, error: '게임 컴퓨터가 꺼져 있어요' }; }
     try { fs.rmSync(offF, { force: true }); } catch {}
@@ -945,6 +946,12 @@ async function ctl() {
     if (!h) return { ok: false, error: '모르는 게임 컴퓨터예요' };
     if (!['read', 'take'].includes(a2)) return { ok: false, error: '우편함에서 할 일은 read 나 take 예요' };
     return sum({ [h.host]: await one(h, ['inbox', a2], `scripts\\pilot-ctl.mjs inbox ${a2}`) });
+  }
+  if (cmd === 'gameoff') {   // WPL 끄기(ask)·그만두기(stop)·지금 상태(state) — 게임 컴퓨터의 감시자가 방을 비우고, 종료 창의 자동 로그인을 체크한 뒤 끔
+    const h = HOSTS.find(h => h.host === a1);
+    if (!h) return { ok: false, error: '모르는 게임 컴퓨터예요' };
+    if (!['ask', 'stop', 'state'].includes(a2)) return { ok: false, error: 'WPL 끄기에서 할 일은 ask · stop · state 예요' };
+    return sum({ [h.host]: await one(h, ['gameoff', a2], a2 === 'state' ? null : `scripts\\pilot-ctl.mjs gameoff ${a2}`) });
   }
   if (cmd === 'enter' || cmd === 'enter-stop') {   // 로비 탭 '이 방 들어가기' — 그 방에 앉을 때까지 랜덤입장 되풀이(게임 컴퓨터의 자동 운영이 진행)
     const h = HOSTS.find(h => h.host === a1) || HOSTS[0], b = Buffer.from(String(a2 || ''), 'utf8').toString('base64');
