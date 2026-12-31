@@ -567,10 +567,11 @@ const movedRow = (t, a) => {
     parts, tone: a.net > 0 ? 'up' : a.net < 0 ? 'down' : undefined, to: t.name, feed: '테이블', fold: true };
 };
 // 목록 한 벌 — 한 번 가져올 때도, 흘려보내기(--stream)에서 새 값이 올 때마다도 같은 것을 낸다
-/* 오늘 받은 내 피기 — 판단 서버가 터진 순간 적어 둔 것(게임 컴퓨터 aof/prizes.live.jsonl) */
+/* 오늘 받은 내 피기·잭팟(kind) — 판단 서버가 터진 순간 적어 둔 것(게임 컴퓨터 aof/prizes.live.jsonl) */
 function prizeInfo(s, label = null) {
   const list = (s.prizes || []).filter(x => x.amount > 0 && (label == null || x.acct === label)).slice().reverse();
-  return { list, sum: list.reduce((a, x) => a + x.amount, 0), rows: list.map(x => `${hm(x.at)} ${String(x.table || '').replace(/^AoF\s+/, '')} 피기 ${won(x.amount)}${x.hands != null ? ` · ${x.hands}판${x.exact ? '' : ' 이상'} 만에` : ''}`) };
+  const J = list.filter(x => x.kind === '잭팟').length, P = list.length - J;
+  return { list, sum: list.reduce((a, x) => a + x.amount, 0), sub: [P && `피기 ${P}번`, J && `잭팟 ${J}번`].filter(Boolean).join(' · '), rows: list.map(x => `${hm(x.at)} ${String(x.table || '').replace(/^AoF\s+/, '')} ${x.kind || '피기'} ${won(x.amount)}${x.hands != null ? ` · ${x.hands}판${x.exact ? '' : ' 이상'} 만에` : ''}`) };
 }
 function render(mode, s) {
 if (mode === 'live') return { items: [], live: liveView(s) };
@@ -594,7 +595,7 @@ if (mode === 'asset') {
       { label: '잔고', value: won(s.gold), sub: `칩 ${won(chips)}` },
       ...accts,
       ...dayTiles(DAY),
-      ...(pz.list.length ? [{ label: '오늘 피기', value: won(pz.sum), sub: `${pz.list.length}번 받음` }] : []),
+      ...(pz.list.length ? [{ label: '오늘 피기·잭팟', value: won(pz.sum), sub: pz.sub }] : []),
     ],
     meta: [`테이블 ${s.tables.length}개 · 손익 합 ${won(sum, true)}`, ...pz.rows.slice(0, 3), ...(s.down?.length && HOSTS.length > 1 ? [`연결 안 된 컴퓨터: ${s.down.join(', ')}`] : []),
       `${hms(s.at)} 기준 · 실력 = 운·레이크 뺀 몫${DAY.sfrom ? ` · 스틸은 ${clock(DAY.sfrom)}부터` : ''}`],
@@ -617,7 +618,7 @@ function acctAsset(s, h, a, op, day) {
       ...(a.away ? [] : [{ label: '잔고', value: won(a.gold), sub: `칩 ${won(a.chips)}` },
         { label: '테이블 손익', value: won(sum, true), sub: `테이블 ${mine.length}개`, ...(mine.length ? { to: `_요약:${tab}`, feed: '테이블' } : {}) }]),
       ...dayTiles(dayData(op, day, a.label)),
-      ...(pz.list.length ? [{ label: '오늘 피기', value: won(pz.sum), sub: `${pz.list.length}번 받음` }] : []),
+      ...(pz.list.length ? [{ label: '오늘 피기·잭팟', value: won(pz.sum), sub: pz.sub }] : []),
     ],
     meta: [a.away ? `지금 접속하지 않은 계정이에요 · ${mdhm(a.at)} 값 · 전체 합에서 뺌` : a.unsure ? '게임을 켜고 아직 테이블에 앉지 않아 어느 계정인지 몰라요 — 앉으면 그 계정 기록으로 이어져요'
       : a.err ? `연결 끊김 · ${hm(a.at)} 값` : `${hms(a.at || s.at)} 기준`, ...pz.rows.slice(0, 3)] };
@@ -833,7 +834,7 @@ function liveView(s) {
     moved, opps, oppFrom: DAY.from || null, miss: readC(MISSF),
     hist: `${FBC.m}|${fbReports().length}|${fbPending(s).map(p => p.table + p.left).join()}`, auto: `${ageKey(AUTO)}|${ageKey(TOGF)}`, map: ageKey(MAPF), kinds: ageKey(KINDF),
     lobby: lobbyView(s),
-    prizes: prizeInfo(s).list.slice(0, 10).map(x => ({ at: clock(x.at), table: String(x.table || '').replace(/^AoF\s+/, ''), amount: x.amount, hands: x.hands ?? null, exact: !!x.exact })),
+    prizes: prizeInfo(s).list.map(x => ({ at: clock(x.at), ms: Date.parse(x.at), kind: x.kind || '피기', table: String(x.table || '').replace(/^AoF\s+/, ''), amount: x.amount, hands: x.hands ?? null, exact: !!x.exact })),
     hosts: HOSTS.map(h => {
       const a = (s.accts || []).find(a => a.hk === h.host) || null, seat = s.seats?.[h.host] || null;
       return { host: h.host, label: a?.label || h.label, gold: a?.gold ?? null, chips: a?.chips ?? 0, at: a?.at || null, err: a?.err || null, pilot: s.pilots?.[h.host] || null,
