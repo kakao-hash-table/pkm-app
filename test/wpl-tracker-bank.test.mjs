@@ -54,3 +54,8 @@ test('AI 자동 조정을 켜고 끈 것, 오래된 것은 200개까지만', () 
 test('화면: 저장은 표의 저장하기에서만, 기기 이름을 함께 보냄', () => {
   const step = cut("document.querySelectorAll('[data-step]')", '  // 채널별 최대 방 —'); assert.ok(!/save\(/.test(step)); assert.match(cut("$('#bank-yes')", '\n'), /save\('bi'/); assert.match(html, /send\(\['set', JSON\.stringify\(over\), DEV\]\)/); assert.match(html, /\['auto-set', k, d\.v, DEV\]/); assert.match(html, /if \(askAuto\(d\)\) return; auGo\(d\); \}\);/);
 });
+test('프로에서도 기다리기: 묶음 설정(aloneBy) 안의 스위치도 켜고 끈 기록에 남음', () => {
+  const S = TG.fresh(), was = { aloneBy: {} }; assert.equal(TG.isOn(was, 'alonePro'), false); assert.equal(TG.noteSet(S, was, { aloneBy: { 프로: false } }, 'Mac pkm', T), false);
+  assert.equal(TG.noteSet(S, was, { aloneBy: { 프로: true } }, 'Mac pkm', T), true); assert.deepEqual([TG.view(S)[0].name, S.log[0].to], ['프로에서도 혼자 기다리기', true]); assert.equal(TG.noteSet(S, was, { aloneMax: 2 }, 'Mac pkm', T + 100), false);
+  const W = TG.fresh(); TG.watch(W, { at: T, aloneBy: {} }, T); assert.equal(TG.watch(W, { at: T + 1000, aloneBy: { 프로: true }, by: '클로드' }, T + 20000), true); assert.equal(W.log[0].k, 'alonePro');
+});

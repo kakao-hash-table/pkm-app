@@ -468,6 +468,9 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
       <span class="lab" id="l-alone">혼자 앉아 기다리는 방</span>
       <ul class="per" aria-labelledby="l-alone"><li><div class="n"><b>최대 방 수</b><small>상대가 아무도 없는 방이에요</small></div><div class="step"><button type="button" data-al="-1" aria-label="혼자 기다리는 방 줄이기">−</button><output class="num" id="al-out" aria-label="혼자 기다리는 방 최대 수" aria-live="polite"></output><button type="button" data-al="1" aria-label="혼자 기다리는 방 늘리기">+</button></div></li></ul>
       <p class="hint" id="h-alone"></p>
+      <label class="chk"><input type="checkbox" id="alonepro" aria-describedby="h-alonepro"><span>프로에서도 기다리기</span></label>
+      <p class="hint" id="h-alonepro"></p>
+      <p class="hint num" data-tg="alonePro"></p>
       <p class="st" id="st-alone" aria-live="polite"></p>
       <div class="auto" id="au-alone"></div>
     </div>
@@ -544,10 +547,10 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
   const at = k => ({ rec: tab === 'hist' && histView === 'rec', ht: tab === 'hist' && histView === 'tab', ha: tab === 'hist' && histView === 'all', opp: tab === 'hist' && histView === 'opp' })[k];
   const inCh = n => ch === '전체' || String(n || '').startsWith(ch) || String(n) === '중수' && ch.startsWith('중수');
   const ST = { jp: {}, opphist: {} };   // 잭팟·피기(게임 컴퓨터의 수집 기록)와 상대 누적(판 장부) — 탭을 열 때 한 번 가져옴(10분 캐시)
-  const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, exitBi: 50, blacklist: [], blacklist1v1: [], nashList: [], perCh: {}, minMix: null, minMix1: null, minMixBy: {}, lv5Start: {}, nash2: true, huMin: 3, huJoin: true, aloneMax: 0, watch: {} };
+  const cfg = { on: false, from: '07:00', to: '00:00', maxTables: 4, bi: 100, exitBi: 50, blacklist: [], blacklist1v1: [], nashList: [], perCh: {}, minMix: null, minMix1: null, minMixBy: {}, lv5Start: {}, nash2: true, huMin: 3, huJoin: true, aloneMax: 0, aloneBy: {}, watch: {} };
   const hm = t => t === '24:00' ? '00:00' : t || '';
   // pend: 아직 게임 컴퓨터에 들어간 것이 확인 안 된 항목 — 그동안은 새 값이 와도 화면 값을 덮지 않음. ver: 누를 때마다 늘어남. want: 저장된 때. 마지막으로 누른 것까지 확인돼야 풀림
-  const COVER = [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['score', ['minMix', 'minMix1', 'minMixBy']], ['lv5', ['lv5Start']], ['hu', ['nash2', 'huMin', 'huJoin']], ['alone', ['aloneMax']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']], ['nash', ['nashList']], ['watch', ['watch']], ['jackpot', ['jackpot']], ['rest', ['restOn', 'restRun', 'restOff']]];
+  const COVER = [['on', ['on']], ['time', ['from', 'to']], ['per', ['perCh', 'maxTables']], ['bi', ['bi']], ['exit', ['exitBi']], ['score', ['minMix', 'minMix1', 'minMixBy']], ['lv5', ['lv5Start']], ['hu', ['nash2', 'huMin', 'huJoin']], ['alone', ['aloneMax', 'aloneBy']], ['bl', ['blacklist', 'blacklist1v1']], ['bl1', ['blacklist1v1']], ['nash', ['nashList']], ['watch', ['watch']], ['jackpot', ['jackpot']], ['rest', ['restOn', 'restRun', 'restOff']]];
   const ver = {}, want = {}, chain = {}, pend = new Proxy({}, { set: (o, k, v) => { o[k] = v; ver[k] = (ver[k] || 0) + 1; delete want[k]; return true; } }), free = k => { delete pend[k]; delete want[k]; };
   const DEV = (u => /Android|iPhone|iPod/i.test(u) ? 'phone' : /iPad/.test(u) || /Mac/.test(u) && navigator.maxTouchPoints > 1 ? 'pad' : /Mac/.test(u) ? 'mac' : /Windows/.test(u) ? 'win' : 'web')(navigator.userAgent);   // 켜고 끈 기록에 남길 기기
   const savedAt = r => ({ at: Math.max(0, ...Object.values(r.out?.hosts || {}).map(h => h?.pilot?.at || 0)), till: Date.now() + 8000 });
@@ -751,11 +754,14 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
   $('#hujoin').addEventListener('change', e => huSave({ huJoin: e.target.checked }));
   $('#hu-out').parentElement.addEventListener('click', e => { const b = e.target.closest('button[data-hu]'); if (b) huSave({ huMin: Math.min(60, Math.max(0, (cfg.huMin ?? 3) + +b.dataset.hu)) }); });
   // 혼자 앉아 기다리는 방 수 (0~4) — 넘는 방은 자동 운영이 2분쯤 뒤 나감
-  $('#al-out').parentElement.addEventListener('click', e => { const b = e.target.closest('button[data-al]'); if (!b) return; cfg.aloneMax = Math.min(4, Math.max(0, (cfg.aloneMax || 0) + +b.dataset.al)); pend.alone = Date.now(); stat('alone', ''); later('alone', () => save('alone', { aloneMax: cfg.aloneMax }), 600); draw(); });
+  const aloneSave = o => { Object.assign(cfg, o); pend.alone = Date.now(); stat('alone', ''); later('alone', () => save('alone', { aloneMax: cfg.aloneMax || 0, aloneBy: cfg.aloneBy || {} }), 600); draw(); };   // 둘을 함께 보냄 — 잇달아 눌러도 앞에 바꾼 것이 안 없어짐
+  $('#al-out').parentElement.addEventListener('click', e => { const b = e.target.closest('button[data-al]'); if (b) aloneSave({ aloneMax: Math.min(4, Math.max(0, (cfg.aloneMax || 0) + +b.dataset.al)) }); });
+  $('#alonepro').addEventListener('change', e => aloneSave({ aloneBy: { ...(cfg.aloneBy || {}), 프로: e.target.checked } }));
   function drawAlone() {
     const n = cfg.aloneMax || 0; $('#al-out').textContent = `${n}개`;
     for (const b of document.querySelectorAll('[data-al]')) { const off = +b.dataset.al < 0 ? n <= 0 : n >= 4; if (off && document.activeElement === b) document.querySelector(`[data-al="${-b.dataset.al}"]`).focus({ preventScroll: true }); b.disabled = off; }
     $('#h-alone').textContent = n ? `들어갈 만한 방이 없을 때 빈 방을 ${n}개까지 열고 기다려요. 이보다 많아지면 2분쯤 뒤에 나가요. 중수에서는 혼자 기다리지 않아요` : '빈 방에는 새로 안 들어가요. 혼자 남은 방은 2분쯤 뒤에 나가요';
+    const pro = cfg.aloneBy?.프로 === true; $('#alonepro').checked = pro; $('#h-alonepro').textContent = !pro ? '프로에서는 빈 방에 안 들어가요. 혼자 남으면 2분쯤 뒤에 나가요' : n ? '위에서 정한 수 안에서 프로 빈 방에도 앉아요. 보유에 비해 판이 크면 켜 두어도 안 기다려요' : '최대 방 수가 0개라 켜 두어도 기다리지 않아요';
   }
   let lv5Html = '';
   function drawLv5() {
