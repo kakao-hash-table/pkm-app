@@ -26,6 +26,8 @@ export function sway(S) {
 export const withMine = (m, mine) => { const o = { ...m }; for (const [n, at] of Object.entries(mine || {})) if (at > 0) o[n] = ['mine', `직접 등록했어요 (${(d => `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`)(new Date(at + 9 * HR))})`, ...(m[n] || []).slice(1)]; return o; };
 /** 등록·빼기 → 새 명단 */
 export const setMine = (mine, name, on, now = Date.now()) => { const o = { ...mine }; if (on) o[name] = o[name] > 0 ? o[name] : now; else delete o[name]; return o; };
+/** 게임 컴퓨터가 아는 명단(cfg.botList)이 등록과 다르면 보낼 설정, 같거나 그 칸을 모르는 옛 코드면 null */
+export const botPatch = (mine, cfg) => { const a = Object.keys(mine || {}).sort(), b = cfg?.botList; return Array.isArray(b) && JSON.stringify(a) !== JSON.stringify([...b].sort()) ? { botList: a, by: 'pkm' } : null; };
 export const LABEL = { mine: '봇(등록)', fixed: '고정봇 추정', moving: '변하는 봇 추정', bot: '봇 추정', human: '사람 추정' };
 /** 한 사람 → { k: 'fixed'|'moving'|'bot'|'human'|null, why: [글], n } */
 export function kindOf({ time, hours, open, hands }) {

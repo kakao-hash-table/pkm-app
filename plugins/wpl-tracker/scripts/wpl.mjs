@@ -819,7 +819,7 @@ function noteLobby(s, now = Date.now()) {
 }
 /* 실시간 패널(panels/실시간.html)에 넘기는 한 줄 — 목록(items)이 아니라 화면이 그릴 값만 가볍게 */
 // 실시간 패널 한 벌 — 지금(테이블·사람) · 기록(오늘 보유 그래프·등급별·최근 올인) · 상대(오늘 주고받은 사람). 휴대폰이 0.3초마다 받으니 작게
-const BOTF = path.join(DATA, 'bots.json');   // 직접 등록한 봇 { m: { 이름: 등록한 때 } } — 이 Mac 의 기록. 게임 판단에는 안 씀
+const BOTF = path.join(DATA, 'bots.json');   // 직접 등록한 봇 { m: { 이름: 등록한 때 } } — 이 Mac 의 기록. 게임 컴퓨터에는 이름만 보냄(botList, 봇 방 피하기용). 카드 판단에는 안 씀
 const KINDF = path.join(CACHE, 'kinds.json');   // 봇·사람 추정(kinds.mjs) — 장부 갱신이 10분마다 새로 씀
 const MISSF = path.join(CACHE, 'miss-days.json');   // 날짜·채널마다 올인 답을 못 누른 판 — 장부 갱신이 10분마다 새로 씀
 const lastAway = h => { const s = readC(hostFile(h)).good, p = s?.pilot || s?.seat?.pilot; return p?.status?.away || null; };   // 게임 컴퓨터가 꺼졌을 때 보여 줄 마지막 자리비움 기록
@@ -937,6 +937,7 @@ async function ctl() {
       const facts = fbReports().flatMap(r => Object.entries(r.facts || {}).map(([name, f]) => ({ name, ...f }))), { recs, act } = AU.plan(st, cfg, { bins: st.bins.v, facts, stats: st.bins.st, gold: goldOf(snap) }, now);
       st.recs = recs; st.at = now; st.note = { gate: ['g4', 'g2'].map(k => st.bins.v[k]).map(x => Math.min(x.above.n, x.below.n)), need: AU.LIM.bin, on: st.hist.at(-1).on };
       for (const r of act) { const q = AU.patchOf(r), k = await put(q); if (k.ok) { AU.noteDone(st, r, 'auto', now); noteTog(T => TG.noteSet(T, cfg, q, 'AI', now)); } else { st.note.err = k.error; break; } }
+      const bm = readKeep(BOTF, {}), bp = bm?.m && KI.botPatch(bm.m, cfg); if (bp) { const k = await put(bp); if (!k.ok) st.note.bot = k.error; }   // 등록한 봇 명단이 어긋나 있으면 맞춤
       const lt = await labTurn(); if (!lt.ok) st.note.lab = lt.error;
       return done();
     }
@@ -953,9 +954,11 @@ async function ctl() {
     if (!h) return { ok: false, error: '모르는 게임 컴퓨터예요' };
     return sum({ [h.host]: await one(h, ['lobby', b], `scripts\\pilot-ctl.mjs lobby ${b}`) });
   }
-  if (cmd === 'bot') {   // 상대를 봇으로 등록(1)하거나 뺌(0) — 이 Mac 의 기록만 바꿈
+  if (cmd === 'bot') {   // 상대를 봇으로 등록(1)하거나 뺌(0) — 이 Mac 에 적고 게임 컴퓨터의 명단도 맞춤. 못 보내면 auto-tick 이 다시 맞춤
     const n = String(a1 || '').trim(); if (!n || n.length > 40 || !/^[01]$/.test(String(a2))) return { ok: false, error: '이름을 확인해 주세요' };
-    writeKeep(BOTF, { m: KI.setMine(readJ(BOTF).m, n, String(a2) === '1') }); return { ok: true };
+    const was = readKeep(BOTF, {}); if (!was) return { ok: false, error: '등록 기록을 읽지 못했어요. 바꾼 것은 없어요' };
+    const m = KI.setMine(was.m, n, String(a2) === '1'); writeKeep(BOTF, { m });
+    const p = { botList: Object.keys(m), by: 'pkm' }, b = Buffer.from(JSON.stringify(p), 'utf8').toString('base64'), k = sum(Object.fromEntries(await Promise.all(HOSTS.map(async h => [h.label, await one(h, ['set', b], `scripts\\pilot-ctl.mjs set ${b}`)])))); return { ok: true, ...(k.ok ? {} : { late: k.error }) };
   }
   if (cmd === 'cube') {   // 우편함 도착 한 줄을 큐브 보상으로 적음(금액 원, 0 이면 지움) — 이 Mac 의 기록만 바꿈
     if (!HOSTS.some(h => h.host === a1)) return { ok: false, error: '모르는 게임 컴퓨터예요' }; return setCube(a1, a2, a3);
