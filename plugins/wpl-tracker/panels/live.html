@@ -185,7 +185,7 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
 .fblog li{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:8px 2px;font-size:14px}.fblog .t{flex:1;min-width:0;overflow-wrap:anywhere}.fblog small{display:block;color:var(--mute);font-size:13px}.fblog button.lnk{min-height:44px;flex:none}
 .term{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-decoration:underline dotted;text-decoration-color:var(--mute);text-underline-offset:3px;position:relative}.term::after{content:'';position:absolute;inset:-10px -4px}.term:focus-visible{outline:2px solid var(--fg);outline-offset:2px;border-radius:4px}
 .term.q{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--line);color:var(--fg);font-size:12px;font-weight:700;text-decoration:none;vertical-align:2px;margin-left:2px}.seg .cnt{display:inline-block;min-width:18px;margin-left:5px;padding:0 5px;border-radius:9px;background:var(--acc);color:#fff;font-size:12px;line-height:18px;text-align:center}:root[data-theme=dark] .seg .cnt{color:#17171c}
-.sum.two{grid-template-columns:repeat(2,minmax(0,1fr))}.sum.two b{font-size:20px}.bx+.bx{margin-top:18px}.bx .acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:10px}.bx .b{min-height:44px;font-weight:700}.b[aria-disabled=true]{opacity:.5;cursor:default}.boxt th,.boxt td{text-align:left!important;vertical-align:top;font-size:14px}.boxt td div+div{margin-top:2px}.boxt b{white-space:nowrap}
+.sum.two{grid-template-columns:repeat(2,minmax(0,1fr))}.sum.two b{font-size:20px}.bx+.bx{margin-top:18px}.bx .acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:10px}.cubef{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}.cubef input{width:84px;min-height:44px;font:inherit;font-size:16px;color:inherit;background:transparent;border:1px solid var(--line);border-radius:8px;padding:0 8px}.cubef .b{min-height:44px}.cubef .hint{flex-basis:100%;margin:0}.bx .b{min-height:44px;font-weight:700}.b[aria-disabled=true]{opacity:.5;cursor:default}.boxt th,.boxt td{text-align:left!important;vertical-align:top;font-size:14px}.boxt td div+div{margin-top:2px}.boxt b{white-space:nowrap}
 .term.tag{padding:0 6px;text-decoration:none}.tms{display:flex;flex-wrap:wrap;gap:10px 8px;margin:6px 0 2px;align-items:center}.tms .tag{margin-left:0;font-size:13px;line-height:24px}
 #term{position:absolute;inset:auto;margin:0;width:min(340px,calc(100vw - 24px));box-sizing:border-box;border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--bg);color:var(--fg);box-shadow:0 8px 28px #0003;font-size:14px;line-height:1.5}#term:focus{outline:none}#term h4{margin:0 0 6px;font-size:16px}#term p{margin:6px 0 0}#term .fx{background:var(--card);border-radius:10px;padding:8px 10px;font-weight:600}#term .b{width:100%;min-height:44px;margin-top:12px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.chips button{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:22px;min-height:44px;padding:0 14px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}.chips button[aria-pressed=true]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
@@ -246,6 +246,7 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
       <div><span class="mute"><button type="button" class="term" data-term="took">뺏은 블라인드</button></span><b id="sk-took" class="num">—</b><span class="mute num" id="sk-took-n"></span></div>
       <div><span class="mute"><button type="button" class="term" data-term="gave">내준 블라인드</button></span><b id="sk-gave" class="num">—</b><span class="mute num" id="sk-gave-n"></span></div>
       <div style="grid-column:1/-1"><span class="mute">오늘의 피기·잭팟</span><b id="sk-pig" class="num">—</b></div>
+      <div style="grid-column:1/-1" id="sk-cube-b" hidden><span class="mute"><button type="button" class="term" data-term="cube">오늘의 큐브 보상</button></span><b id="sk-cube" class="num">—</b></div>
     </div>
     <p class="mute small" id="sk-note" hidden></p>
     <details class="sc aw" id="aw" hidden><summary><span class="mute">자리비움</span><b class="num" id="aw-n"></b></summary><div id="aw-b"></div></details>
@@ -471,6 +472,9 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
       <label class="chk"><input type="checkbox" id="alonepro" aria-describedby="h-alonepro"><span>프로에서도 기다리기</span></label>
       <p class="hint" id="h-alonepro"></p>
       <p class="hint num" data-tg="alonePro"></p>
+      <label class="chk"><input type="checkbox" id="alonemas" aria-describedby="h-alonemas"><span>마스터에서도 기다리기</span></label>
+      <p class="hint" id="h-alonemas"></p>
+      <p class="hint num" data-tg="aloneMas"></p>
       <p class="st" id="st-alone" aria-live="polite"></p>
       <div class="auto" id="au-alone"></div>
     </div>
@@ -734,7 +738,7 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
   }
   // 관전 창 수 (채널마다 0~4)
   // 1:1 시작 단계 (2026-12-23) — lv5Start { 초보: { sb, bb }, … }. sb 스몰 올인 · bb 빅 콜, 2~5. 폭은 게임 컴퓨터 exploit.mjs 의 단계 범위
-  const LV_DEF = { 초보: 4, 중수: 3, 프로: 3 }, LV_NAME = { 초보: '초보', 중수: '중수1·2', 프로: '프로' }, LV_W = { sb: { 2: 71, 3: 59, 4: 50, 5: 42 }, bb: { 2: 30, 3: 35, 4: 39, 5: 42 } }, LV_POS = { sb: '스몰 올인', bb: '빅 콜' };
+  const LV_DEF = { 초보: 4, 중수: 3, 프로: 3 }, LV_NAME = { 초보: '초보', 중수: '중수1·2', 프로: '프로·마스터' }, LV_W = { sb: { 2: 71, 3: 59, 4: 50, 5: 42 }, bb: { 2: 30, 3: 35, 4: 39, 5: 42 } }, LV_POS = { sb: '스몰 올인', bb: '빅 콜' };
   const lvOf5 = (l, k) => (cfg.lv5Start || {})[l]?.[k] ?? LV_DEF[l];
   // 실제 비율 (2026-12-30): 단계 폭은 그 단계가 고르는 패의 폭일 뿐, 계산한 이득이 작은 판은 기본 범위표대로 쳐서 실제와 다름(화면은 50%인데 실제는 63%였음)
   //   → 요즘 판에서 실제로 올인·콜한 비율을 함께 보여 줌. AUTO.d.spots = 날짜별 { 묶음: { m|h: { sb|bb: [판, 올인] } } }, 요즘 날부터 (m 3·4명 방, h 둘뿐인 방). 지금 전략을 쓰기 시작한 뒤의 날만 옴
@@ -756,12 +760,13 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
   // 혼자 앉아 기다리는 방 수 (0~4) — 넘는 방은 자동 운영이 2분쯤 뒤 나감
   const aloneSave = o => { Object.assign(cfg, o); pend.alone = Date.now(); stat('alone', ''); later('alone', () => save('alone', { aloneMax: cfg.aloneMax || 0, aloneBy: cfg.aloneBy || {} }), 600); draw(); };   // 둘을 함께 보냄 — 잇달아 눌러도 앞에 바꾼 것이 안 없어짐
   $('#al-out').parentElement.addEventListener('click', e => { const b = e.target.closest('button[data-al]'); if (b) aloneSave({ aloneMax: Math.min(4, Math.max(0, (cfg.aloneMax || 0) + +b.dataset.al)) }); });
-  $('#alonepro').addEventListener('change', e => aloneSave({ aloneBy: { ...(cfg.aloneBy || {}), 프로: e.target.checked } }));
+  const ALONE_CH = [['#alonepro', '프로'], ['#alonemas', '마스터']];
+  for (const [q, c] of ALONE_CH) $(q).addEventListener('change', e => aloneSave({ aloneBy: { ...(cfg.aloneBy || {}), [c]: e.target.checked } }));
   function drawAlone() {
     const n = cfg.aloneMax || 0; $('#al-out').textContent = `${n}개`;
     for (const b of document.querySelectorAll('[data-al]')) { const off = +b.dataset.al < 0 ? n <= 0 : n >= 4; if (off && document.activeElement === b) document.querySelector(`[data-al="${-b.dataset.al}"]`).focus({ preventScroll: true }); b.disabled = off; }
     $('#h-alone').textContent = n ? `들어갈 만한 방이 없을 때 빈 방을 ${n}개까지 열고 기다려요. 이보다 많아지면 2분쯤 뒤에 나가요. 중수에서는 혼자 기다리지 않아요` : '빈 방에는 새로 안 들어가요. 혼자 남은 방은 2분쯤 뒤에 나가요';
-    const pro = cfg.aloneBy?.프로 === true; $('#alonepro').checked = pro; $('#h-alonepro').textContent = !pro ? '프로에서는 빈 방에 안 들어가요. 혼자 남으면 2분쯤 뒤에 나가요' : n ? '위에서 정한 수 안에서 프로 빈 방에도 앉아요. 보유에 비해 판이 크면 켜 두어도 안 기다려요' : '최대 방 수가 0개라 켜 두어도 기다리지 않아요';
+    for (const [q, c] of ALONE_CH) { const on = cfg.aloneBy?.[c] === true; $(q).checked = on; $(`#h-${q.slice(1)}`).textContent = !on ? `${c}에서는 빈 방에 안 들어가요. 혼자 남으면 2분쯤 뒤에 나가요` : n ? `위에서 정한 수 안에서 ${c} 빈 방에도 앉아요. 보유에 비해 판이 크면 켜 두어도 안 기다려요` : '최대 방 수가 0개라 켜 두어도 기다리지 않아요'; }
   }
   let lv5Html = '';
   function drawLv5() {
@@ -937,6 +942,7 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
     skill: ['실력', () => '<p class="fx">결과 − 운 + 레이크</p><p>보드 운을 걷어 내고 레이크를 내기 전 몫이에요. 실제로 남는 몫은 여기서 레이크를 빼야 해요. 받은 패의 운은 남아 있어서 판이 적을 때는 크게 흔들려요</p>'],
     rake: ['레이크', () => '<p>게임이 팟에서 떼어 간 돈 중 내 몫이에요</p><p class="fx">1:1 승부: 팟 레이크 × 내 승률<br>그 밖: 내가 이긴 만큼 낸 레이크</p>'],
     back: ['예정 페이백', () => `<p>낸 레이크에서 큐브로 돌려받을 몫이에요</p><p class="fx">레이크 × ${(PAYBACK * 100).toFixed(1)}%</p><p>아직 받은 돈이 아니라서 오늘 결과에는 안 들어 있어요</p>`],
+    cube: ['큐브 보상', () => '<p>우편으로 받은 다이아 큐브 보상이에요. 게임 기록에 안 남아서 우편함의 최근 도착에서 금액을 넣어요</p><p>판에서 번 돈이 아니라 오늘 결과와 실력에는 안 들어가고, 지금까지 누적에는 더해요</p>'],
     took: ['뺏은 블라인드', () => '<p>나 혼자 올인하고 모두 접어서 번 블라인드의 합이에요</p>'],
     gave: ['내준 블라인드', () => '<p>내가 블라인드일 때 한 사람의 올인에 접어서 잃은 합이에요. 나쁜 패를 접은 것도 들어가니 마이너스가 정상이에요</p>'],
     eq: ['실제와 실력', () => '<p><b>실제</b>는 끝난 판에서 따거나 잃은 돈을 차례로 더한 선이고, <b>실력</b>은 거기서 운을 뺀 선이에요</p><p class="fx">두 선의 차이 = 운</p><p>실제가 위에 있으면 운이 좋았고, 아래에 있으면 나빴어요</p><p><b>운 범위</b>(옅은 띠)는 실력 선 둘레로 운이 흔히 오가는 폭이에요. 승부마다 내 승률과 걸린 돈으로 계산해 더해서, 큰 승부가 많을수록 넓어요. 끝이 띠 안에 있을 확률이 열에 아홉이에요. 실제 선의 끝이 띠를 벗어나면 <b>운 점검</b>이 열려 어느 승률 구간에서 어긋났는지 보여 줘요. 가는 길에 잠깐 벗어나는 일은 그보다 흔해요</p><p><b>둘 다 레이크를 뺀 값이에요.</b> 실제는 레이크를 떼고 받은 돈이고, 실력도 레이크를 뗀 팟에 승률을 곱해 계산해요. 실시간 탭 실력 칸의 "레이크 빼면"과 같아요</p><p>±는 100번 중 95번이 들어오는 폭이에요. 판이 쌓일수록 좁아져요. 피기·잭팟은 들어 있지 않아요</p><p>가장 긴 기간은 승부의 운을 거의 빠짐없이 재기 시작한 날부터예요</p>'],
@@ -992,18 +998,26 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
       since: since == null ? '' : `자리비움은 ${boxDay(since, now)}부터 적었어요. `, off: A.length > 0 && !A.some(x => x.run) };
   };
   /* 우편함 목록 금액 가운데 오늘 받은 피기·잭팟과 그 밖의 것(어제까지 온 것 등) — 목록을 끝까지 읽어 금액이 분명할 때만 */
-  const boxSplit = (x, prizes) => { const l = x?.list; if (!l?.sure || l.n < l.of || !(l.gold > 0)) return ''; const t = (prizes || []).filter(p => p.ms <= l.at && !(p.ms <= x.took?.at)).reduce((a, p) => a + p.amount, 0), rest = l.gold - t; return t > 0 && rest >= 1e6 ? `오늘 받은 피기·잭팟 ${won(t)} · 그 밖에(어제까지 온 것 등) ${won(rest)}` : ''; };
+  const boxSplit = (x, prizes, cubes = []) => { const l = x?.list; if (!l?.sure || l.n < l.of || !(l.gold > 0)) return ''; const t = (prizes || []).filter(p => p.ms <= l.at && !(p.ms <= x.took?.at)).reduce((a, p) => a + p.amount, 0), c = cubes.filter(q => q.id <= l.at && !(q.id <= x.took?.at)).reduce((a, q) => a + q.amount, 0), rest = l.gold - t - c; return (t > 0 || c > 0) && (c > 0 || rest >= 1e6) ? [t > 0 && `오늘 받은 피기·잭팟 ${won(t)}`, c > 0 && `큐브 보상 ${won(c)}`, rest >= 1e6 && `그 밖에(어제까지 온 것 등) ${won(rest)}`, rest <= -1e6 && `목록보다 ${won(-rest)} 많아요. 넣은 큐브 금액을 확인해 주세요`].filter(Boolean).join(' · ') : ''; };
   const BOX = {}, boxes = () => pilots().map(({ h, p }) => { const o = BOX[h.host], j = p.status?.inbox?.job; if (o && (j && j.id !== o.prev || Date.now() - o.at > 120000)) delete BOX[h.host]; return { h, x: p.status?.inbox || null, v: boxView(p.status?.inbox || null, p.runner !== false, Date.now(), p.status?.at, BOX[h.host]) }; });
+  /* 짝지을 당첨이 없는 우편 — 큐브 보상은 게임 기록에 안 남아 금액을 사람이 넣음. a 도착 한 줄 · c 적어 둔 보상 · o 지금 적는 칸 { k, busy, err } */
+  const cubesOf = h => (D?.cubes || []).filter(x => x.host === h.host);
+  const CUBE = { k: '', busy: false, err: '' }, cubeKey = a => `${a.host}|${a.at}`;
+  const cubeCell = (a, c, o) => {
+    const k = esc(cubeKey(a)), on = o.k === cubeKey(a), btn = (v, t) => `<button type="button" class="lnk" data-cube="${v}" data-k="${k}"${o.busy ? ' disabled' : ''}>${t}</button>`;
+    if (on) return `<form class="cubef" data-k="${k}"><label>큐브 보상 <input name="eok" type="number" inputmode="decimal" min="0.01" max="10000" step="any" required value="${c ? +(c.amount / 1e8).toFixed(4) : ''}"> 억</label><button class="b" ${o.busy ? 'disabled' : ''}>${o.busy ? '넣는 중' : '넣기'}</button>${btn('close', '취소')}${c ? btn('del', '지우기') : ''}${o.err ? `<p class="hint down" role="alert">${esc(o.err)}</p>` : ''}</form>`;
+    return c ? `<div>큐브 보상 <b class="num">${won(c.amount)}</b> ${btn('open', '고치기')}</div>` : `<span class="mute">${a.gap ? '게임이 꺼진 동안 왔어요' : '맞는 당첨이 없어요'}</span> ${btn('open', '큐브 보상이면 금액 넣기')}`;
+  };
   const drawSince = () => { for (const el of document.querySelectorAll('#box [data-since]')) { const s = Math.max(0, Math.round((Date.now() - el.dataset.since) / 1000)); el.textContent = ` · ${s < 60 ? `${s}초` : s < 3600 ? `${Math.floor(s / 60)}분` : s < 86400 ? `${Math.floor(s / 3600)}시간` : `${Math.floor(s / 86400)}일`} 전 바뀜`; } };
   function drawBox() {
     const B = boxes(), sum = B.reduce((a, b) => a + (b.x?.gift || 0), 0), c = $('#box-cnt'), multi = B.length > 1; c.hidden = !sum; c.textContent = sum || ''; if (nowView !== 'box') return;
     const btn = (h, v, k, t, go) => `<button type="button" class="b${go ? ' go' : ''}" data-box="${k}" data-host="${esc(h.host)}"${v.can ? '' : ' aria-disabled="true"'}>${t}</button>`;
     put('#box', B.map(({ h, x, v }) => `<div class="bx">${multi ? `<b>${esc(h.label)}</b>` : ''}<div class="sum two"><div><span class="mute">남은 우편</span><b class="num">${v.gift}</b><span class="mute num">${v.fresh}${v.since ? `<span data-since="${v.since}" style="display:inline"></span>` : ''}</span></div><div><span class="mute">목록 금액</span><b class="num">${v.gold}</b><span class="mute num">${v.sub}</span></div></div>
       ${v.note ? `<p class="hint">${esc(v.note)}</p>` : ''}${v.etc || v.end ? `<p class="hint num">${[v.etc, v.end].filter(Boolean).join(' · ')}</p>` : ''}${v.unsure ? '<p class="hint">금액은 어림이에요. 당첨과 같은 금액의 우편을 한 번 읽으면 정확해져요</p>' : ''}
-      <div class="acts">${btn(h, v, 'take', `전부 받기${x?.gift ? ` (${x.gift.toLocaleString('ko-KR')}통)` : ''}`, 1)}${btn(h, v, 'read', '끝까지 읽기')}${v.read ? `<span class="mute small num">${v.read}</span>` : ''}</div>${!multi && boxSplit(x, D?.prizes) ? `<p class="hint num">${boxSplit(x, D.prizes)}</p>` : ''}${v.took ? `<p class="hint num">${v.took}</p>` : ''}</div>`).join('') || '<p class="empty">게임 컴퓨터에 연결되면 보여요</p>');
+      <div class="acts">${btn(h, v, 'take', `전부 받기${x?.gift ? ` (${x.gift.toLocaleString('ko-KR')}통)` : ''}`, 1)}${btn(h, v, 'read', '끝까지 읽기')}${v.read ? `<span class="mute small num">${v.read}</span>` : ''}</div>${!multi && boxSplit(x, D?.prizes, cubesOf(h)) ? `<p class="hint num">${boxSplit(x, D.prizes, cubesOf(h))}</p>` : ''}${v.took ? `<p class="hint num">${v.took}</p>` : ''}</div>`).join('') || '<p class="empty">게임 컴퓨터에 연결되면 보여요</p>');
     const S = B.filter(b => b.v.say[0]), st = $('#box-st'), t = S.map(b => `${multi ? `${b.h.label}: ` : ''}${b.v.say[0]}`).join(' · '); if (st.textContent !== t) st.textContent = t; st.classList.toggle('bad', S.some(b => b.v.say[1]));
-    const A = B.flatMap(({ h, x }) => (x?.arr || []).map(a => ({ ...a, who: multi ? h.label : '' }))).sort((a, b) => b.at - a.at).slice(0, 8);
-    put('#box-arr', A.map(a => `<tr><td class="num">${boxDay(a.at, Date.now())}</td><td class="num">+${a.n}통${a.who ? `<div class="mute small">${esc(a.who)}</div>` : ''}</td><td>${a.wins?.length ? a.wins.map(w => `<div>${esc(w.kind)} ${esc(String(w.table || '').replace(/^AoF\s+/, ''))} <b class="num">${won(w.amount)}</b></div>`).join('') : `<span class="mute">${a.gap ? '게임이 꺼진 동안 왔어요' : '맞는 당첨이 없어요'}</span>`}</td></tr>`).join(''));
+    const A = B.flatMap(({ h, x }) => (x?.arr || []).map(a => ({ ...a, host: h.host, who: multi ? h.label : '' }))).sort((a, b) => b.at - a.at).slice(0, 8);
+    put('#box-arr', A.map(a => `<tr><td class="num">${boxDay(a.at, Date.now())}</td><td class="num">+${a.n}통${a.who ? `<div class="mute small">${esc(a.who)}</div>` : ''}</td><td>${a.wins?.length ? a.wins.map(w => `<div>${esc(w.kind)} ${esc(String(w.table || '').replace(/^AoF\s+/, ''))} <b class="num">${won(w.amount)}</b></div>`).join('') : cubeCell(a, (D?.cubes || []).find(x => x.id === a.at && x.host === a.host), CUBE)}</td></tr>`).join(''));
     $('#box-tb').hidden = !A.length; $('#box-none').hidden = !!A.length; drawSince();
   }
   function drawAway() {
@@ -1019,6 +1033,9 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
     const o = BOX[host] = { prev: boxes().find(q => q.h.host === host)?.x?.job?.id, at: Date.now(), err: '' }; drawBox();
     const r = await send(['inbox', host, box]); if (!r.ok) o.err = String(r.error).replace(`${host}: `, ''); drawBox(); setTimeout(drawBox, 41000);
   });
+  const saveCube = async (k, won) => { const i = k.lastIndexOf('|'); CUBE.busy = true; CUBE.err = ''; drawBox(); const r = await send(['cube', k.slice(0, i), k.slice(i + 1), String(won)]); CUBE.busy = false; if (!r.ok) CUBE.err = r.error || '저장하지 못했어요'; else { const host = k.slice(0, i), id = +k.slice(i + 1); D.cubes = (D.cubes || []).filter(x => x.id !== id || x.host !== host); if (won) D.cubes.push({ id, host, amount: won, today: new Date(id).toDateString() === new Date().toDateString() }); CUBE.k = ''; CUM.tried = 0; CUM.d = null; } drawBox(); };
+  $('#box-arr').addEventListener('click', e => { const b = e.target.closest('button[data-cube]'); if (!b) return; const { cube, k } = b.dataset; if (cube === 'del') return saveCube(k, 0); CUBE.k = cube === 'open' ? k : ''; CUBE.err = ''; drawBox(); ($(`#box-arr form input`) || [...document.querySelectorAll('#box-arr button[data-cube]')].find(x => x.dataset.k === k))?.focus(); });
+  $('#box-arr').addEventListener('submit', e => { e.preventDefault(); const f = e.target.closest('form'); saveCube(f.dataset.k, Math.round(+f.elements.eok.value * 1e8)); });
   /* WPL 끄기 버튼 (2026-12-31 사용자: 자동 로그인을 체크하고 끄는 버튼) — 누르면 게임 컴퓨터의 감시자가 방을 비우고, 종료 창의 자동 로그인을 체크한 뒤 끔.
        자동 운영이 켜져 있으면 잠시 뒤 저절로 다시 켜지므로 '껐다 켜기', 꺼져 있으면 '끄기'라고 말함. 방을 비우는 동안에는 그만둘 수 있음
      c 설정 · st 자동 운영 상태 · v 게임 컴퓨터가 알려 준 끄기 상태(pilot-ctl gameoff, 모르면 null) · o { q 묻는 중, busy 보내는 중, did 여기서 그만둠, err 못 보낸 까닭 } → { btn, stop, q, say [글, 나쁨] } */
@@ -1147,6 +1164,7 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
       $('#sk').hidden = $('#sk2').hidden = !n; $('#sk-note').hidden = false; if (!n) $('#sk-note').textContent = ch === '전체' ? '오늘 끝난 판이 아직 없어요' : `오늘 ${ch}에서 끝난 판이 아직 없어요`;
       { const Z = (D.prizes || []).filter(x => inCh(x.table)), J = Z.filter(x => x.kind === '잭팟'), P = Z.filter(x => x.kind !== '잭팟'), sum = Z.reduce((a, x) => a + x.amount, 0);
         $('#sk-pig').innerHTML = Z.length ? `<span class="up">+${won(sum)}</span> <span class="mute small">${[P.length && `피기 ${P.length}번`, J.length && `잭팟 ${J.length}번`].filter(Boolean).join(' · ')}</span>` : '<span class="mute">아직 없어요</span>'; if (!statOf('jp').data && !statOf('jp').busy && !statOf('jp').err) setTimeout(() => fetchStats('jp'), 1500); }
+      { const C = ch === '전체' ? (D.cubes || []).filter(x => x.today) : []; $('#sk-cube-b').hidden = !C.length; if (C.length) $('#sk-cube').innerHTML = `<span class="up">+${won(C.reduce((a, x) => a + x.amount, 0))}</span>${C.length > 1 ? ` <span class="mute small">${C.length}번</span>` : ''}`; }
       if (n) { $('#sk-rake').innerHTML = sw('rake', -1); $('#sk-back').innerHTML = sw('rake', PAYBACK); $('#sk-took').innerHTML = sw('took'); $('#sk-took-n').textContent = `${s('tookN').toLocaleString('ko-KR')}번`; $('#sk-gave').innerHTML = sw('gave'); $('#sk-gave-n').textContent = `${s('gaveN').toLocaleString('ko-KR')}번`; }
       if (n) { $('#sk-bb').innerHTML = sw('bb'); $('#sk-bb').className = `num ${tone(s('bb'))}`; $('#sk-n').textContent = `${n.toLocaleString('ko-KR')}판`; $('#sk-luck').innerHTML = sw('luck'); $('#sk-skill').innerHTML = sw('skill'); $('#sk-skill-n').innerHTML = `레이크 빼면 ${sw('skillNet')}`; $('#sk-skill').className = `num ${tone(s('skill'))}`;
         $('#sk-note').textContent = `이름을 누르면 계산법이 보여요 · bb는 방마다 크기가 달라 금액으로 합쳐요${lci ? ` · 운만으로도 ±${Math.round(lci)}bb는 움직여요` : ''}${odd <= .1 ? ` · 이만큼 나쁠 확률 ${pct(odd)}` : ''}${hu ? ` · 헤즈업 방 ${hu.hands}판 ${signed(hu.bb * unitOf(hu))}은 빼고 셌어요` : ''}`; } }
@@ -1295,7 +1313,7 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
   const EQC = {};
   async function loadEqCh(ch, base) { const c = EQC[ch] ||= { d: null, err: '', busy: false, base: 0, tried: 0 }; if (c.busy) return; c.busy = true; const r = await send(['cumch', ch]); c.busy = false; c.tried = Date.now(); if (r.ok && r.out?.line) { c.d = r.out.line; c.err = ''; c.base = base; } else c.err = r.error || '답이 비어 있어요'; drawEq(); }
   function drawEq() {
-    const box = $('#eq-v'), d = CUM.d, chs = ['프로', '중수2', '중수1', '초보', '피쉬'].filter(k => d?.line?.chs?.includes(k)), C = EQ.c !== 'all' && chs.includes(EQ.c) ? EQ.c : 'all', X = C === 'all' ? null : EQC[C];
+    const box = $('#eq-v'), d = CUM.d, chs = ['마스터', '프로', '중수2', '중수1', '초보', '피쉬'].filter(k => d?.line?.chs?.includes(k)), C = EQ.c !== 'all' && chs.includes(EQ.c) ? EQ.c : 'all', X = C === 'all' ? null : EQC[C];
     if (C !== 'all' && !X?.busy && X?.base !== d.at && !(Date.now() - (X?.tried || 0) < 20000 && X?.err)) loadEqCh(C, d.at);
     const L = C === 'all' ? d?.line?.[EQ.r] : X?.d?.[EQ.r], lv = (D?.levels || []).filter(l => l.name !== '헤즈업' && (C === 'all' || l.name === C)).map(l => ({ ...l, unit: unitOf(l) })), W = Math.max(260, Math.round(box.clientWidth)), key = [d?.at, CUM.err, EQ.r, EQ.u, C, X?.base, X?.err, !!X?.d, EQ.chk, W, lv.map(l => [l.name, l.hands, l.bb, l.luck])].join('|');
     if (key === EQ.drawn) return; EQ.drawn = key; segTo('eq', EQ.r); segTo('eu', EQ.u);
@@ -1331,7 +1349,7 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
   const barTx = t => CUM.unit === 'd' ? `${dayTx(t)} (${WD[kst(t).getUTCDay()]})` : `${dayTx(t)} ${String(kst(t).getUTCHours()).padStart(2, '0')}시`;
   function cumList() {
     if (CUM.unit === 'h') return CUM.d.bars; const out = [];
-    for (const b of CUM.d.bars) { const t = Math.floor((b[0] + 324e5) / 864e5) * 864e5 - 324e5, x = out[out.length - 1]; if (!x || x[0] !== t) out.push([t, ...b.slice(1)]); else { x[2] = Math.max(x[2], b[2]); x[3] = Math.min(x[3], b[3]); x[4] = b[4]; for (const i of [5, 6, 7]) x[i] += b[i]; } }
+    for (const b of CUM.d.bars) { const t = Math.floor((b[0] + 324e5) / 864e5) * 864e5 - 324e5, x = out[out.length - 1]; if (!x || x[0] !== t) out.push([t, ...b.slice(1)]); else { x[2] = Math.max(x[2], b[2]); x[3] = Math.min(x[3], b[3]); x[4] = b[4]; for (const i of [5, 6, 7, 8]) x[i] = (x[i] || 0) + (b[i] || 0); } }
     return out;
   }
   function drawCum() {
@@ -1341,18 +1359,18 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
     const all = cumList(), N = CUM_N[CUM.unit], end = Math.max(Math.min(N, all.length), Math.min(all.length, CUM.end ?? all.length)), from = Math.max(0, end - N), B = all.slice(from, end);
     if (!B.length) { box.innerHTML = '<p class="empty">아직 끝난 판이 없어요</p>'; return; }
     const had = box.contains(document.activeElement) ? document.activeElement.dataset.cum || 'svg' : null;
-    const now = all[all.length - 1][4], net = all.reduce((a, b) => a + b[6], 0), pig = all.reduce((a, b) => a + b[7], 0), hands = all.reduce((a, b) => a + b[5], 0);
+    const now = all[all.length - 1][4], net = all.reduce((a, b) => a + b[6], 0), pig = all.reduce((a, b) => a + b[7], 0), cube = all.reduce((a, b) => a + (b[8] || 0), 0), hands = all.reduce((a, b) => a + b[5], 0);
     const H = 220, R = 46, top = 8, bot = 18, lo = Math.min(...B.map(b => b[3])), hi = Math.max(...B.map(b => b[2])), sp = hi - lo || 1, y = v => +(top + (hi - v) / sp * (H - top - bot)).toFixed(1), step = (W - R) / Math.max(B.length, 12), bw = Math.max(2, Math.min(14, step * 0.66)), x = i => +(step * (i + 0.5)).toFixed(1);
     const raw = sp / 4, mag = 10 ** Math.floor(Math.log10(raw)), tick = [1, 2, 5, 10].map(k => k * mag).find(k => k >= raw), ticks = []; for (let v = Math.ceil(lo / tick) * tick; v <= hi; v += tick) ticks.push(v);
     const eok = v => { const a = +(Math.abs(v) / 1e8).toFixed(tick < 1e8 ? 1 : 0); return `${v < 0 && a ? '−' : ''}${a}억`; };
     const si = CUM.sel == null ? -1 : B.findIndex(b => b[0] === CUM.sel), s = si < 0 ? B[B.length - 1] : B[si], lab = Math.ceil(46 / step), diff = s[4] - s[1];
-    box.innerHTML = `<div class="cbar"><div><b class="v num ${tone(now)}">${signed(now)}</b><span class="small num">판 결과 ${signed(net)} · 피기 ${signed(pig)}</span></div>
+    box.innerHTML = `<div class="cbar"><div><b class="v num ${tone(now)}">${signed(now)}</b><span class="small num">판 결과 ${signed(net)} · 피기 ${signed(pig)}${cube ? ` · 큐브 ${signed(cube)}` : ''}</span></div>
       <div class="seg" role="group" aria-label="봉 단위"><button type="button" data-cum="d" aria-pressed="${CUM.unit === 'd'}">1일봉</button><button type="button" data-cum="h" aria-pressed="${CUM.unit === 'h'}">1시간봉</button></div></div>
       <svg viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="누적 손익 ${CUM.unit === 'd' ? '1일봉' : '1시간봉'}, ${barTx(B[0][0])}부터 ${barTx(B[B.length - 1][0])}까지. 좌우 화살표로 봉을 골라요">
       ${ticks.map(v => `<line x1="0" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${W - R + 5}" y="${y(v) + 4}">${eok(v)}</text>`).join('')}
       ${si < 0 ? '' : `<rect class="cs" x="${(x(si) - step / 2).toFixed(1)}" y="0" width="${step.toFixed(1)}" height="${H - bot}"/>`}
       ${B.map((b, i) => { const c = b[4] >= b[1] ? 'cu' : 'cn', a = y(Math.max(b[1], b[4])), z = y(Math.min(b[1], b[4])); return `<line class="wick ${c}" x1="${x(i)}" x2="${x(i)}" y1="${y(b[2])}" y2="${y(b[3])}"/><rect class="cd1 ${c}" x="${(x(i) - bw / 2).toFixed(1)}" y="${a}" width="${bw.toFixed(1)}" height="${Math.max(1, z - a).toFixed(1)}"/>${(B.length - 1 - i) % lab ? '' : `<text x="${x(i)}" y="${H - 4}" text-anchor="${x(i) < 18 ? 'start' : 'middle'}">${CUM.unit === 'd' ? dayTx(b[0]) : `${kst(b[0]).getUTCHours()}시`}</text>`}`; }).join('')}</svg>
-      <p class="pick num" aria-live="polite"><b>${barTx(s[0])}</b> <b class="${tone(diff)}">${signed(diff)}</b> <span class="mute">${s[5].toLocaleString('ko-KR')}판${s[7] ? ` · 피기 ${signed(s[7])} 포함` : ''}</span><br>끝 ${signed(s[4])} <span class="mute">· 최고 ${signed(s[2])} · 최저 ${signed(s[3])}</span></p>
+      <p class="pick num" aria-live="polite"><b>${barTx(s[0])}</b> <b class="${tone(diff)}">${signed(diff)}</b> <span class="mute">${s[5].toLocaleString('ko-KR')}판${s[7] ? ` · 피기 ${signed(s[7])} 포함` : ''}${s[8] ? ` · 큐브 ${signed(s[8])} 포함` : ''}</span><br>끝 ${signed(s[4])} <span class="mute">· 최고 ${signed(s[2])} · 최저 ${signed(s[3])}</span></p>
       ${all.length > N ? `<div class="cnav num"><button type="button" class="b" data-cum="prev"${from <= 0 ? ' disabled' : ''}>이전</button><span>${barTx(B[0][0])} ~ ${barTx(B[B.length - 1][0])}</span><button type="button" class="b" data-cum="next"${end >= all.length ? ' disabled' : ''}>다음</button></div>` : ''}
       <p class="hint">${dayTx(all[0][0])}부터 ${hands.toLocaleString('ko-KR')}판 · 모든 계정 · 헤즈업 방과 잭팟은 빼고 셌어요${d.last ? ` · ${ago(d.last)} 판까지` : ''}</p>
       ${d.noPig ? '<p class="hint down">게임 컴퓨터에 닿지 않아 피기는 아직 못 더했어요</p>' : d.gap ? `<p class="hint">${d.gap.from.slice(5).replace('-', '/')} ~ ${d.gap.to.slice(5).replace('-', '/')} 사이 ${d.gap.n.toLocaleString('ko-KR')}판은 피기 기록이 없어, 그때 받은 피기는 빠져 있어요</p>` : ''}`;

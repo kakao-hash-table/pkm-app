@@ -202,13 +202,13 @@ export function mineVs(rows) {
 
 /* ── 누적 봉: 헤즈업 채널을 뺀 판 결과 + 받은 피기(원). 하루치를 한 시간씩 묶되 값은 그날 0시를 0으로 둔 것 ── */
 export const HOUR = 36e5;
-/** rows = 그날 장부, prizes = [[시각, 원], …] → [[시(ms), 시작, 최고, 최저, 끝, 판, 판 결과, 피기], …] */
-export function hourBars(rows, prizes = []) {
-  const ev = [...rows.filter(h => h.lv !== '헤즈업' && Number.isFinite(h.net * h.bb)).map(h => [h.ms, h.net * h.bb, 0]), ...prizes.map(([ms, w]) => [ms, w, 1])].sort((a, b) => a[0] - b[0] || a[2] - b[2]);
+/** rows = 그날 장부, prizes·cubes = [[시각, 원], …] → [[시(ms), 시작, 최고, 최저, 끝, 판, 판 결과, 피기, 큐브 보상], …] */
+export function hourBars(rows, prizes = [], cubes = []) {
+  const ev = [...rows.filter(h => h.lv !== '헤즈업' && Number.isFinite(h.net * h.bb)).map(h => [h.ms, h.net * h.bb, 0]), ...prizes.map(([ms, w]) => [ms, w, 1]), ...cubes.map(([ms, w]) => [ms, w, 2])].sort((a, b) => a[0] - b[0] || a[2] - b[2]);
   const out = []; let v = 0, b = null;
   for (const [ms, w, pig] of ev) {
-    const t = Math.floor(ms / HOUR) * HOUR; if (!b || b[0] !== t) out.push(b = [t, v, v, v, v, 0, 0, 0]);
-    v += w; b[2] = Math.max(b[2], v); b[3] = Math.min(b[3], v); b[4] = v; if (pig) b[7] += w; else { b[5]++; b[6] += w; }
+    const t = Math.floor(ms / HOUR) * HOUR; if (!b || b[0] !== t) out.push(b = [t, v, v, v, v, 0, 0, 0, 0]);
+    v += w; b[2] = Math.max(b[2], v); b[3] = Math.min(b[3], v); b[4] = v; if (pig) b[6 + pig] += w; else { b[5]++; b[6] += w; }
   }
   return out;
 }

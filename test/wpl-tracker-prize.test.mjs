@@ -8,7 +8,7 @@ test('종류대로 세고 한 번씩만 더함', () => {
   assert.equal(p.sum, 3 * 4e8 + 9 * 5e6); assert.equal(p.sub, '피기 9번 · 잭팟 3번'); assert.equal(p.rows.filter(r => r.includes('잭팟')).length, 3); assert.equal(p.list.length, 12);
 });
 test('화면 줄도 같은 합', () => {
-  const el = {}, body = cut(H, "{ const Z = (D.prizes", "\n      if (n)"); new Function('D', 'inCh', '$', 'won', 'statOf', 'fetchStats', 'setTimeout', body)({ prizes: Z }, () => true, () => el, won, () => ({ data: 1 }), () => {}, () => {});
+  const el = {}, body = cut(H, "{ const Z = (D.prizes", "\n      { const C ="); new Function('D', 'inCh', '$', 'won', 'statOf', 'fetchStats', 'setTimeout', body)({ prizes: Z }, () => true, () => el, won, () => ({ data: 1 }), () => {}, () => {});
   assert.match(el.innerHTML, /\+1245000000</); assert.match(el.innerHTML, /피기 9번 · 잭팟 3번/);
 });
 test('우편함에 남은 어제 것을 나눠 보임', () => {

@@ -2,7 +2,7 @@
 //   운 = 실제 손익 − (승률로 받을 몫 − 낸 돈). 건 돈이 10bb 가 아니면 손익으로 되짚고, 그래도 모르면(사이드팟만 받음·패가 안 보임) 건드리지 않는다.
 //   레이크는 승부한 사람들이 건 돈에만 붙는다 — 접은 사람의 블라인드에는 안 붙음(이긴 판 1만 8천 번으로 확인, 2026-12-29).
 const RK = '23456789TJQKA', SUIT = 'shdc', STACK = 10, N = 20000, BLIND = { SB: 0.5, BB: 1 };
-export const RATE = { 미니: 0.009, 피쉬: 0.025, 초보: 0.025, 중수1: 0.025, 중수2: 0.022, 프로: 0.021 };
+export const RATE = { 미니: 0.009, 피쉬: 0.025, 초보: 0.025, 중수1: 0.025, 중수2: 0.022, 프로: 0.021, 마스터: 0.021 };   // 마스터는 아직 재지 못해 프로 값(2027-01-01) — 판이 쌓이면 실제로 떼인 몫으로 고칠 것
 const cardsOf = t => { const a = String(t || '').trim().split(/\s+/).map(c => [RK.indexOf(c[0]), SUIT.indexOf(c[1])]); return a.length === 2 && a.every(([r, s]) => r >= 0 && s >= 0) ? a.map(([r, s]) => r * 4 + s) : null; };
 const cnt = new Int8Array(13), sm = new Int32Array(4), sc = new Int8Array(4);
 const run = m => { for (let h = 12; h >= 4; h--) if (((m >> (h - 4)) & 31) === 31) return h; return (m & 0x100f) === 0x100f ? 3 : -1; };

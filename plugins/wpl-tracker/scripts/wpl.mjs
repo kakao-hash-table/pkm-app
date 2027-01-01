@@ -567,6 +567,14 @@ const movedRow = (t, a) => {
     parts, tone: a.net > 0 ? 'up' : a.net < 0 ? 'down' : undefined, to: t.name, feed: '테이블', fold: true };
 };
 // 목록 한 벌 — 한 번 가져올 때도, 흘려보내기(--stream)에서 새 값이 올 때마다도 같은 것을 낸다
+/* 큐브 보상 — 우편으로 오는 다이아 큐브 보상은 게임 기록에 안 남아, 우편함 도착 목록에서 사람이 금액을 넣음 (2027-01-01 사용자 요청). [{ id 우편이 온 때(ms), host, amount 원 }]
+   수익 그래프와 오늘 요약에 더함. '예정 페이백'은 받기 전 어림이라 어디에도 더하지 않으므로 두 번 세지 않음 */
+const CUBEF = path.join(DATA, 'cube.json'), cubes = () => (readJ(CUBEF, {}).list || []).filter(x => x.id > 0 && x.amount > 0);
+function setCube(host, id, amount, now = Date.now()) {
+  id = +id; amount = Math.round(+amount); if (!(id > 0) || id > now + 60000) return { ok: false, error: '어느 우편인지 모르겠어요' };
+  if (!(amount === 0 || (amount >= 1e6 && amount <= 1e12))) return { ok: false, error: '금액은 0.01억에서 10,000억 사이로 적어요' };
+  const list = cubes().filter(x => x.id !== id || x.host !== host); if (amount) list.push({ id, host, amount, at: now }); writeKeep(CUBEF, { list: list.sort((a, b) => a.id - b.id) }); return { ok: true };
+}
 /* 오늘 받은 내 피기·잭팟(kind) — 판단 서버가 터진 순간 적어 둔 것(게임 컴퓨터 aof/prizes.live.jsonl) */
 function prizeInfo(s, label = null) {
   const list = (s.prizes || []).filter(x => x.amount > 0 && (label == null || x.acct === label)).slice().reverse();
@@ -733,7 +741,7 @@ return ({ items: [], note: `알 수 없는 모드: ${mode}` });
    자리 추천이 '안 앉음'이거나 앉지 못한 테이블은 매크로가 알아서 나가요
    보기만 하는 테이블: 자리 추천(앉기/안 앉음과 이유, 기대값 가장 높은 빈자리). 계정마다 맨 위 설정 줄: 입장 채널 [입장 채널] · 최대 테이블 수 [최대 테이블]
    나가기는 [나가기 요청]을 눌렀을 때만 — 기대값으로 자동 퇴장 요청은 기본 꺼짐(2026-12-13) */
-const SEAT_CHANNELS = ['피쉬', '초보', '중수1', '중수2', '프로'];
+const SEAT_CHANNELS = ['피쉬', '초보', '중수1', '중수2', '프로', '마스터'];
 function seatsView(s) {
   if (s.error) return { items: [problem(s)] };
   // 컴퓨터마다(설정·버튼이 그 컴퓨터 것) — 탭 이름은 지금 그 컴퓨터에 접속한 계정. 여러 대일 때 연결 안 된 컴퓨터는 뺌
@@ -835,6 +843,7 @@ function liveView(s) {
     hist: `${FBC.m}|${fbReports().length}|${fbPending(s).map(p => p.table + p.left).join()}`, auto: `${ageKey(AUTO)}|${ageKey(TOGF)}`, map: ageKey(MAPF), kinds: ageKey(KINDF),
     lobby: lobbyView(s),
     prizes: prizeInfo(s).list.map(x => ({ at: clock(x.at), ms: Date.parse(x.at), kind: x.kind || '피기', table: String(x.table || '').replace(/^AoF\s+/, ''), amount: x.amount, hands: x.hands ?? null, exact: !!x.exact })),
+    cubes: cubes().filter(x => x.id > Date.now() - 60 * 864e5).map(({ id, host, amount }) => ({ id, host, amount, today: LG.kstDay(id) === LG.kstDay(Date.now()) })),
     hosts: HOSTS.map(h => {
       const a = (s.accts || []).find(a => a.hk === h.host) || null, seat = s.seats?.[h.host] || null;
       return { host: h.host, label: a?.label || h.label, gold: a?.gold ?? null, chips: a?.chips ?? 0, at: a?.at || null, err: a?.err || null, pilot: s.pilots?.[h.host] || null,
@@ -940,6 +949,9 @@ async function ctl() {
     const h = HOSTS.find(h => h.host === a1) || HOSTS[0], b = Buffer.from(String(a2 || ''), 'utf8').toString('base64');
     if (!h) return { ok: false, error: '모르는 게임 컴퓨터예요' };
     return sum({ [h.host]: await one(h, ['lobby', b], `scripts\\pilot-ctl.mjs lobby ${b}`) });
+  }
+  if (cmd === 'cube') {   // 우편함 도착 한 줄을 큐브 보상으로 적음(금액 원, 0 이면 지움) — 이 Mac 의 기록만 바꿈
+    if (!HOSTS.some(h => h.host === a1)) return { ok: false, error: '모르는 게임 컴퓨터예요' }; return setCube(a1, a2, a3);
   }
   if (cmd === 'inbox') {   // 우편함 끝까지 읽기(read)·전부 받기(take) — 게임 컴퓨터의 자동 운영이 새 입장을 멈추고 로비에서 누름
     const h = HOSTS.find(h => h.host === a1);
@@ -1075,13 +1087,13 @@ async function cumBars(ch = null) {
     let got = null; for (const h of HOSTS) { const r = await vmRun(h.host, `-e "eval(Buffer.from('${b64(PIG_JS)}','base64').toString())"`); if (r.error) { stale = r.error; continue; } try { const d = JSON.parse(r.out.split('\n').pop()); if (Array.isArray(d.g)) { got = d; break; } } catch { stale = '피기 기록을 읽지 못했어요'; } }
     if (got) { stale = null; pig = { at: Date.now(), ...got }; try { writeC(PF, pig); } catch {} }
   }
-  const L = LG.open(DATA), old = readJ(CF), was = old.v === 4 ? old.days || {} : {}, days = {}, now = LG.kstDay(Date.now()), G = pig.g || [], live = Date.parse(pig.from || '') || Infinity;
+  const CU = cubes(), L = LG.open(DATA), old = readJ(CF), was = old.v === 4 ? old.days || {} : {}, days = {}, now = LG.kstDay(Date.now()), G = pig.g || [], live = Date.parse(pig.from || '') || Infinity;
   const dayOf = x => x[1].length === 10 ? x[1] : LG.kstDay(Date.parse(x[1])), sig = f => { try { const s = fs.statSync(f); return `${s.size}:${Math.round(s.mtimeMs)}`; } catch { return ''; } };
   for (const day of L.days()) {
-    const mine = G.filter(x => dayOf(x) === day), key = [sig(path.join(L.RAW, 'day', `${day}.jsonl.gz`)) || sig(path.join(L.OLD, `${day}.jsonl.gz`)), mine.length, Math.round(mine.reduce((a, x) => a + x[2], 0)), pig.from || '', ...(day === now ? ['방'] : [])].join('|');   // '방': 오늘 선의 방별 합을 중수1·중수2로 나눠 셈
+    const mine = G.filter(x => dayOf(x) === day), cube = CU.filter(x => LG.kstDay(x.id) === day), key = [sig(path.join(L.RAW, 'day', `${day}.jsonl.gz`)) || sig(path.join(L.OLD, `${day}.jsonl.gz`)), mine.length, Math.round(mine.reduce((a, x) => a + x[2], 0)), pig.from || '', ...(day === now ? ['방'] : []), ...(cube.length ? [cube.map(x => `${x.id}:${x.amount}`).join()] : [])].join('|');   // '방': 오늘 선의 방별 합을 중수1·중수2로 나눠 셈
     if (was[day]?.key === key) { days[day] = was[day]; continue; }
     const rows = L.day(day), at = new Map(mine.length ? rows.filter(h => h.id).map(h => [h.id, h.ms]) : []);
-    days[day] = { key, line: LG.dayLine(rows, day === now ? 240 : 60), chk: LG.luckCheck(rows), bars: LG.hourBars(rows, mine.map(([id, d, w]) => [at.get(id) || (d.length === 10 ? Date.parse(`${d}T12:00:00+09:00`) : Date.parse(d)), w])), last: rows.at(-1)?.ms || 0, old: rows.filter(h => h.lv !== '헤즈업' && h.ms < live).length };
+    days[day] = { key, line: LG.dayLine(rows, day === now ? 240 : 60), chk: LG.luckCheck(rows), bars: LG.hourBars(rows, mine.map(([id, d, w]) => [at.get(id) || (d.length === 10 ? Date.parse(`${d}T12:00:00+09:00`) : Date.parse(d)), w]), cube.map(x => [x.id, x.amount])), last: rows.at(-1)?.ms || 0, old: rows.filter(h => h.lv !== '헤즈업' && h.ms < live).length };
   }
   if (Object.keys(days).some(d => days[d] !== was[d])) try { writeC(CF, { v: 4, days }); } catch {}
   const list = Object.keys(days).sort(), gap = pig.g ? list.map(d => [d, days[d].old - (pig.k?.[d] || 0)]).filter(([, n]) => n > 0) : [];
@@ -1212,7 +1224,7 @@ function jpItems(d, tab, idp) {
       meta: [`${n.toLocaleString('ko-KR')}판 (${L.from === L.to ? L.from : `${L.from} ~ ${L.to}`})${L.hands > n ? ` · 잭팟·피기 칸 없는 판 ${(L.hands - n).toLocaleString('ko-KR')}개는 뺌` : ''}`,
         ...(L.jPaidN + L.pPaidN < 30 ? [`터진 횟수가 ${L.jPaidN + L.pPaidN}번뿐이라 기대는 크게 흔들려요`] : [])] };
   };
-  const ORDER = ['초보', '중수1', '중수2', '프로'];
+  const ORDER = ['초보', '중수1', '중수2', '프로', '마스터'];
   const lvs = Object.entries(d.lv).filter(([, L]) => L.known).sort(([x], [y]) => (ORDER.indexOf(x) + 1 || 9) - (ORDER.indexOf(y) + 1 || 9));
   const top = row(a, '전체', `${idp}all`);
   top.meta.push('기대 = 터진 상금을 그 판 인원으로 나눈 몫(누구나 같은 확률일 때) · 낸 몫 = 내가 이긴 판의 팟에서 떼인 몫(판 손익에 이미 들어 있음)');
