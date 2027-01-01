@@ -718,7 +718,7 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
   $('#score').addEventListener('toggle', e => { const c = e.target.dataset?.sc; if (c && scOpen) scOpen[e.target.open ? 'add' : 'delete'](c); }, true);
   function drawScore() {
     const P = cfg.perCh || {}, by = cfg.minMixBy || {}; scOpen ||= new Set();
-    for (const [t, id, out, gap] of [['', '#mx0', '#mx-out', 3], [':2', '#mx1', '#mx-out1', 2]]) { const v = mxBase(t); $(id).textContent = scTxt(v); $(out).textContent = `앉은 뒤엔 ${scTxt(v - gap)} 밑으로 3판이나 2분 이어지면 나가요`;
+    for (const [t, id, out, gap] of [['', '#mx0', '#mx-out', 3], [':2', '#mx1', '#mx-out1', 2]]) { const v = mxBase(t); $(id).textContent = scTxt(v); $(out).textContent = `앉은 뒤엔 ${scTxt(Math.max(v - gap, Math.min(0, v)))} 밑으로 3판이나 2분 이어지면 나가요`;
       for (const d of [-1, 1]) document.querySelector(`[data-mxk="${t}"][data-d="${d}"]`).disabled = d < 0 ? v <= MX_MIN : v >= MX_MAX; }
     const step = (k, name, who) => { const v = mxOf(k), own = k in by; return `<li class="${own ? '' : 'zero'}"><div class="n"><b>${name}</b><small>${own ? '따로 정함' : '위 기본값'}</small></div>
       <div class="step"><button type="button" data-mxk="${esc(k)}" data-d="-1" aria-label="${esc(who)} 입장 기준 낮추기"${v <= MX_MIN ? ' disabled' : ''}>−</button><output class="num" aria-label="${esc(who)} 입장 기준">${scTxt(v)}</output><button type="button" data-mxk="${esc(k)}" data-d="1" aria-label="${esc(who)} 입장 기준 높이기"${v >= MX_MAX ? ' disabled' : ''}>+</button></div></li>`; };
