@@ -147,7 +147,7 @@ button.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:13px
 .avs{display:flex;gap:6px;margin-top:8px;align-items:flex-start}.av{flex:1 1 0;max-width:84px;min-width:0;border:0;background:none;color:var(--fg);font:inherit;padding:2px 0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;border-radius:10px}
 .av i{font-style:normal;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:700;background:var(--card);border:2px solid var(--line);font-variant-numeric:tabular-nums}
 .av.bad i{border-color:var(--warn)}.av[aria-expanded=true] i{background:var(--fg);color:var(--bg);border-color:var(--fg)}.av.none{cursor:default}.av.none i{border-style:dashed;background:none;color:var(--mute);font-weight:400}.av.none i.up,.av.none i.down{font-weight:700;font-size:13px}.av.none i.up{color:var(--up)}.av.none i.down{color:var(--down)}.av.none.best i{border-style:solid;border-color:var(--fg)}.seatn{margin:6px 0 0}
-.av small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:1.3}.av small+small{color:var(--mute);margin-top:-3px}
+.av small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:1.3}.av small+small{color:var(--mute);margin-top:-3px}.av small.bt{color:var(--fg);font-weight:700;border:1px solid var(--line);border-radius:6px;padding:0 5px;margin:0}
 .pinf{margin-top:8px;background:var(--card);border-radius:12px;padding:10px 12px;font-size:14px}.pinf p{margin:4px 0 0}.jd{margin:10px 0;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:14px}.jd div{display:flex;gap:10px;padding:3px 0}.jd dt{flex:0 0 58px;color:var(--mute);font-weight:600}.jd dd{margin:0}.ask .face .hands li{background:none;border-radius:0;padding:8px 0;margin:0}.face{margin:8px 0}.face p{margin:6px 0 0}.face dl,.pinf .face dl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:2px 0 6px}.face dt{font-size:12px;color:var(--mute)}.face dd{margin:0;font-weight:700}.face dd small{display:block;font-size:12px;font-weight:400}.face summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--acc);font-weight:600}.face summary::before{content:'▸';margin-right:6px}.face details[open] summary::before{content:'▾'}.pinf .opp{border:0}dl.plx,.pinf dl.plx{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.plx dt{font-size:12px;color:var(--mute)}.plx dd{margin:0;font-size:15px;font-weight:400}.plx small{display:block;font-size:12px}.pinf dl{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.pinf dt{font-size:12px;color:var(--mute)}.pinf dd{margin:0;font-weight:700}
 .ft{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}.ft .b{min-height:44px;font-weight:600;margin-left:auto}
 table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}table.bank th,table.bank td{vertical-align:top;padding:8px 4px}table.bank th{vertical-align:bottom}table.bank b{font-size:16px}table.bank small{display:block;color:var(--mute);font-size:12px;line-height:1.4}table.bank b,table.bank small span{white-space:nowrap}.gask p+p{margin-top:4px}#tog li{padding:8px 0;border-top:1px solid var(--line);font-size:14px}#tog li small{display:block;color:var(--mute);font-size:13px}#tog summary small{color:var(--mute);font-size:13px;text-align:right}#tog summary b{flex:none}#tog summary small{flex:1}
@@ -323,7 +323,7 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
       <label class="sort" id="sort-wrap" hidden>정렬 <select id="opp-sort"><option value="big">크게 오간 순</option><option value="win">내가 딴 순</option><option value="lose">내가 잃은 순</option><option value="hands">같이 친 판 많은 순</option><option value="last">최근에 친 순</option></select></label><div id="scope-opp"></div></div>
     <p id="opp-note" class="hint"></p><p id="opp-msg" class="hint" role="status"></p>
     <label id="opp-find" class="find" hidden>이름 찾기 <input type="search" id="opp-q" autocomplete="off" placeholder="오늘 친 상대 이름"></label>
-    <label id="opp-kinds" class="sort" hidden>봇·사람 <select id="opp-kind"><option value="">모두</option><option value="bot">봇 추정만</option><option value="human">사람 추정만</option><option value="none">아직 모름</option></select></label>
+    <label id="opp-kinds" class="sort" hidden>봇·사람 <select id="opp-kind"><option value="">모두</option><option value="bot">봇만(등록·추정)</option><option value="human">사람 추정만</option><option value="none">아직 모름</option></select></label>
     <div id="opps"></div>
     <button type="button" class="b more" id="opp-more" hidden></button>
     </div>
@@ -870,6 +870,10 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
       save('nash', { nashList: on ? N.filter(x => x !== n) : [...N, n] }, { edit: { nashList: { [on ? 'del' : 'add']: [n] } } });
       said(on ? `${n} — 내시 고정에서 뺐어요. 다시 상대 맞춤으로 쳐요` : `${n} — 이 사람이 걸린 판은 내시 표 그대로 쳐요`);
       draw(); return; }
+    const bt = from.closest('button[data-bot]');
+    if (bt) { const n = bt.dataset.bot, on = KD.m[n]?.[0] === 'mine'; bt.disabled = true;
+      send(['bot', n, on ? '0' : '1']).then(r => { said(!r.ok ? `저장하지 못했어요. 다시 눌러 주세요${r.error ? ` (${r.error})` : ''}` : on ? `${n} — 봇 등록을 풀었어요` : `${n} — 봇으로 등록했어요. 표시만 바뀌고 치는 방식은 그대로예요`); if (r.ok) { KD.v = null; KD.wait = 0; loadKinds(); } draw(); });
+      return; }
     const b = from.closest('button[data-bl]'); if (!b) return;
     const n = b.dataset.bl, one = b.dataset.kind === '1', A = cfg.blacklist || [], B = cfg.blacklist1v1 || [], on = (one ? B : A).includes(n);
     // 한 사람은 한 종류에만 — 고른 쪽에 넣으면 다른 쪽에서 빠짐, 이미 들어 있는 쪽을 다시 누르면 뺌
@@ -884,10 +888,10 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
   const WHO = { name: '', msg: '', html: '', from: null }, who = $('#who');
   const nameBtn = n => `<button type="button" class="nm" data-who="${esc(n)}" aria-haspopup="dialog">${esc(n)}</button>`;
   /* 봇·사람 추정 — 근거는 이름을 누른 창에. 정답이 없어 늘 '추정'이라고 적음 */
-  const KD = { m: {}, v: null, busy: false, wait: 0 }, KN = { fixed: '고정봇 추정', moving: '변하는 봇 추정', bot: '봇 추정', human: '사람 추정' };
+  const KD = { m: {}, v: null, busy: false, wait: 0 }, KN = { mine: '봇(등록)', fixed: '고정봇 추정', moving: '변하는 봇 추정', bot: '봇 추정', human: '사람 추정' };
   async function loadKinds() { const v = D?.kinds ?? ''; if (!v || KD.busy || KD.v === v || Date.now() < KD.wait) return; KD.busy = true; const r = await send(['kinds']); KD.busy = false; if (r.ok) { KD.v = v; KD.m = r.out.m || {}; draw(); } else KD.wait = Date.now() + 30000; }
   const kindOf = n => KN[KD.m[n]?.[0]] || '', kindTag = n => (k => k ? `<span class="tag">${k}</span>` : '')(kindOf(n));
-  const kindHtml = n => { const x = KD.m[n], k = kindOf(n); return `<h3>봇일까 사람일까</h3><p><b>${k || '아직 몰라요'}</b></p>${(x ? x.slice(1) : ['같이 친 판이 더 쌓이면 행동 시간과 나타난 시간대로 추정해요']).map(w => `<p class="mute">${esc(w)}</p>`).join('')}`; };
+  const kindHtml = n => { const x = KD.m[n], k = kindOf(n); return `<h3>봇일까 사람일까</h3><p><b>${k || '아직 몰라요'}</b></p>${(x ? x.slice(1) : ['같이 친 판이 더 쌓이면 행동 시간과 나타난 시간대로 추정해요']).map(w => `<p class="mute">${esc(w)}</p>`).join('')}<div class="acts blb"><button type="button" data-bot="${esc(n)}" aria-pressed="${x?.[0] === 'mine'}">봇으로 등록</button></div>`; };
   const lobMan = n => { for (const t of [...(D?.lobby?.tables || []), ...Object.values(LS.m).flatMap(x => x?.seen?.rows || [])]) { const p = (t.people || []).find(p => p.name === n); if (p) return p; } return null; };
   function whoHtml(n) {
     const T = (D?.tables || []).flatMap(t => (t.vs || []).filter(o => o.name === n).map(o => ({ t, o }))), d = (D?.opps || []).find(o => o.name === n), l = lobMan(n), au = AUTO.d?.own?.[n], rest = T.flatMap(({ o }) => (o.moves || []).filter(x => !/^1:1 /.test(x.act)));
@@ -904,7 +908,7 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
   function drawWho() {
     if (!who.open || !WHO.name) return; needPL([WHO.name]); needFace([WHO.name]); needDuel(WHO.name);
     const h = whoHtml(WHO.name); if (h === WHO.html) return; WHO.html = h;
-    const a = document.activeElement, f = a?.closest?.('#who-b') && (a.dataset.bl != null ? `[data-bl][data-kind="${a.dataset.kind}"]` : a.dataset.nash != null ? '[data-nash]' : a.tagName === 'SUMMARY' ? 'summary' : null);
+    const a = document.activeElement, f = a?.closest?.('#who-b') && (a.dataset.bl != null ? `[data-bl][data-kind="${a.dataset.kind}"]` : a.dataset.nash != null ? '[data-nash]' : a.dataset.bot != null ? '[data-bot]' : a.tagName === 'SUMMARY' ? 'summary' : null);
     $('#who-b').innerHTML = h; if (f) $('#who-b').querySelector(f)?.focus({ preventScroll: true }); whoFit();
   }
   const whoFit = () => { document.body.style.minHeight = `${who.offsetTop + who.offsetHeight + 24}px`; };
@@ -1450,7 +1454,7 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
       const lab = { mine: '앉음', full: '가득 참', ok: offCh(g) ? '✓ 채널 설정만 꺼짐' : live ? '✓ 입장 가능' : '✓ 조건 충족', no: '✕ 조건 미달', unk: live ? '명단 확인 중' : '명단 없음' }[k], ps = k === 'unk' ? [] : t.people || [];
       const others = t.mine ? t.players - 1 : t.players, unk = Math.max(0, others - ps.length), free = Math.max(0, t.max - t.players);
       const evs = (t.seats || []).filter(x => x.ev != null), evOk = evs.filter(x => !x.avoid), evB = t.mine ? t.ev : evs.length ? { ev: Math.max(...(evOk.length ? evOk : evs).map(x => x.ev)) } : (t.seats || []).some(x => x.pending) ? { pending: true } : null;   // 앉을 수 있는 빈자리 중 가장 좋은 값
-      const face1 = p => { const bad = black.has(p.name) || black1.has(p.name) || p.solid; return `<button type="button" class="av${bad ? ' bad' : ''}" data-who="${esc(p.name)}" aria-haspopup="dialog" aria-label="${esc(p.name)} 정보${p.ev != null ? `, 나에게 주는 기대 ${p.ev >= 0 ? '+' : '−'}${Math.abs(p.ev).toFixed(1)}` : ''}">${p.ev != null ? `<i class="num ${tone(p.ev)}" aria-hidden="true">${p.ev >= 0 ? '+' : '−'}${Math.abs(p.ev).toFixed(1)}</i>` : `<i aria-hidden="true">${p.evp ? '…' : esc(face(p.name))}</i>`}<small>${esc(p.name)}</small><small>${black.has(p.name) ? '블랙리스트' : black1.has(p.name) ? '1:1 피함' : p.real ? '기록과 다름' : p.solid ? '타이트' : p.badge ? esc(p.badge) : p.bb != null ? p.bb + 'bb' : ''}</small></button>`; };
+      const face1 = p => { const bad = black.has(p.name) || black1.has(p.name) || p.solid; return `<button type="button" class="av${bad ? ' bad' : ''}" data-who="${esc(p.name)}" aria-haspopup="dialog" aria-label="${esc(p.name)} 정보${KD.m[p.name]?.[0] === 'mine' ? ', 봇' : ''}${p.ev != null ? `, 나에게 주는 기대 ${p.ev >= 0 ? '+' : '−'}${Math.abs(p.ev).toFixed(1)}` : ''}">${p.ev != null ? `<i class="num ${tone(p.ev)}" aria-hidden="true">${p.ev >= 0 ? '+' : '−'}${Math.abs(p.ev).toFixed(1)}</i>` : `<i aria-hidden="true">${p.evp ? '…' : esc(face(p.name))}</i>`}<small>${esc(p.name)}</small>${KD.m[p.name]?.[0] === 'mine' ? '<small class="bt">봇</small>' : ''}<small>${black.has(p.name) ? '블랙리스트' : black1.has(p.name) ? '1:1 피함' : p.real ? '기록과 다름' : p.solid ? '타이트' : p.badge ? esc(p.badge) : p.bb != null ? p.bb + 'bb' : ''}</small></button>`; };
       // 빈자리마다 거기 앉았을 때 기대값. 자리 번호 순으로 놓아 누구 앞·뒤인지 보이게
       const S = k !== 'unk' && k !== 'full' && ps.length && t.seats?.length === free && ps.every(p => p.seat != null) ? t.seats : null, top = S && Math.max(...S.filter(x => !x.avoid && x.ev != null).map(x => x.ev));
       const seat1 = x => `<span class="av none${x.ev != null && x.ev === top && !x.avoid ? ' best' : ''}"><i class="num ${x.ev != null ? tone(x.ev) : ''}">${x.ev != null ? `${x.ev >= 0 ? '+' : ''}${x.ev.toFixed(1)}` : x.pending ? '…' : '?'}</i><small>${x.seat + 1}번 빈자리</small><small>${x.avoid ? `${esc(face(x.avoid))} 바로 앞` : x.ev == null && x.pending ? '계산 중' : ''}</small></span>`;

@@ -9,8 +9,8 @@ const t0 = Date.parse('2026-01-05T10:00:00+09:00'), near = (a, b, e = 1e-6) => a
 const h = (min, net, luck, o = {}) => ({ ms: t0 + min * 6e4, net, bb: 1e6, lv: '초보', lu: luck ? ['가', luck, .5] : null, me: ['BB', '', luck == null ? '폴드' : '올인'], o: [['가', 'SB', luck == null ? '폴드' : '올인']], ...o });
 const html = fs.readFileSync(new URL('../plugins/wpl-tracker/panels/live.html', import.meta.url), 'utf8');
 const cut = (from, to) => { const i = html.indexOf(from), j = html.indexOf(to, i); assert.ok(i > 0 && j > i, `${from} 이 있어야 함`); return html.slice(i, j + to.length); };
-const V = new Function('EQ', 'RM', 'openOpp', 'black', 'black1', `${cut('const esc = s =>', '\n')}${cut('const won = n =>', '`; };')}\n${cut('const signed = n =>', '\n')}${cut('const bb = n =>', '\n')}${cut('const tone = n =>', '\n')}${cut('const qnorm =', '\n')}${cut('const LUCK_P =', '\n')}${cut('const eqView =', '\n  };')}\n${cut('const eqNum =', '\n')}${cut('const eqBand =', '</p>`; };')}\n${cut('const BIN_KO =', '\n')}${cut('const eqCheck =', '</details>`; };')}\n${cut('const mine = (l, x) =>', '</span>`; };')}\n${cut('const face = n =>', '\n')}${cut('const face1 = p =>', '</button>`; };')}\n${cut('const roomsHtml = n =>', '</p>`; };')}\nreturn { eqView, eqBand, eqCheck, mine, face1, roomsHtml, Z90, ZBIN, qnorm };`);
-const EQ = { chk: null }, RM = { m: {} }, openOpp = new Set(), F = V(EQ, RM, openOpp, new Set(['나쁜']), new Set()), text = s => s.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+const V = new Function('EQ', 'RM', 'openOpp', 'black', 'black1', 'KD', `${cut('const esc = s =>', '\n')}${cut('const won = n =>', '`; };')}\n${cut('const signed = n =>', '\n')}${cut('const bb = n =>', '\n')}${cut('const tone = n =>', '\n')}${cut('const qnorm =', '\n')}${cut('const LUCK_P =', '\n')}${cut('const eqView =', '\n  };')}\n${cut('const eqNum =', '\n')}${cut('const eqBand =', '</p>`; };')}\n${cut('const BIN_KO =', '\n')}${cut('const eqCheck =', '</details>`; };')}\n${cut('const mine = (l, x) =>', '</span>`; };')}\n${cut('const face = n =>', '\n')}${cut('const face1 = p =>', '</button>`; };')}\n${cut('const roomsHtml = n =>', '</p>`; };')}\nreturn { eqView, eqBand, eqCheck, mine, face1, roomsHtml, Z90, ZBIN, qnorm };`);
+const EQ = { chk: null }, RM = { m: {} }, openOpp = new Set(), F = V(EQ, RM, openOpp, new Set(['나쁜']), new Set(), { m: { 등록봇: ['mine'] } }), text = s => s.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
 test('한 판의 운이 흔들릴 수 있던 크기: 승률 e 로 폭 S 를 다투면 e(1−e)S²', () => {
   near(LG.luckVar({ lu: ['가', 2.5, .75] }), .75 * .25 * 100); near(LG.luckVar({ lu: ['가', -7.5, .75] }), .75 * .25 * 100);   // 10bb 를 건 승부: 이기면 운 +2.5, 지면 −7.5
@@ -64,6 +64,7 @@ test('로비 사람 동그라미: 나에게 주는 기대를 부호·색·읽히
   const a = F.face1({ name: '상대123', ev: 3.25 }), b = F.face1({ name: '상대123', ev: -0.4 }), c = F.face1({ name: '상대123', evp: true }), d = F.face1({ name: '나쁜', bb: 9 });
   assert.match(a, /<i class="num up" aria-hidden="true">\+3\.3<\/i>/); assert.match(a, /aria-label="상대123 정보, 나에게 주는 기대 \+3\.3"/); assert.match(b, /<i class="num down" aria-hidden="true">−0\.4<\/i>/);
   assert.match(c, /<i aria-hidden="true">…<\/i>/); assert.match(d, /class="av bad"[^>]*aria-label="나쁜 정보"><i aria-hidden="true">나쁜<\/i>/); assert.match(text(d), /블랙리스트$/);
+  const e = F.face1({ name: '등록봇', ev: 1 }); assert.match(e, /aria-label="등록봇 정보, 봇, 나에게 주는 기대 \+1\.0"/); assert.match(e, /<small class="bt">봇<\/small>/); assert.doesNotMatch(a, /class="bt"/);
 });
 test('로비 사람별 기대가 게임에서 화면까지 그대로 닿는다: 로비 방은 명단에 붙은 값, 내가 앉은 방은 그 방 기대를 나눈 값', () => {
   const js = fs.readFileSync(new URL('../plugins/wpl-tracker/scripts/wpl.mjs', import.meta.url), 'utf8'), i = js.indexOf('function lobbyView(s) {'), j = js.indexOf('\n}\n', i); assert.ok(i > 0 && j > i);

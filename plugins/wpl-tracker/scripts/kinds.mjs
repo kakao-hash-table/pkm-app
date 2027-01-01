@@ -22,7 +22,11 @@ export function sway(S) {
     for (const b of G) c += (b[1] - b[0] * p) ** 2 / (b[0] * p * (1 - p)); df += G.length - 1; }
   if (df < 12) return { df, say: null }; const x = c / df, z = (x - 1) * Math.sqrt(df / 2); return { df, x: +x.toFixed(2), z: +z.toFixed(1), say: z >= 2.5 ? 'move' : z < 1.5 && df >= 25 ? 'same' : null };
 }
-export const LABEL = { fixed: '고정봇 추정', moving: '변하는 봇 추정', bot: '봇 추정', human: '사람 추정' };
+/** 직접 등록한 봇을 추정 위에 얹음 — 등록이 추정보다 먼저. m: 화면으로 보낼 { 이름: [종류, 근거…] }, mine: { 이름: 등록한 때 } */
+export const withMine = (m, mine) => { const o = { ...m }; for (const [n, at] of Object.entries(mine || {})) if (at > 0) o[n] = ['mine', `직접 등록했어요 (${(d => `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`)(new Date(at + 9 * HR))})`, ...(m[n] || []).slice(1)]; return o; };
+/** 등록·빼기 → 새 명단 */
+export const setMine = (mine, name, on, now = Date.now()) => { const o = { ...mine }; if (on) o[name] = o[name] > 0 ? o[name] : now; else delete o[name]; return o; };
+export const LABEL = { mine: '봇(등록)', fixed: '고정봇 추정', moving: '변하는 봇 추정', bot: '봇 추정', human: '사람 추정' };
 /** 한 사람 → { k: 'fixed'|'moving'|'bot'|'human'|null, why: [글], n } */
 export function kindOf({ time, hours, open, hands }) {
   const t = timing(time), h = hoursIn24(hours || []), s = sway(open), long = h >= HOURS_BOT, why = [];

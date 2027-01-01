@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import * as LG from './ledger.mjs';
+import * as KI from './kinds.mjs';
 import * as DU from './duel.mjs';
 import * as AU from './auto.mjs';
 import * as TG from './toggles.mjs';
@@ -818,6 +819,7 @@ function noteLobby(s, now = Date.now()) {
 }
 /* 실시간 패널(panels/실시간.html)에 넘기는 한 줄 — 목록(items)이 아니라 화면이 그릴 값만 가볍게 */
 // 실시간 패널 한 벌 — 지금(테이블·사람) · 기록(오늘 보유 그래프·등급별·최근 올인) · 상대(오늘 주고받은 사람). 휴대폰이 0.3초마다 받으니 작게
+const BOTF = path.join(DATA, 'bots.json');   // 직접 등록한 봇 { m: { 이름: 등록한 때 } } — 이 Mac 의 기록. 게임 판단에는 안 씀
 const KINDF = path.join(CACHE, 'kinds.json');   // 봇·사람 추정(kinds.mjs) — 장부 갱신이 10분마다 새로 씀
 const MISSF = path.join(CACHE, 'miss-days.json');   // 날짜·채널마다 올인 답을 못 누른 판 — 장부 갱신이 10분마다 새로 씀
 const lastAway = h => { const s = readC(hostFile(h)).good, p = s?.pilot || s?.seat?.pilot; return p?.status?.away || null; };   // 게임 컴퓨터가 꺼졌을 때 보여 줄 마지막 자리비움 기록
@@ -841,7 +843,7 @@ function liveView(s) {
     today: { from: today[0]?.t || null, start: today[0]?.total ?? null, pts: thin(today, 120).map(p => [Date.parse(p.t), p.total]) },
     levels: Object.entries(DAY.lv || {}).filter(([, L]) => L.hands).sort(([, a], [, b]) => b.hands - a.hands).map(([name, L]) => ({ name, unit: L.un ? Math.round(L.amt / L.un) : null, hands: L.hands, bb: r1(L.bb), luck: r1(L.luck || 0), skill: r1(L.bb - (L.luck || 0) + rakeOf(L)), ci: r1(ci95(L.hands)), lci: r1(luck95(L.hands, name)), rake: r1(rakeOf(L)), took: r1(DAY.steal?.[name]?.s || 0), tookN: DAY.steal?.[name]?.sN || 0, gave: r1(DAY.steal?.[name]?.t || 0), gaveN: DAY.steal?.[name]?.tN || 0 })),
     moved, opps, oppFrom: DAY.from || null, miss: readC(MISSF),
-    hist: `${FBC.m}|${fbReports().length}|${fbPending(s).map(p => p.table + p.left).join()}`, auto: `${ageKey(AUTO)}|${ageKey(TOGF)}`, map: ageKey(MAPF), kinds: ageKey(KINDF),
+    hist: `${FBC.m}|${fbReports().length}|${fbPending(s).map(p => p.table + p.left).join()}`, auto: `${ageKey(AUTO)}|${ageKey(TOGF)}`, map: ageKey(MAPF), kinds: `${ageKey(KINDF)}|${ageKey(BOTF)}`,
     lobby: lobbyView(s),
     prizes: prizeInfo(s).list.map(x => ({ at: clock(x.at), ms: Date.parse(x.at), kind: x.kind || '피기', table: String(x.table || '').replace(/^AoF\s+/, ''), amount: x.amount, hands: x.hands ?? null, exact: !!x.exact })),
     cubes: cubes().filter(x => x.id > Date.now() - 60 * 864e5).map(({ id, host, amount }) => ({ id, host, amount, today: LG.kstDay(id) === LG.kstDay(Date.now()) })),
@@ -951,6 +953,10 @@ async function ctl() {
     if (!h) return { ok: false, error: '모르는 게임 컴퓨터예요' };
     return sum({ [h.host]: await one(h, ['lobby', b], `scripts\\pilot-ctl.mjs lobby ${b}`) });
   }
+  if (cmd === 'bot') {   // 상대를 봇으로 등록(1)하거나 뺌(0) — 이 Mac 의 기록만 바꿈
+    const n = String(a1 || '').trim(); if (!n || n.length > 40 || !/^[01]$/.test(String(a2))) return { ok: false, error: '이름을 확인해 주세요' };
+    writeKeep(BOTF, { m: KI.setMine(readJ(BOTF).m, n, String(a2) === '1') }); return { ok: true };
+  }
   if (cmd === 'cube') {   // 우편함 도착 한 줄을 큐브 보상으로 적음(금액 원, 0 이면 지움) — 이 Mac 의 기록만 바꿈
     if (!HOSTS.some(h => h.host === a1)) return { ok: false, error: '모르는 게임 컴퓨터예요' }; return setCube(a1, a2, a3);
   }
@@ -982,7 +988,7 @@ async function ctl() {
     const M = metToday(null); return { ok: true, at: Date.now(), rooms: Object.fromEntries(names.slice(0, 20).map(n => [String(n), M[n] || []])) };
   }
   if (cmd === 'lobbyseen') return { ok: true, seen: readJ(LOBSEEN)[String(a1 || '')] || null };   // 읽어 둔 그 채널 명단(보기 전용)
-  if (cmd === 'kinds') { const m = readJ(KINDF).m || {}; return { ok: true, m: Object.fromEntries(Object.entries(m).map(([n, x]) => [n, x.k ? [x.k, ...x.why] : [null, ...x.why.slice(0, 1), ...x.why.slice(1).filter(w => /엇갈려/.test(w))]])) }; }   // 상대마다 [봇·사람 추정, 근거…]
+  if (cmd === 'kinds') { const m = readJ(KINDF).m || {}; return { ok: true, m: KI.withMine(Object.fromEntries(Object.entries(m).map(([n, x]) => [n, x.k ? [x.k, ...x.why] : [null, ...x.why.slice(0, 1), ...x.why.slice(1).filter(w => /엇갈려/.test(w))]])), readJ(BOTF).m) }; }   // 상대마다 [봇·사람 추정, 근거…]
   if (cmd === 'oppface') {   // 결정할 때 볼 것 — 나와 1:1 에서의 빈도·결과, 영구기록, 최근 나와 올인 붙은 핸드
     let names; try { names = JSON.parse(String(a1 || '[]')); } catch { names = null; }
     if (!Array.isArray(names)) return { ok: false, error: '이름 목록을 읽지 못했어요' };
