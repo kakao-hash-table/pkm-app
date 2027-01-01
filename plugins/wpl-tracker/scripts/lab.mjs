@@ -127,12 +127,15 @@ export function verdict(s, run, now, m, used = 0) {
   return s.n >= RULE.max || now - run.at > RULE.days * 864e5 ? 'same' : null;
 }
 /** 다음에 견줄 전략 — 최근 30일에 같은 상대로 겨뤄 본 것은 쉼 */
+/** 사용자가 하지 말라고 한 방향 — 고정 목록이든 찾아낸 것이든 시험으로 안 뽑음. sb: "스몰 넓히기 하지말자"(2027-01-01) → 스몰은 좁히는 것만 */
+export const ALLOW = { sb: set => set?.START_SB > 0 };
+const allowed = (spot, set) => !ALLOW[spot] || ALLOW[spot](set);
 export function nextOpt(S, spot, cfg, now) {
   const c = curOf(S, spot);
   const moved = o => { if (!o[3]) return true; const p = o[3](cfg), was = step('sb', 0)(cfg); return JSON.stringify(p) !== JSON.stringify(was); };   // 이미 끝 단계면 더 옮길 수 없음
-  const rested = id => !S.log.some(l => l.spot === spot && l.opt === id && now - l.end < RULE.rest), m = S.made.filter(m => m.spot === spot && now - m.at < LIVE.days * 864e5 && rested(m.id) && reach(m.when) && !dropped(S, spot, m.set, now) && !S.rules.some(r => r.id === m.id)).sort((a, b) => b.est * b.ch - a.est * a.ch)[0]; if (m) return optOf(spot, m.id, S);
+  const rested = id => !S.log.some(l => l.spot === spot && l.opt === id && now - l.end < RULE.rest), m = S.made.filter(m => m.spot === spot && now - m.at < LIVE.days * 864e5 && rested(m.id) && reach(m.when) && allowed(spot, m.set) && !dropped(S, spot, m.set, now) && !S.rules.some(r => r.id === m.id)).sort((a, b) => b.est * b.ch - a.est * a.ch)[0]; if (m) return optOf(spot, m.id, S);
   const poor = o => { const b = S.best?.[spot]?.find(x => JSON.stringify(x[0]) === JSON.stringify(o[2])); return !!b && (b[2] < 1 || b[1] < 20); };   // 지난 판에서 이미 나아 보이지 않거나 답이 거의 안 갈린 것은 건너뜀
-  return OPTS[spot].find(o => o[0] !== c && moved(o) && !poor(o) && !S.log.some(l => l.spot === spot && l.opt === o[0] && l.cur === c && now - l.end < RULE.rest)) || null;
+  return OPTS[spot].find(o => o[0] !== c && allowed(spot, o[2]) && moved(o) && !poor(o) && !S.log.some(l => l.spot === spot && l.opt === o[0] && l.cur === c && now - l.end < RULE.rest)) || null;
 }
 /** 채택한 값 — 처음 값이면 아무것도 안 보냄. 설정으로 옮긴 것(to)은 여기 없음 */
 export const baseOf = S => Object.assign({}, ...Object.entries(S.cur).filter(([k, id]) => OPTS[k] && id !== OPTS[k][0][0]).map(([k, id]) => optOf(k, id, S)?.[2]));
