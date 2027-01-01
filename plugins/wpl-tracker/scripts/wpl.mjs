@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import * as LG from './ledger.mjs';
+import * as DU from './duel.mjs';
 import * as AU from './auto.mjs';
 import * as TG from './toggles.mjs';
 import { luck95, midParts, addMid } from './settle.mjs';
@@ -987,6 +988,7 @@ async function ctl() {
     if (!Array.isArray(names)) return { ok: false, error: '이름 목록을 읽지 못했어요' };
     return { ok: true, ...await oppFace(names.filter(n => typeof n === 'string').slice(0, 30)) };
   }
+  if (cmd === 'duel') return typeof a1 === 'string' && a1 ? { ok: true, ...duel(a1) } : { ok: false, error: '누구인지 알 수 없어요' };   // 둘 사이 실력 — 보드 운·자리·패 운을 뺀 것과 채널별
   if (cmd === 'opppl') {   // 프로필 — 이름마다 오늘·누적 손익
     let names; try { names = JSON.parse(String(a1 || '[]')); } catch { names = null; }
     if (!Array.isArray(names)) return { ok: false, error: '이름 목록을 읽지 못했어요' };
@@ -1038,6 +1040,14 @@ function trades(cmd, arg) {
 /* 패널의 기록·상대 탭 — 수집된 핸드 기록에서 잭팟·피기 통계와 상대 누적 기록. 게임 컴퓨터에서 몇 초 걸려서 10분 동안 캐시하고,
    지금 접속한 계정(닉네임) 것만 줌. 컴퓨터가 여러 대면 붙어 있는 것 가운데 첫 계정 */
 const NOWALK = [Date.parse('2026-12-12T00:00+09:00'), Date.parse('2026-12-22T00:00+09:00')];   // 이 열흘은 상대 스몰이 접은 판(내가 블라인드만 먹은 판)이 장부에 빠져 있음 — 넣으면 스몰 올인이 100%로 보임 (2026-12-26 확인)
+/* 둘 사이 실력(duel.mjs). 바탕(자리 값·패 값)은 장부 전체를 읽어 7초쯤 걸려서 하루에 한 번만, 사람 것은 10분 동안 씀 */
+function duel(name) {
+  const now = Date.now(), L = LG.open(DATA), days = L.days(), today = LG.kstDay(now), BF = path.join(CACHE, 'duel-base.json'), F = path.join(CACHE, 'panel-duel.json'); let b = readJ(BF);
+  if (b.v !== 1 || b.day !== today || !b.base) { const base = DU.baseOf(function* () { for (const d of days) yield L.day(d); }); if (!base) return { duel: null }; b = { v: 1, day: today, base }; writeC(BF, b); }
+  const c = readJ(F), m = c.v === 1 && c.m ? c.m : {}; if (m[name] && now - m[name].at < 600000) return { duel: m[name] };
+  const r = { at: now, ...DU.duelOf(function* () { for (const d of days) yield [d, L.day(d)]; }, name, b.base, today) };
+  m[name] = r; for (const n of Object.keys(m)) if (now - m[n].at > 864e5) delete m[n]; writeC(F, { v: 1, m }); return { duel: r };
+}
 async function oppFace(names) {
   const F = path.join(CACHE, 'panel-oppface.json'), c = readJ(F), now = Date.now(), m = c.m && c.v === 3 ? c.m : {}, need = names.filter(n => !(now - m[n]?.at < 300000));
   if (need.length) {

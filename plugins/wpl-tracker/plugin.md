@@ -2,10 +2,10 @@
 pkm_plugin: 1
 id: wpl-tracker
 name: WPL 트래커
-version: 0.76.1
+version: 0.77.1
 author: pkm
 permissions:
-  bundled: [scripts/wpl.mjs, scripts/ledger.mjs, scripts/kinds.mjs, scripts/score.mjs, scripts/auto.mjs, scripts/lab.mjs, scripts/eras.mjs, scripts/review.mjs, scripts/settle.mjs, scripts/toggles.mjs]
+  bundled: [scripts/wpl.mjs, scripts/ledger.mjs, scripts/kinds.mjs, scripts/score.mjs, scripts/auto.mjs, scripts/lab.mjs, scripts/eras.mjs, scripts/review.mjs, scripts/settle.mjs, scripts/toggles.mjs, scripts/duel.mjs]
 settings:
   - { key: ssh_host, label: 게임 컴퓨터 ssh 이름, placeholder: my-windows, hint: "WPL 이 도는 Windows 컴퓨터에 이 Mac 에서 비밀번호 없이 접속하는 ssh 이름(~/.ssh/config 의 Host)이에요. 계정마다 컴퓨터가 따로면 쉼표로 이어 적어요 — 본계=pc1, 부계=pc2 (aof 폴더 위치는 같아야 해요). 한 컴퓨터에서 계정을 바꿔 접속해도 계정마다 따로 기록해요" }
   - { key: aof_dir, label: 게임 컴퓨터의 aof 폴더, placeholder: "C:/Users/<이름>/Documents/MacroProject/MacroStudio/aof", hint: "Macro Studio 의 aof 폴더예요. 그 안의 scripts/wpl-snapshot.mjs 로 게임 화면의 값을 읽어요" }
@@ -15,7 +15,7 @@ settings:
 
 - **맨 위**: 자동 운영 켜기·끄기와 지금 하는 일. 켜 두면 시간대 안에서 최대 방 수까지 알아서 들어가 착석·칩다운하고, AoF 판단대로 올인·폴드해요. 끄면 새로 들어가지 않고 모든 방에서 이번 판 끝나고 나가요.
 - **실시간**: 맨 위에서 채널을 고르면 아래가 모두 그 채널로 바뀌어요(보유와 오늘만 전체). 오늘 결과·운·실력·레이크·블라인드·피기, 앉아 있는 방의 최근 올인 5건(자리·패·보드·승률, 진행 중인 승부가 맨 위), 그 아래는 [내 테이블]·[로비]·[우편함]이에요. [우편함]은 남은 우편 수와 온 시각을 그 무렵의 피기·잭팟과 이어 보여 주고, [끝까지 읽기]·[전부 받기]는 누를 때만 게임 로비에서 우편함을 열어요. 테이블마다 종합·점수·기대, 이 방에서의 실력과 운, 상대별 결과와 뺏은·뺏긴 블라인드가 보이고 [나가기]와 [예약 취소]를 눌러요. 로비는 방마다 앉은 사람과 기대값, 입장 조건을 넘는지 보여 줘요.
-- **상대 이름**: 어느 화면에서든 누르면 창이 떠요. 나와의 결과, 올인·콜 비율과 그래서 내가 치는 폭, 피하기·내시표 넣기.
+- **상대 이름**: 어느 화면에서든 누르면 창이 떠요. 나와의 결과, 올인·콜 비율과 그래서 내가 치는 폭, 피하기·내시표 넣기. [둘 사이 실력]은 주고받은 결과에서 보드 운·자리·패 운을 뺀 값과 채널별 금액을 보여 줘요.
 - **히스토리**: [수익]은 실제와 실력 그래프(판마다 더한 실제 손익과 거기서 운을 뺀 실력을 두 선으로, 둘 다 레이크 뺀 값, 오늘·7일·전체)·누적 봉 그래프·오늘 보유·피기와 잭팟·등급별 오늘·자동 운영 기록, [테이블]은 10판 넘게 친 방의 결과·운·실력·나간 이유·상대별 결과, [전략]은 지금까지 쓴 전략마다 결과·운·실력과 요즘 결과를 나눠 본 것, [올인]은 상대 패가 공개된 승부, [상대]는 오늘과 누적·후보·퇴장.
 - **거래**: 코인을 현금으로 사고판 기록. 이 컴퓨터에만 저장해요.
 - **설정**: 운영 시간, 입장·퇴장 BI, 잭팟, 채널별 최대 방, 입장 기준, 사람별 설정(1:1 피하기·내시표·무조건 피하기). 채널별 최대 방·입장 기준·1:1 피하기에는 **AI 자동 조정**이 있어요. [직접]이면 추천만 보여 주고, [자동]이면 정해진 범위 안에서 근거가 생길 때 바꾸고 이유를 남겨요. 바꾼 것은 되돌릴 수 있고, 직접 넣은 사람은 AI가 빼지 않아요. 처음에는 모두 [직접]이에요.

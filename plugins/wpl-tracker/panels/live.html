@@ -894,6 +894,7 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
     const badge = T[0]?.o.badge || l?.badge || d?.badge;
     return `<div>${blTag(n)}${kindTag(n)}${badge ? `<span class="tag">${esc(badge)}</span>` : ''}${T.map(({ t }) => `<span class="tag">${esc(t.short)}에 같이 앉음</span>`).join('')}</div>
       <h3>나와의 결과</h3>${plHtml(n)}${d?.hands ? `<p class="num">오늘 ${d.hands}판 · 운 ${bb(d.luck ?? 0)} · 실력 <b class="${tone(d.skill)}">${bb(d.skill ?? 0)}</b></p>` : ''}
+      ${duelHtml(n)}
       ${T.map(({ t, o }) => `<h3>${esc(t.short)}에서 <span class="mute small num">기록 ${(o.hands || 0).toLocaleString('ko-KR')}판</span></h3>${evsHtml(o, t)}${planHtml(o)}${evsPos(o)}${opensPos(o)}<p class="mute small">왼쪽은 상대가 한 비율, 오른쪽은 그래서 내가 치는 폭이에요. ▲▼는 내시와 비교한 거예요</p>`).join('')}
       ${rest.map(x => `<p>${esc(x.why)} → <b>${esc(x.act)}</b></p>`).join('')}${(T[0]?.o.lines || d?.lines || []).map(x => `<p class="mute">${esc(x)}</p>`).join('')}
       <h3>올인과 콜</h3>${faceHtml(n)}${l?.ps != null ? `<p>방 점수에 주는 영향 <b class="num ${tone(l.ps)}">${l.ps >= 0 ? '+' : ''}${l.ps.toFixed(1)}</b></p>` : ''}${l?.real ? `<p><span class="tag warn" style="margin-left:0">기록과 다름</span> 영구기록대로면 올인에 ${l.real.exp}% 콜할 사람인데 내 앞에서는 ${l.real.call}%만 콜했어요 (${l.real.n.toLocaleString('ko-KR')}번)</p>` : ''}
@@ -901,7 +902,7 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
       <h3>이 사람을 어떻게 할까요</h3><div class="acts">${blBtn(n)}</div>${au ? `<p class="mute">1:1 피하기에 AI가 넣었어요 — ${esc(au.why)}</p>` : ''}<p class="st" role="status">${esc(WHO.msg)}</p>`;
   }
   function drawWho() {
-    if (!who.open || !WHO.name) return; needPL([WHO.name]); needFace([WHO.name]);
+    if (!who.open || !WHO.name) return; needPL([WHO.name]); needFace([WHO.name]); needDuel(WHO.name);
     const h = whoHtml(WHO.name); if (h === WHO.html) return; WHO.html = h;
     const a = document.activeElement, f = a?.closest?.('#who-b') && (a.dataset.bl != null ? `[data-bl][data-kind="${a.dataset.kind}"]` : a.dataset.nash != null ? '[data-nash]' : a.tagName === 'SUMMARY' ? 'summary' : null);
     $('#who-b').innerHTML = h; if (f) $('#who-b').querySelector(f)?.focus({ preventScroll: true }); whoFit();
@@ -1572,7 +1573,7 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
     $('#opps').innerHTML = O.length ? O.map(o => `<details class="opp" data-name="${esc(o.name)}"${openOpp.has(o.name) ? ' open' : ''}><summary>
         <div class="n"><b>${esc(o.name)}</b>${o.at ? '<span class="tag">동석</span>' : ''}${kindTag(o.name)}${o.badge ? `<span class="tag">${esc(o.badge)}</span>` : ''}<small class="num">${o.hands}판${o.at ? ` · ${esc(o.at.join(', '))}` : o.last ? ` · 마지막 ${hm(o.last)}` : ''}</small><span class="how">결과 ${bb(o.bb)} <i>· 운 ${ow(o.luck ?? 0, o)} ·</i> 실력 <b class="${tone(o.skill)}">${ow(o.skill ?? 0, o)}</b></span></div>
         <b class="v num ${tone(o.net)}">${signed(o.net)}</b></summary>
-        <div class="body"><p class="num">결과 ${ow(o.bb, o)} · 운 ${ow(o.luck ?? 0, o)} · 실력 <b class="${tone(o.skill)}">${ow(o.skill ?? 0, o)}</b></p>${roomsHtml(o.name)}${(o.lines || []).map(l => `<p class="mute">${esc(l)}</p>`).join('')}${o.at ? '' : '<p class="mute">지금 같은 테이블에 없어요</p>'}<div class="acts">${blBtn(o.name)}</div></div></details>`).join('')
+        <div class="body"><p class="num">결과 ${ow(o.bb, o)} · 운 ${ow(o.luck ?? 0, o)} · 실력 <b class="${tone(o.skill)}">${ow(o.skill ?? 0, o)}</b></p>${openOpp.has(o.name) ? (needDuel(o.name), duelHtml(o.name)) : ''}${roomsHtml(o.name)}${(o.lines || []).map(l => `<p class="mute">${esc(l)}</p>`).join('')}${o.at ? '' : '<p class="mute">지금 같은 테이블에 없어요</p>'}<div class="acts">${blBtn(o.name)}</div></div></details>`).join('')
       : `<p class="empty">${kf ? '고른 조건에 맞는 상대가 오늘은 없어요' : q ? `오늘 친 상대 중에 ‘${esc(q)}’가 들어간 이름이 없어요` : '오늘 맞붙은 상대가 아직 없어요'}</p>`;
   }
 
@@ -1761,6 +1762,21 @@ table.bank{margin-top:8px;font-size:14px}table.bank caption{position:absolute;wi
     if (r.ok) { FACE.err = ''; for (const [n, x] of Object.entries(r.out.who || {})) if (x) FACE.m[n] = { ...x, got: Date.now() }; } else { FACE.err = r.error || '답이 없어요'; FACE.failAt = Date.now(); }
     draw();
   }
+  /* 둘 사이 실력 — 자리와 패 운을 뺀 것, 채널별. 상대 창을 열 때만 셈 */
+  const DUEL = { m: {}, busy: false, err: '', failAt: 0 };
+  async function needDuel(n) {
+    if (DUEL.busy || Date.now() - (DUEL.m[n]?.got || 0) < 600000 || Date.now() - DUEL.failAt < 15000) return;
+    DUEL.busy = true; const r = await send(['duel', n]); DUEL.busy = false;
+    if (r.ok) { DUEL.err = ''; DUEL.m[n] = { d: r.out.duel, got: Date.now() }; } else { DUEL.err = r.error || '답이 없어요'; DUEL.failAt = Date.now(); } draw();
+  }
+  const duelHtml = n => { const x = DUEL.m[n]; if (!x) return `<h3>둘 사이 실력</h3><p class="mute" role="status">${DUEL.err ? `못 셌어요 — ${esc(DUEL.err)}` : '세는 중… 오늘 처음이면 10초쯤 걸려요'}</p>`;
+    const a = x.d?.all; if (!a) return '<h3>둘 사이 실력</h3><p class="mute">3·4명 방에서 같이 친 판이 없어요</p>';
+    const know = z => z.ci != null && z.n >= 30 && Math.abs(z.per) > z.ci, per = z => `<b class="${know(z) ? tone(z.per) : 'mute'}">${bb(z.per)}</b> <span class="mute">±${z.ci ?? '—'}</span>`, sk = +(a.bb - a.luck - a.seat - a.card).toFixed(1);
+    const lv = [...CH].reverse().filter(k => x.d.lv[k]);
+    return `<h3>둘 사이 실력 <span class="mute small">100판당</span></h3><p class="num">${per(a)} · ${know(a) ? a.per > 0 ? '내가 이기고 있어요' : '내가 밀리고 있어요' : '아직 차이를 알 수 없어요'}</p>
+      <p class="mute small num">주고받은 ${bb(a.bb)} = 보드 운 ${bb(a.luck)} · 자리 ${bb(a.seat)} · 패 운 ${bb(a.card)} · 실력 ${bb(sk)}</p>
+      <div style="overflow-x:auto"><table class="g num"><thead><tr><th scope="col">채널</th><th scope="col">판</th><th scope="col">주고받은 금액</th><th scope="col">실력</th></tr></thead><tbody>${[...(x.d.today ? [['오늘', x.d.today]] : []), ...lv.map(k => [k, x.d.lv[k]])].map(([k, z]) => `<tr><td>${esc(k)}</td><td>${z.n.toLocaleString('ko-KR')}</td><td class="${tone(z.won)}">${signed(z.won)}</td><td>${per(z)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="mute small">유리한 자리에 더 앉은 몫과 센 패가 몰린 몫을 뺀 값이에요. ±보다 작으면 우연일 수 있어 회색으로 둬요. 모든 상대와의 평균은 ${bb(x.d.avg)}이에요</p>`; };
   const faceHtml = (n, life = true) => { const x = FACE.m[n]; if (!x) return `<p class="mute" role="status">${FACE.err ? `기록을 못 불러왔어요 — ${esc(FACE.err)}` : '나와 친 기록 불러오는 중…'}</p>`;
     const L = x.life, f = (l, v, s) => `<div><dt>${l}</dt><dd class="num">${v}${s ? `<small class="mute">${s}</small>` : ''}</dd></div>`, r = ([p, k], a) => p == null ? ['—', '기록 없음'] : [`${p}%`, `${k}번 · 평균 ${a}%`];
     return `<div class="face"><p class="mute small">나와 1:1</p><dl>${f('스몰 올인', ...r(x.sb, x.avg[0]))}${f('내 올인에 콜', ...r(x.call, x.avg[1]))}${f('운 뺀 결과', x.hu ? `<span class="${tone(x.hu.per)}">${bb(x.hu.per)}</span>` : '—', x.hu ? `100판당 ±${x.hu.ci} · ${x.hu.n}판` : '친 판 없음')}</dl>
