@@ -46,4 +46,7 @@ test('문장: 이김·짐은 ± 밖일 때만 말하고, 판이 적으면 모른
   assert.match(text(eqSay(v({ per: -3, win: -1 }), 'bb', '오늘')), /100판당 −3bb\(±2\.5\)로 지고 있어요$/); assert.match(text(eqSay(v({ per: 1, win: 0 }), 'bb', '오늘')), /\+1bb\(±2\.5\)예요\. 이기는지 지는지는 판이 더 쌓여야 알 수 있어요$/);
   assert.match(text(eqSay(v({ ci: null, win: 0 }), 'bb', '오늘')), /운을 빼면 \+734bb예요\. 이기는지 지는지는 판이 더 쌓여야/);
   assert.equal(text(eqSay({ act: 27.7e8, skl: 31.8e8, luck: -4.08e8, per: 26e6, ci: 11e6, win: 1 }, 'won', '최근 7일')), '최근 7일 결과 +27.7억 가운데 운이 −4.08억이에요. 운을 빼면 100판당 +2,600만(±1,100만)으로 이기고 있어요');
+  // 100판당 운: 판 수를 알고 100판이 넘을 때만 붙임
+  assert.match(text(eqSay(v({ n: 10000 }), 'bb', '오늘')), /가운데 운이 −452bb\(100판당 −4\.5bb\)예요\./); assert.match(text(eqSay(v({ n: 60 }), 'bb', '오늘')), /가운데 운이 −452bb예요\./);
+  assert.match(text(eqSay({ act: 27.7e8, skl: 31.8e8, luck: -4.08e8, per: 26e6, ci: 11e6, win: 1, n: 40000 }, 'won', '최근 7일')), /운이 −4\.08억\(100판당 −102만\)이에요\./);
 });
