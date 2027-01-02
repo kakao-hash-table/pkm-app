@@ -62,14 +62,14 @@ export function settle(x, n = N) {
   const e = share(z.hands, seedOf(x), n), who = z.foes.map(p => p[0]); return { lu: [who.length === 1 ? who[0] : who, +(x.net - (e * bet[1] - bet[0])).toFixed(4), +e.toFixed(3)], rake: +(e * bet[0] * k * rate).toFixed(4), st: null };
 }
 /** 그 판에서 상대마다 번 값(bb) → { 이름: 값 | null } 또는 null(자리를 모르는 사람이 있음).
-    접으면 낸 블라인드, 혼자 올인하면 접은 사람들의 블라인드, 승부는 보드와 공개된 패로 가림(건 돈은 10bb, 레이크는 건 돈에만).
+    접으면 낸 블라인드, 혼자 올인하면 접은 사람들의 블라인드(버튼·컷오프는 건 돈 10bb 의 레이크를 떼임 — 초보·중수1 +1.25, 스몰은 안 떼여 +1. 내 판 1만 5천 번의 97%·99.5%, 2027-01-02), 승부는 보드와 공개된 패로 가림(건 돈은 10bb, 레이크는 건 돈에만).
     패나 보드가 안 보이거나, 같은 계산으로 낸 내 손익이 실제와 다르면(건 돈이 10bb 가 아님) 승부한 사람들은 null */
 export function othersNet(x) {
   if (!x.o || x.o.length !== x.n - 1 || !x.me?.[0] || !x.o.every(p => p[1])) return null;
   const all = [[null, x.me[0], x.me[2], x.me[1]], ...x.o], inn = all.filter(p => p[2] === '올인'), out = all.filter(p => p[2] !== '올인'), dead = out.reduce((a, p) => a + (BLIND[p[1]] || 0), 0), res = {};
   for (const p of out) if (p[0] != null) res[p[0]] = -(BLIND[p[1]] || 0);
   if (!inn.length) { const bb = out.find(p => p[1] === 'BB'); if (bb?.[0] != null) res[bb[0]] = dead - BLIND.BB; return res; }
-  if (inn.length === 1) { if (inn[0][0] != null) res[inn[0][0]] = dead; return res; }
+  if (inn.length === 1) { if (inn[0][0] != null) res[inn[0][0]] = +(dead - (inn[0][1] === 'SB' ? 0 : STACK * (RATE[x.lv] ?? 0))).toFixed(4); return res; }
   const rate = RATE[x.lv], hands = inn.map(p => cardsOf(p[3])), bd = String(x.bd || '').trim().split(/\s+/).map(c => RK.indexOf(c[0]) * 4 + SUIT.indexOf(c[1]));
   const bad = rate == null || hands.some(h => !h) || bd.length !== 5 || bd.some(c => !(c >= 0)) || new Set([...hands.flat(), ...bd]).size !== hands.length * 2 + 5, net = new Map();
   if (!bad) { const v = hands.map(h => rank7([...h, ...bd])), best = Math.max(...v), w = v.filter(z => z === best).length, pot = STACK * inn.length * (1 - rate) + dead; inn.forEach((p, i) => net.set(p, v[i] === best ? pot / w - STACK : -STACK)); }

@@ -83,7 +83,9 @@ test('로비 사람별 기대가 게임에서 화면까지 그대로 닿는다: 
 const bd = 'Ah Kd 7c 4s 2h', hand = o => ({ n: 3, lv: '초보', bb: 1e6, t: 'AoF 초보 [3]', ms: t0, bd, ...o });
 test('그 판에서 상대마다 번 값: 접으면 블라인드, 혼자 올인하면 블라인드를 가져감, 승부는 패로 가림', () => {
   assert.deepEqual(ST.othersNet(hand({ me: ['BTN', '9c 8c', '폴드'], o: [['가', 'SB', '폴드'], ['나', 'BB', '블라인드']], net: 0 })), { 가: -.5, 나: .5 });
-  assert.deepEqual(ST.othersNet(hand({ me: ['BB', '9c 8c', '폴드'], o: [['가', 'BTN', '폴드'], ['나', 'SB', '올인']], net: -1 })), { 가: -0, 나: 1 });
+  assert.deepEqual(ST.othersNet(hand({ me: ['BB', '9c 8c', '폴드'], o: [['가', 'BTN', '폴드'], ['나', 'SB', '올인']], net: -1 })), { 가: -0, 나: 1 });   // 스몰은 레이크를 안 떼임
+  assert.deepEqual(ST.othersNet(hand({ me: ['BB', '9c 8c', '폴드'], o: [['가', 'BTN', '올인'], ['나', 'SB', '폴드']], net: -1 })), { 가: 1.25, 나: -.5 });   // 버튼·컷오프는 건 돈 10bb 의 레이크(초보 2.5%)를 떼임
+  assert.deepEqual(ST.othersNet(hand({ lv: '프로', me: ['BB', '9c 8c', '폴드'], o: [['가', 'BTN', '올인'], ['나', 'SB', '폴드']], net: -1 })), { 가: 1.29, 나: -.5 });
   const sd = ST.othersNet(hand({ me: ['BB', 'Qs Qd', '올인'], o: [['가', 'BTN', '폴드'], ['나', 'SB', '올인', 'As Jd']], net: -10 })); assert.deepEqual(sd, { 가: -0, 나: +(20 * .975 - 10).toFixed(4) });   // 에이스 한 쌍이 이김. 레이크는 건 돈 20 에만
   assert.equal(ST.othersNet(hand({ me: ['BB', 'Qs Qd', '올인'], o: [['가', 'BTN', '폴드'], ['나', 'SB', '올인', '']], net: -10 })).나, null);   // 패가 안 보임
   assert.equal(ST.othersNet(hand({ me: ['BB', 'Qs Qd', '올인'], o: [['가', 'BTN', '폴드'], ['나', 'SB', '올인', 'As Jd']], net: -4 })).나, null);   // 내 손익이 10bb 승부와 다름(짧은 칩)

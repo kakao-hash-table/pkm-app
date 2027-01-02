@@ -517,7 +517,7 @@ const MET_F = path.join(CACHE, 'panel-met.json'); let metC = null;
 const metToday = (label = null) => {
   try {
     const L = LG.open(DATA), day = LG.kstDay(Date.now()), k = [path.join(L.RAW, 'day'), L.OLD].map(r => { try { const s = fs.statSync(path.join(r, `${day}.jsonl.gz`)); return `${s.size}:${Math.round(s.mtimeMs)}`; } catch { return ''; } }).join('|'), id = label ?? '';
-    metC ||= readC(MET_F, {}); if (metC.k !== `2|${day}|${k}`) metC = { k: `2|${day}|${k}`, m: {} };   // 앞의 2 = 계산이 바뀌면 올려 옛 캐시를 버림
+    metC ||= readC(MET_F, {}); if (metC.k !== `3|${day}|${k}`) metC = { k: `3|${day}|${k}`, m: {} };   // 앞의 3 = 계산이 바뀌면 올려 옛 캐시를 버림
     if (!metC.m[id]) { const M = LG.metRooms(L.day(day), { hero: label }); metC.m[id] = Object.fromEntries(Object.entries(M).map(([n, R]) => [n, R.map(r => [r.t.replace(/^AoF\s+/, ''), r.hands, r.vs, r.own, r.ownN, r.to])])); writeC(MET_F, metC); }
     return metC.m[id];
   } catch { return {}; }
